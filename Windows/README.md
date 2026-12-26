@@ -30,7 +30,7 @@ python -B OpenGraphiteTests\Windows\verify.py --package OpenGraphite --desktop -
 
 ### macOS からクロスビルド
 
-Rust の macOS ホスト環境と Python 3 を用意する。初回は WebView2 SDK、nlohmann/json、LLVM-MinGW を取得する。`Windows/build.py` に固定したバージョンと SHA-256 で照合して `.build/windows` にキャッシュする。
+Rust の macOS ホスト環境と Python 3 を用意する。初回は WebView2 SDK、nlohmann/json、LLVM-MinGW を取得する。nlohmann/json のヘッダーとライセンスは、同じ公式リリースの `json.tar.xz` から取り出す。`Windows/build.py` に固定したバージョンと SHA-256 で照合して `.build/windows` にキャッシュする。
 
 ```sh
 rustup target add x86_64-pc-windows-gnu x86_64-pc-windows-msvc
@@ -55,7 +55,7 @@ python -B Windows\build.py --zip --test-tools
 python -B Windows\verify.py --desktop
 ```
 
-両経路とも `dist` に製品 ZIP と試験用 ZIP を分けて作る。`--test-tools` を省略した場合は試験用実行ファイルを作らない。製品と試験用ホストは同じビルドから取得する。`package.json` のファイル一覧と SHA-256 を照合し、余分な DLL、開発用ランタイムや検証ブラウザの混入を検出する。署名、インストール、外部公開は行わない。
+両経路とも、`project.yml` のバージョンから `version.h` を生成してから、リソースと C++ ソースをコンパイルする。初回ビルドに生成済みのヘッダーは不要。`dist` に製品 ZIP と試験用 ZIP を分けて作る。`--test-tools` を省略した場合は試験用実行ファイルを作らない。製品と試験用ホストは同じビルドから取得する。`package.json` のファイル一覧と SHA-256 を照合し、余分な DLL、開発用ランタイムや検証ブラウザの混入を検出する。署名、インストール、外部公開は行わない。
 
 ## Windows 実機での補足確認
 

@@ -11,6 +11,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 
@@ -66,11 +67,16 @@ def dependencies():
         for name in ('LICENSE.txt', 'NOTICE.txt', 'build/native/include/WebView2.h',
                      'build/native/x64/WebView2Loader.dll', 'build/native/x64/WebView2Loader.dll.lib'):
             archive.extract(name, BUILD / 'WebView2')
-    data = 'https://raw.githubusercontent.com/nlohmann/json/v3.12.0/'
-    fetch('nlohmann/json.hpp', data + 'single_include/nlohmann/json.hpp',
-          'aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63')
-    fetch('nlohmann/LICENSE.MIT', data + 'LICENSE.MIT',
-          '46a65cffd1ea955132d95a8dd921640714a8d6b537d2e4e482d31145ae95b603')
+    release = fetch('nlohmann/json-3.12.0.tar.xz',
+                    'https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz',
+                    '42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa')
+    with tarfile.open(release, 'r:xz') as archive:
+        for name in ('json/single_include/nlohmann/json.hpp', 'json/LICENSE.MIT'):
+            member = archive.getmember(name)
+            if not member.isfile():
+                raise ValueError(f'Expected a regular file in nlohmann/json: {name}')
+            with archive.extractfile(member) as stream:
+                (CACHE / 'nlohmann' / Path(name).name).write_bytes(stream.read())
     if CROSS:
         name = f'llvm-mingw-{TOOLCHAIN}-ucrt-macos-universal'
         tool = fetch(name + '.tar.xz',
@@ -144,10 +150,11 @@ def native(output, tools, test):
                 *['/I'+str(p) for p in includes], '/FI'+str(BUILD / 'version.h'), '/c', src, '/Fo'+str(obj))
         return name, obj
 
+    # Prepare the same version.h for the RC file and every C++ translation unit.
+    icon = resources()
     names = ['Native', 'Core', 'Editor', 'main', 'Capture'] + (['Tests'] if test else [])
     with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
         objects = dict(pool.map(compile_one, names))
-    icon = resources()
 
     def link(exe, modules, gui=False):
         files = [objects[mod] for mod in modules] + [icon, loader]

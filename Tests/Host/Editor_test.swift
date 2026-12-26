@@ -284,9 +284,13 @@ extension EditorTests {
             try await h.snapshot("reference-\(key)", h.canvas)
             #expect(try Data(contentsOf: project) == placed)
         }
-        let stamp = try await h.js("find('.sheet.active').dataset.revision", in: h.canvas)
+        let stamp = try await h.js("find('.sheet.active[data-revision]').dataset.revision", in: h.canvas)
         try await h.js("set(\(field),'11px')")
-        try await h.wait("find('.sheet.active[data-revision]')?.dataset.revision !== '\(stamp)' && find('.outline')", in: h.canvas)
+        // 保存と iframe の再計測は別に完了する。計測中は revision が一旦消える。
+        try await h.wait("get('timeline').querySelectorAll('time').length === 2 && \(field)?.value === '11px'", in: h.panel)
+        try await h.wait("""
+            find('.sheet.active[data-revision]:not([data-revision="\(stamp)"])') && find('.outline')
+            """, in: h.canvas, seconds: 42)
         try await h.wait("\(field)?.value === '11px' && find('[data-dimensions]')", in: h.panel)
         #expect(try Data(contentsOf: css) != original)
         #expect(try Data(contentsOf: project) == placed)
@@ -499,6 +503,10 @@ extension EditorTests {
         try await h.wait("get('undo').disabled && !get('redo').disabled", in: h.panel)
         #expect(try Data(contentsOf: project) == original)
         try await h.js("Array.from({length:5}, () => click('redo'))")
+        // 連打はそのまま再現し、直列化される 5 件の保存が履歴の末尾に達してから描画を調べる。
+        try await h.wait("""
+            get('redo').disabled && get('timeline').querySelectorAll('.entry:not(.undone)').length === 6
+            """, in: h.panel, seconds: 5 * 10)
         try await h.wait("find('#guides .guide.vertical.marked') && find('.note-body')?.textContent.endsWith('🎨')", in: h.canvas)
         #expect(try Data(contentsOf: project) == saved)
         #expect(try Data(contentsOf: folder.appendingPathComponent("public/page0.html")) == Data(html.utf8))
