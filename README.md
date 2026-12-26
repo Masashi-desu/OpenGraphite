@@ -1,12 +1,24 @@
 # OpenGraphite
 
-OpenGraphite is a macOS SwiftUI design editor that treats HTML as the editable source of truth, not as an export artifact. Edits made in `OpenGraphite.app` are reflected directly in the opened HTML file, and that HTML can be used as the web deliverable.
+OpenGraphite is a desktop design editor for HTML and CSS. Work directly on the files your website uses. The same Rust core powers the macOS app, the Windows x64 app, `ogkiln` and MCP. The app's own interface is an editable OpenGraphite project.
+
+## Start here
+
+- Choose **チュートリアル** on the Welcome screen for the sample project. Lesson 11 compares rendering engines. Lesson 12 edits the real toolbar.
+- Choose **OpenGraphite のデザインを開く** to work on a personal copy of the app interface. To edit this checkout, explicitly open [AppUI/OpenGraphiteUI.ogp](AppUI/OpenGraphiteUI.ogp).
+- Choose a page and then a layer. The Inspector edits the underlying HTML and CSS. A successful edit saves automatically. Use ⌘Z on macOS or Ctrl+Z on Windows for Undo.
+- The interface always runs in the OS WebView, WKWebView on macOS and WebView2 on Windows. The Windows desktop needs the WebView2 Runtime. No separate browser or JavaScript runtime is needed for normal editing.
+
+See the [architecture](Docs/Architecture.md), [Windows build and desktop checks](Windows/README.md) and [engine and performance verification](Docs/investigations/DesktopVerification.md).
 
 ## Artifacts
 
-- `OpenGraphite.app`: macOS SwiftUI app generated from `project.yml`
+- `Core/` contains the Rust workspace and C ABI.
+- `App/Sources/Host` and `Windows/` contain the AppKit and Win32 hosts.
+- `AppUI/` contains the authored screens, component masters and tokens. `Client/` binds behavior to these elements at build time.
+- `Preview/` contains the optional engine catalog and control code. Engine downloads are separate from the application.
 - `CSS/OpenGraphite.css`: distributable CSS library for project design tokens and narrowly scoped OpenGraphite affordances
-- `OpenGraphite.contract.json`: machine-readable Web contract `1.0.0`, optional annotation/adoption policy, operation `capabilityPolicy`, editable CSS declarations, and explicit `0.1.0` migration policy
+- `OpenGraphite.contract.json`: machine-readable Web contract `1.0.0`, optional annotation/adoption policy, operation `capabilityPolicy`, editable CSS declarations and source ownership
 - `public/OpenGraphite.runtime.js`: optional runtime that expands `<og-instance>` references into open Shadow DOM from registered Custom Element `<template>` masters
 - `public/*.css`: companion CSS files that hold page-specific design values for same-named HTML files
 - `Scripts/ogkiln`: CLI for repository-backed inspection, validation, and node-level HTML edits
@@ -15,7 +27,7 @@ OpenGraphite is a macOS SwiftUI design editor that treats HTML as the editable s
 - `public/index.html`: standalone OpenGraphite introduction page
 - `project.yml`: XcodeGen source of truth
 - `Docs/Architecture.md`: design notes
-- [Canvas performance measurements and test instructions](Docs/investigations/CanvasPerformance.md)
+- [Historical Swift canvas measurements](Docs/investigations/CanvasPerformance.md)
 - `Docs/specs/DesignPhilosophy.md`: design philosophy and decision principles
 - `Docs/specs/SourceOfTruthContract.md`: cross-cutting source-of-truth contract for `data-og-*`, editable CSS declarations, runtime, preview, and resources
 - `Docs/specs/CanvasAnnotations.md`: `.ogp`-only sticky-note, ink, Sidecar input, and agent-access contract
@@ -60,7 +72,7 @@ When AI and people need a stable cross-session node reference, optional collabor
 
 OpenGraphite reads tag names, standard IDs, classes, attributes, DOM structure, and authored CSS as normal Web source. `data-og-id` and `data-og-internal-id` are optional AI-collaboration identity, not a loading requirement; retained `data-og-*` is limited to reference, binding, editing policy, or provenance that the standard Web implementation cannot reconstruct. Composite masters are hyphenated Custom Element hosts with a direct `<template>` in project `collections[].components[]`; pages keep the OpenGraphite-specific `<og-instance data-og-component>` reference while content projection and styling use standard named/default `slot`, host `variant`, `part`, Shadow DOM, and `::part()`. Relative `href` / `src` values inside a component template resolve against that component master source file in browser runtime, file Canvas preview, and screenshot rendering. Browser runtime creates open Shadow DOM and static build emits equivalent Declarative Shadow DOM. Component canvases can also contain `<og-placement>` nodes that reference another component node and display multiple preview states side by side while keeping edits synchronized to the source component. Placement-specific preview mocks live only in the `.ogp` canvas `previewContext.placementMocks`: `host.<attribute>` and `host.class` temporarily project standard host attributes, classes, and ARIA onto the generated preview clone, and project-authored `:host(...)` CSS determines its computed state without changing source HTML. The Sample project keeps code / preview / loading / collapsed examples synchronized with this contract.
 
-Node operations are capability-based rather than a single stored type. Graph nodes return a deterministic raw-value-sorted `capabilities` array containing any supported combination of `drag-position`, `edit-control`, `edit-icon`, `edit-layout`, `edit-link`, `edit-media`, `edit-text`, `group`, `receive-children`, `reorder-flow`, and `ungroup`. `capabilityEvidence` reports the exact standard-Web facts behind that decision as `isProjectResourceRoot`, `isNativeControl`, `isCustomElement`, `isLink`, `hasDirectText`, `hasElementChildren`, `hasMediaContent`, `hasSVGContent`, `hasMaskContent`, optional `ariaRole`, and optional `resolvedDisplay`. A pre-migration `0.1.0` `data-og-type` value is exposed only as optional `legacyTypeHint`; OpenGraphite never generates it for new source, adoption, runtime output, or static builds, and `OpenGraphite.css` has no type-based reset or visual defaults. Removing that legacy input requires the explicit project migration described below; ordinary open, inspection, validation, build, and save never rewrite it.
+Operations depend on the target's tag, content, ARIA semantics, authored CSS and rendering target. A graph reports `capabilities` and `capabilityEvidence`. The optional `--type` query only matches a literal `data-og-type` attribute. It grants no editing permissions.
 
 Nodes without a unique `data-og-internal-id` appear in Canvas, Layers, Inspector, CLI, and MCP inspection with session-scoped references; a partial annotation that already has a unique internal ID can be stable. Existing standard `id` and safe selectors are preferred. Opening, previewing, validating, building, or saving without edits never adds OpenGraphite attributes. A stable reference is added only through explicit adoption, which first returns a dry-run and unified source diff. Its apply-only proposal reference binds the target locator, whole-document hash, and normalized scope/display ID; apply rejects graph session references, changed source, and changed proposal parameters. Missing annotation is valid; duplicate identity that exists and broken persisted references remain diagnostics.
 
@@ -74,7 +86,7 @@ Persistent flips use the standard individual `scale` property: `scale: -1 1` fli
 
 Layout and visibility also remain standard Web source. Flex, Grid, Block, and mixed flow/positioned layouts are derived from `display`, `flex-direction`, grid properties, and each child's `position`/inset declarations; responsive results follow authored `@media` rules. Persistent HTML hiding uses `hidden`, while authored `display` and `visibility` remain CSS declarations with their source provenance. `data-og-text-source` remains optional binding metadata but never selects text wrapping; projects set `overflow-wrap` in ordinary CSS.
 
-Source inspection keeps the project CSS library, same-named companion CSS, each readable local linked stylesheet, and each embedded `<style>` as separate lossless sources; linked/embedded sources follow browser document order, while an unlinked project library is the first fallback and an unlinked companion is the last. Existing inline `style` remains an HTML source. Trace candidates expose source identity, kind, editability, stylesheet/declaration order, and inheritance separately from App-only WebKit computed values. Custom properties are resolved only after candidates from every source and inherited parent values are combined, so a reference supplied by another sheet or ancestor is not falsely marked incomplete. A supported shorthand containing `var()` keeps its raw shorthand provenance and is expanded into semantic longhand components only after that final substitution; an invalid expansion makes only the affected node/property read-only. CSS-wide identifier escapes are decoded for semantics while authored spelling stays lossless. `revert` / `revert-layer` do not reuse an earlier candidate from the same author origin: inherited properties retain the parent's computed value, non-inherited author values are omitted so HTML UA fallback remains available, and that node/property is read-only. The shared headless validator covers supported keyword, geometry, numeric/math, and grid-track grammars. An authored value that fails a supported-property grammar stays byte-exact, does not establish a resolved winner, and makes the matching node/property incomplete. Syntactically valid `env()`, `anchor()`, and `anchor-size()` values also stay authored but remain unresolved and incomplete because their environment cannot be inferred headlessly. A setter value that fails the grammar, reaches another declaration with a top-level `;`, or injects top-level `!important` returns `invalid-css-property-value` with atomic no-write; an environment-dependent value is accepted as syntax but is likewise not written when its postcondition cannot be resolved safely. For `hidden="until-found"`, the headless UA fallback is `content-visibility:hidden`, while authored `initial`, `unset`, or `visible` resolves to `visible` without changing the `hidden` source intent. Active `<link media>`, `<style media>`, and nested `@media` conditions must be supplied consistently to headless inspection and mutation. External or unreadable stylesheets, unresolved `@import`, malformed CSS, unsupported selectors, and source-wide unsupported layer/property rules leave known-source inspection available with `incomplete-css-provenance` but make all CSS mutation read-only. A matching unevaluated conditional, an active-animation node in a graph containing keyframes, or a headless-unresolved CSS-wide value is read-only only for that node/target; keyframes alone do not make a source incomplete.
+The Rust parser keeps source ranges and cascade provenance for the library, companion CSS, linked local sheets, embedded style blocks and inline declarations. A browser measurement is displayed separately. Ambiguous or unsupported cascade conditions block unsafe writes. An edit to a shared project definition creates a local override when it can be resolved safely. A direct edit to an existing companion declaration can affect every matching element.
 
 Creation, project validation and page inspection resolve CSS under the same `repositoryRoot`. OpenGraphite checks the generated HTML and its proposed companion CSS together before saving. A missing library, unreadable stylesheet or unsupported selector stops creation. Standalone HTML inspection stays within the document directory. Renaming a page or component in the app keeps its companion stylesheet and references in sync, including when the same HTML file is used by multiple cards. For an existing `public` tree, the app and CLI supply a missing `CSS/OpenGraphite.css` without registering or replacing existing pages.
 
@@ -82,47 +94,74 @@ In the font picker, applying a Google Fonts selection saves validated `@font-fac
 
 Editor-only sticky notes and ink live in `chapters[].annotations[]` or `collections[].annotations[]` in the `.ogp`. They render in front of the HTML cards, support pen, eraser, and lasso multi-selection tools, can be read through the CLI/MCP interface, and are intentionally excluded from source HTML, CSS, browser runtime, and build output.
 
-Canvas-level editable object references live in `chapters[].references[]` or `collections[].references[]`. A Pages or Components canvas can reference any non-page-root node through its typed `ogref:node` or `ogref:component-node` ID, including a node from the other segment. The placement remains a top-level editor viewport while edits write through to the referenced HTML and companion CSS; it never nests a clone inside another HTML object. The referenced WebKit border box is scaled uniformly into the saved maximum bounds, while the card body, selection chrome, hit area, and displayed dimensions shrink to the actual rendered footprint instead of exposing unused bounds as object whitespace. Focused references suppress the source page's root document scrolling and scroll indicators while preserving explicit overflow scrolling inside the referenced subtree. Placement add, move, and delete operations, plus HTML and companion-CSS edits made through a reference viewport, participate in the same conflict-safe Undo / Redo timeline as other editor changes.
+Canvas-level editable object references live in `chapters[].references[]` or `collections[].references[]`. A Pages or Components canvas can reference any non-page-root node through its typed `ogref:node` or `ogref:component-node` ID, including a node from the other segment. The placement remains a top-level editor viewport while edits write through to the referenced HTML and companion CSS; it never nests a clone inside another HTML object. The referenced element’s measured border box is scaled uniformly into the saved maximum bounds, while the card body, selection chrome, hit area, and displayed dimensions shrink to the actual rendered footprint instead of exposing unused bounds as object whitespace. Focused references suppress the source page's root document scrolling and scroll indicators while preserving explicit overflow scrolling inside the referenced subtree. Placement add, move, and delete operations, plus HTML and companion-CSS edits made through a reference viewport, participate in the same conflict-safe Undo / Redo timeline as other editor changes.
 
-Rulers, guides, and grids are editor preview aids. Visibility remains local in app `UserDefaults`, while guide positions live in the selected Chapter or Collection's `.ogp` `guides[]`; none of these aids modify HTML, CSS, runtime, screenshots, or build output.
+Ruler, guide and grid visibility are local preferences. Guide positions belong to `guides[]` in the selected chapter or collection. Session selection, engine choice, computed values, temporary hover effects and history stay out of the authored files.
+
+New projects use Web contract `1.0.0`. OpenGraphite reads the current project format only. It has no format conversion command. Ordinary HTML with no OpenGraphite annotations is supported. Use `node adopt` to add a stable reference to a selected element after reviewing the proposed edit.
 
 ## Build
 
-Install XcodeGen, then run:
+Install stable Rust (edition 2024, at least 1.90), Python 3.9+ and the platform build tools. Node.js and jq are used for development checks. The command-line editor builds independently with `cargo build --locked --manifest-path Core/Cargo.toml -p ogkiln`.
+
+### macOS
+
+Use Xcode with Swift Testing, XcodeGen, and the macOS 14+ SDK. `project.yml` is the sole XcodeGen source. Generate the Xcode project before opening it in Xcode. Install both Rust macOS targets when building a universal release.
 
 ```bash
+brew install xcodegen jq
 ./Scripts/build.sh
+./script/build_and_run.sh
 ```
 
-The script runs:
+### Windows x64
 
-```bash
-xcodegen generate
-xcodebuild -project OpenGraphite.xcodeproj -scheme OpenGraphite -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+Use the Visual Studio x64 Native Tools Command Prompt with the C++ desktop workload, Windows SDK and Rust MSVC target. The app, CLI, capture helper and WebView2 loader are staged together in `build/Windows`.
+
+```bat
+python -B Windows\build.py --zip --test-tools
+python -B Windows\verify.py --desktop
 ```
 
-`OpenGraphite.xcodeproj` is generated output. Keep `project.yml` as the source of truth.
+On a Mac, install the `x86_64-pc-windows-gnu` Rust target and run `python3 -B Windows/build.py --zip --test-tools`. This verifies the PE files and distribution contents. The [Windows test guide](Windows/README.md) separates cross-compilation, command-line execution and real WebView2 desktop tests.
 
 ## Test
 
-Tests use Swift Testing (`@Suite` / `@Test`) and follow
-`Docs/rules/TestingStandards.md`.
-
 ```bash
-./Scripts/test.sh
+cargo test --locked --workspace --manifest-path Core/Cargo.toml
+node --test Tests/Client/*.test.mjs MCP/OpenGraphite/server.test.mjs
 ```
+
+Rust tests cover the source model, renderer inputs, storage and C ABI. Swift Testing exercises the real hidden macOS WebViews. Client and MCP tests use Node's test runner. See [Testing standards](Docs/rules/TestingStandards.md).
 
 ## Quality Gate
 
-Run the required quality gate before completing code or project-configuration changes:
+Run the complete gate before completing code or project configuration changes. Save open work first. The macOS harness closes running OpenGraphite processes.
 
 ```bash
 ./Scripts/quality_gate.sh
 ```
 
-The gate regenerates `OpenGraphite.xcodeproj` from `project.yml`, runs the Swift Testing suite, builds `ogkiln`, validates the sample project, and checks that tutorial HTML, companion CSS, and `Tutorials` manifest registration remain structurally synchronized.
+The gate checks Rust formatting, Clippy and tests, regenerates the Xcode project, runs the host tests, and builds the CLI and native screenshot helper. Both sample projects must validate with zero diagnostics. The gate checks tutorial synchronization, MCP and client behavior, static export, screenshots and a deterministic rebuild of the bundled UI. `./Scripts/test.sh` calls the same gate.
 
-The sample must have zero diagnostics. The gate prints each remaining diagnostic with its path and fails even if `ogkiln validate` returns `valid: true` with warnings. The CLI continues to distinguish warnings from errors in user projects.
+To include already installed packs, set `OG_TEST_PREVIEW` to the absolute path of the `Preview` directory containing both verified engines. The gate copies it into temporary storage. The normal gate works with neither pack installed.
+
+## Preview engines
+
+The toolbar's engine menu controls the canvas, independently of Normal, Flow and Focus. Choose **システム** for the OS WebView. Install WebKit or Chromium in Settings only when needed. The optional engines use a verified Playwright driver and separate browser processes. The menu displays the actual version. A missing pack, startup failure or disconnected worker is reported explicitly. Returning to System stops the worker.
+
+Engine choice is local to each editor window. An additional engine renders pixels and measurements for the canvas. Use interaction mode for page clicks, keyboard input and sampled frames of running videos and CSS animations. Only the active visible page requests successive frames. For smooth native playback, choose System. Use the system engine for inline text editing. A WebKit pack and the system WebView can differ even on macOS.
+
+```bash
+./Scripts/ogkiln engine list --json
+./Scripts/ogkiln engine install --engine webkit
+./Scripts/ogkiln engine install --engine chromium
+./Scripts/ogkiln screenshot page SampleProject/OpenGraphiteSample.ogp --page-id tutorial-preview-engines --width 720 --height 900 --engine webkit --details --output /tmp/preview.png --json
+python3 -B Scripts/verify_previews.py
+./Scripts/ogkiln engine remove --engine webkit
+```
+
+Omit `--engine` for system rendering. The `--theme`, `--language` and `--web-fonts` flags apply only to that capture. The full preview check runs the 12 page tutorials at 1180 and 720 CSS pixels on all three engines. Use `--engine system` for an offline system-only run.
 
 ## Tutorial Synchronization
 
@@ -142,8 +181,6 @@ Inspect and edit project-registered OpenGraphite HTML with `ogkiln`. The CLI edi
 
 ```bash
 ./Scripts/ogkiln project create --root ../MySite --output ../MySite/OpenGraphiteProject.ogp --json
-./Scripts/ogkiln migrate ../LegacySite/OpenGraphiteProject.ogp --target-version 1.0.0 --json
-./Scripts/ogkiln migrate ../LegacySite/OpenGraphiteProject.ogp --target-version 1.0.0 --proposal '<proposal-reference-from-dry-run>' --apply --json
 ./Scripts/ogkiln project inspect SampleProject/OpenGraphiteSample.ogp --json
 ./Scripts/ogkiln project current --json
 ./Scripts/ogkiln annotation list SampleProject/OpenGraphiteSample.ogp --chapter-id main --json
@@ -182,13 +219,9 @@ Inspect and edit project-registered OpenGraphite HTML with `ogkiln`. The CLI edi
 
 Use the same repeatable `--active-media` conditions for graph inspection and `node style set/remove`; MCP exposes the equivalent `activeMediaQueries` array on list/query/get and `set_css_variable` / `remove_css_variable`. Page/node payloads expose `hasIncompleteCSSProvenance`; source-wide incompleteness blocks all style mutation, while node-level conditional/animation/CSS-wide incompleteness blocks only that target. A blocked write returns `incomplete-css-provenance-write-blocked` without writing, with `incomplete-css-node-provenance` also identifying a node-level guard. Direct inline/companion winners can be minimally updated, while a read-only project/linked/embedded winner can only receive a safe companion override; an unsafe specificity override returns `css-specificity-override-unsafe`. Removing a winner that exists only in a read-only source returns `read-only-css-winner`, removing a longhand resolved from a shorthand returns `shorthand-css-removal-unsupported`, and a failed winner verification returns `css-mutation-postcondition-failed`. Only `design-token set/remove` and the corresponding MCP tools mutate the project `cssLibrary`.
 
-`node query --capability <name>` is repeatable and uses all-match semantics. `--type <legacy-hint>` remains only for exact matching of an authored legacy hint; it is not a semantic or capability filter.
+`node query --capability <name>` is repeatable and uses all-match semantics. `--type <hint>` matches a literal `data-og-type` attribute. Use `--capability` to filter by supported operations.
 
 `node attr set/remove` accepts only `OpenGraphite.contract.json` `editableAttributes` on a DOM target whose standard tag/content model and operation capabilities support that attribute. This includes standard HTML attributes such as `hidden`, `href`, `target`, `aria-label`, `value`, `src`, and `alt`, as well as retained OpenGraphite metadata; it is not a `data-og-*`-only interface. Setting `--value ''` preserves a present empty attribute, while only explicit `node attr remove` deletes the attribute token. A disallowed contract name returns `disallowed-attribute`, and a name that is not valid for the selected semantic target returns `unsupported-node-capability`; both are atomic no-write results.
-
-New projects and generated resources use Web contract `1.0.0`. Existing `0.1.0` projects migrate only through `ogkiln migrate` or MCP `migrate_project`: the first call is a no-write dry-run that returns all resource diffs and a proposal bound to the target version, fixed options, project manifest, and every target canonical relative path/raw-byte SHA-256 hash, including any UTF-8 BOM. The closure includes registered HTML, the project CSS library, existing companion CSS, project-local linked styles/scripts, and recursive local `@import`; inline and embedded CSS migrate with their HTML candidate, and local imports discovered in embedded `<style>` also join the closure. HTML dependencies are dispatched by link/script relation and actual source kind rather than URL extension, so extensionless stylesheet and runtime paths remain covered. A `<style>` is CSS only when `type` is omitted, exact empty, or ASCII-case-insensitive exact `text/css`; a stylesheet `<link>` uses its HTTP-whitespace-trimmed MIME essence and treats present-empty `type` as non-CSS; a `<script>` is executable only for exact empty, ASCII-case-insensitive exact `module`, or an exact JavaScript MIME type, with `type` taking precedence over obsolete `language`. JSON/import-map/data-block scripts and non-CSS style/link bodies stay opaque. HTML/CSS whitespace is only TAB/LF/FF/CR/SPACE, HTTP whitespace excludes FF, and NBSP/vertical-tab remain authored value characters. HTML non-void `/>` does not close the element, while SVG/MathML self-closing does; decimal/hex numeric character references are interpreted even without a semicolon. Unrelated raw spelling, CRLF, and BOM remain lossless. Apply requires the same proposal. Missing or stale proposals and unsupported targets always leave the entire project unchanged without partial diffs. Only when registered sources contain legacy input do unknown reserved legacy CSS, unresolved import/module/runtime dependencies, unconvertible structure/state, a missing/outside-root/unreadable discovered dependency, or the same canonical URL being classified as both CSS and runtime (`migration-resource-kind-conflict`) block migration; a clean standard project remains an unchanged no-op. Immediately before each candidate commit, apply revalidates the full proposal closure from raw bytes and path resolution; a stale closure rolls back earlier commits and returns `stale-migration-proposal`. Rollback is compare-and-swap: it restores only a committed resource that still matches the migration output bytes and mode, preserving a concurrent external edit and reporting `migration-rollback-failed` instead of overwriting it.
-
-Catalog v1 converts known type/layout/icon-mask selectors to `.og-migrated-v1-*`, hidden/variant/part to standard attributes, and known design custom properties to `--migrated-v1-*`, while preserving optional identity, component/source references, binding, editing policy, icon provenance, and unknown non-owned `data-*`. It records only destinations it would newly generate; project CSS, executable inline/linked JavaScript, and inline event handlers that read legacy input or observe one of those generated classes, standard attributes, or custom properties block migration. Direct/bracket/aliased attribute access and borrowed `call`/`apply` are classified alike, but an exact attribute name intersects only a destination actually generated; only dynamic names become whole-attribute evidence. Whole-column `dataset` / `style` evidence blocks only when it intersects an actually removed dataset attribute, inline-style mutation, or generated custom property. Whole-attribute, dynamic selector/computed DOM, and AttributeNode evidence intersects only actual HTML attribute changes; whole-markup evidence intersects any HTML source change, including embedded-style migration. External CSS changes intersect CSSOM observers, while embedded CSS changes intersect CSSOM or actual style-text observers. ID-based style/link evidence is scoped to actual CSS owners in the HTML that refers to the inline/linked runtime, so unrelated pages, same-ID non-style elements, runtime-created style text, ordinary element text, `CSSStyleDeclaration.cssText`, and generic object/property access do not create a CSS whole-source conflict. Preview-manifest changes intersect global-preview-context `placementMocks`/whole-context access or an exact/static-concatenated newly generated `host.*` field; fields/document-only access and unrelated objects with a `placementMocks` property remain safe. An already-present semantically equal standard destination is not generated evidence: its authored case, quoting, character references, and surrounding raw bytes remain intact while only the legacy token is removed. Ambiguous component master/slot and source placement state block migration until template/slot/placement source is manually standardized. Only `.ogp` placement mocks `codeViewerMode=preview` and `placementMode=collapsed` map to `host.variant`; source HTML stays unchanged. A project-local `OpenGraphite.contract.json` remains byte-for-byte tool configuration and is neither a proposal target nor a diff/apply candidate; source version reporting is derived from registered-source legacy tokens, not that file's version. The `.ogp` schema version and Agent JSON `schemaVersion` remain unchanged, and a second dry-run is idempotent with no diffs.
 
 `project create` creates a new `.ogp` at `--output` and uses `--root` as the project root for `public` and `CSS` resources. If `public` does not exist, it seeds `public/index.html`, `public/index.css`, `CSS/OpenGraphite.css`, and a `home` page entry. If `public` already exists, it leaves existing HTML unregistered and creates an empty Chapter manifest while copying `CSS/OpenGraphite.css` when missing.
 
@@ -271,42 +304,23 @@ For local DMG creation without notarization, install `create-dmg`, set
 
 Details are documented in `Docs/release/README_local_DMG.md`.
 
-## Sample
+## Sample and interface projects
 
-Open `SampleProject/OpenGraphiteSample.ogp` from the Welcome screen or press **Open Sample Project**. The sample resolves `public/index.html` and `CSS/OpenGraphite.css` from the repository root.
+The registered sample contains the public site, twelve page tutorials and three component tutorials. It uses the repository's `public/` and `CSS/` trees. [SampleProject/OpenGraphiteSample.ogp](SampleProject/OpenGraphiteSample.ogp) opens the repository originals.
 
-The sample keeps the public OpenGraphite site in the `Main` Chapter / Collection and provides hands-on learning canvases separately under `Tutorials`.
+`AppUI/OpenGraphiteUI.ogp` defines Welcome, Editor and Settings plus reusable masters. Edit `engine-picker.html` in Components, select the picker root, change `gap` from 4px to 8px, and open the design preview. Check the toolbar, undo and rebuild. `Scripts/build_client.py` compiles the same sources into both desktop packages using the Rust CLI. Previewing an edited interface never grants its HTML access to file commands.
 
-- Pages tutorials: basic objects, progressive annotation adoption, explicit Web contract migration, Page / Chapter visibility management, standard Flex / Grid / Block / responsive layout, absolute and mixed positioning, appearance and typography, standard media and icons, motion, standard flip composition, native hidden state, component instances, sticky notes, rulers and guides, and stylus ink.
-- Components tutorials: master anatomy, slots and instance content, and synchronized state previews with component placements.
-- Each tutorial is an independent HTML file with a same-named companion CSS file, so users can select the examples in Canvas, inspect their hierarchy in Layers, and safely change the prompted values in Inspector.
-- The sticky-note and stylus tutorials also include live `.ogp` annotations, while the guide tutorial includes project-persisted Guide positions; these teaching aids remain separate from the public HTML and CSS.
-
-When launched through the Debug scheme, `OPENGRAPHITE_SAMPLE_PROJECT_PATH` points Open Sample Project at `SampleProject/OpenGraphiteSample.ogp` in the checkout. The app still resolves and saves HTML through the paths declared in that `.ogp`; the repository files are touched because the sample `.ogp` points there.
-
-When launched without that environment variable, Open Sample Project treats the bundled `SampleProject`, `public`, and `CSS` directories as a read-only seed. On first use it copies them to `~/Library/Application Support/OpenGraphite/Samples/OpenGraphiteSample/` and opens that copied `.ogp`. Existing copied samples are not overwritten.
+The Welcome shortcuts copy bundled examples into the per-version `Examples` directory in the application's data folder. Reopening a shortcut retains edits to the copy. Files in this checkout and installed product resources stay unchanged. The application data folder is `~/Library/Application Support/OpenGraphite` on macOS and `%LOCALAPPDATA%\OpenGraphite` on Windows. An absolute `OPENGRAPHITE_STATE_HOME` isolates developer runs.
 
 ## Current Editor Features
 
-- Welcome screen with sample and arbitrary `.ogp` open actions
-- Pages/Components sidebar with resizable, collapsible Chapter/Collection selectors and layers inside each HTML card
-- Page context actions to hide or restore a card on its Chapter canvas, plus permanent source deletion only when no other `.ogp` placement uses the same HTML; Chapter context actions can hide a Chapter from the Sidebar while preserving its canvas contents
-- Top-chrome Objects / History icon-only sidebar switcher, with a session-only unified Undo / Redo list that shows each operation timestamp, object name, and object-type thumbnail
-- WKWebView previews use `.ogp` canvas dimensions. Normal mode loads nearby and selected pages first. Flow loads the whole chapter to resolve links.
-- Selecting several layers and changing a CSS property in the Inspector creates one Undo step per source document. Unchanged HTML syncs leave the file and history untouched.
-- Canvas-background context-menu insertion of any typed page/component node reference, with live object preview, exact world-position placement, drag repositioning, and edits synchronized to the referenced source
-- Normal / Flow canvas modes, plus a separate right-click Focus preview that shows one HTML object or a whole page card in a centered, finite scrolling region; Focus uses the same canvas zoom input resolver for `Command + scroll`, trackpad pinch, and compatible gesture events, keeps 100% as original size, supports zoom in/out without creating an infinite canvas, and uses cancelable runtime-only animation effects without adding source markers
-- Front-layer sticky notes and mouse/Sidecar Apple Pencil ink, with eraser and lasso multi-selection tools, stored only in Chapter/Collection `.ogp` annotations
-- Rulers, undoable `.ogp`-persisted guides creatable by ruler drag or context menu and repositionable by drag or numeric input, plus an adaptive canvas grid, independently visible from Settings without changing HTML or CSS
-- DOM layer extraction for unannotated, partially annotated, and fully annotated standard HTML, with session/stable reference status
-- Canvas and nested layer node selection
-- Inspector display for tag, available OpenGraphite annotations, annotation completeness, and reference stability
-- Inspector editing for common CSS design properties with companion CSS write-back
-- Authored CSS provenance kept separate from WebKit computed `display` / `position` / `visibility` / `content-visibility`, with CSS controls read-only when provenance is incomplete
-- Wrapper-aware media and icon inspection that writes standard properties to the rendered `img`, `video`, SVG, or mask child while preserving CSS provenance
-- Inspector value input with drag-to-scrub numeric fields, glyph option strips, and read-only previews for corner radius, border, gradient, shadow, and typography
-- Project Inspector editing for project-defined `:root` CSS Custom Properties as generic design tokens, with CLI/MCP access through `ogkiln design-token`; page themes remain standard root `background` / `color` declarations
-- Inspector editing for CSS animation and scroll-driven animation timeline declarations
+- Project creation, page and component registration, shared placements, file rename, canvas placement and visibility controls
+- Normal, Flow and Focus, typed object references, synchronized previews and nested page scrolling
+- Layers, direct text editing with IME, selection handles, multi-edit, grouping, reordering, copy and undoable history
+- Editable sticky notes, pressure-sensitive ink, lasso selection, partial erase, rulers, guides and grid
+- Authored CSS, source and computed values, component slots, media and icon targets, responsive declarations and animation timelines
+- Drag numeric labels to adjust values. Use Shift for coarse steps or Option / Alt for fine steps. Use the adjacent detail button for supported shorthand values. Complex CSS stays available as source text.
+- Project tokens, locale-specific typography, local fonts and explicit remote font loading
 
 ## Standalone HTML
 

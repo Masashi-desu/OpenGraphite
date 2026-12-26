@@ -10,7 +10,7 @@ OpenGraphite は HTML / CSS / Web Components / project runtime が既に表し�
 
 OpenGraphite annotation を持たない HTML も通常の Web resource として扱います。`data-og-id` / `data-og-internal-id` は AI と人が長期に同じ node を指す必要がある場合だけ付与する optional identity であり、resource の open、preview、inspection、無編集保存を adoption とみなしません。既存の標準 `id` や安全な selector で十分な場合はそれを優先し、永続的な agent reference が必要になった時だけ dry-run と source diff を確認できる明示 adoption を行います。
 
-同じ原則を旧 Web contract からの移行にも適用します。新規 project と生成 resource は現行 Web contract の標準 HTML / CSS を直接作り、旧 source の互換読み取りを通常の open、inspection、validation、build、無編集保存と混ぜません。移行は project 単位の明示 dry-run で全差分を確認し、同じ source snapshot に束縛された proposal だけを atomic apply します。変換不能な値や stale proposal が一つでもあれば source を変更せず、compatibility reader は機械可読 contract の削除条件をすべて満たすまで migration 入力に限定して維持します。
+この原則をアプリ自身にも適用します。`AppUI/OpenGraphiteUI.ogp` を開いて操作画面を作り、部品を再利用し、保存した内容を同じ編集コアでビルドします。OS ごとの違いはウィンドウや入力、ファイル操作の境界に閉じます。
 
 `OpenGraphite.app` が表示している source files と、ブラウザで表示する HTML/CSS/JS は同じリポジトリ内の Web 標準ファイルです。編集結果は独自デザイン IR へ複製せず、開いている source files へ直接反映されます。
 
@@ -26,11 +26,9 @@ OpenGraphite は、リポジトリに置かれた HTML、CSS、画像、実装 r
 
 ## In-App Cache Synchronization
 
-OpenGraphite app の中では、読み込み済み project / HTML / resource から作られたアプリ内 cache が、永続化前の編集状態を表します。ユーザー操作によって cache 上の値が変わった場合、その値を表示する Canvas、Layers、Inspector、Project 依存性ビューなどの複数経路は、保存完了やファイル再読み込みを待たずに同じ cache から同期して表示します。
+ウィンドウごとに一つの編集セッションを持ち、作業中の入力やドラッグを画面へ反映します。確定操作は同じ版を参照して順番に処理し、キャンバス、レイヤー、Inspector の内容を揃えます。確定前に外部で原稿が変わった場合は競合を伝え、先に書き込まれた内容を保護します。
 
-永続化は、アプリ内同期の手段ではなく、cache の編集状態を HTML、CSS、locale resource、`.ogp` などの正本へ確定する境界です。永続化には validation、競合検出、debounce、失敗時の回復が関わるため、UI 同期のために「一度保存してから再読込する」ことを前提にしません。
-
-この原則は text に限りません。companion CSS declaration、属性、text content、resolved text、preview mock、canvas 配置、Project resource の設定など、app 内で編集でき、かつ同じ値を複数の表示経路が参照する項目は、常に cache 上の単一の現在値へ集約し、その値を即時に fan out します。永続化が未完了または失敗した場合は、表示経路を分岐させず、pending / conflict / error として扱います。
+選択、ズーム、検証用エンジン、パネルの開閉はセッションの状態です。表示確認のための切り替えは原稿を変更しません。
 
 ## Responsibility Principles
 
@@ -38,13 +36,13 @@ OpenGraphite は、意味、編集情報、デザイン値、描画規則、proj
 
 - 標準 HTML の tag、attribute、ARIA、DOM content は、意味と操作 capability の根拠を担う。
 - node は単一typeへ分類せず、project root、native / custom element、link、direct text、children、media / SVG / mask、ARIA、computed displayのevidenceから操作ごとのcapabilityを複数持てる。legacy type hintは意味や描画を上書きしない。
-- 標準 CSS source は authored value、selector、cascade、responsive / state scope、書き戻し provenance を担い、WebKit computed style は現在の描画値を担う。
+- 標準 CSS source は authored value、selector、cascade、responsive / state scope、書き戻し provenance を担い、選択したエンジンの computed style は現在の描画値を担う。
 - Custom Elements、`template`、`slot`、`part`、host attribute と project runtime は component の構造と振る舞いを担う。
 - `data-og-id` / `data-og-internal-id` は optional な協業 identity、`data-og-component` と source internal ID は標準 DOM だけから復元できない component / node reference を担う。
 - その他の永続 `data-og-*` は、標準 Web から復元できない binding、編集 policy、resource provenance に限定する。
 - `OpenGraphite.css` は OpenGraphite annotation のない resource に描画既定値を強制せず、project token と標準 Web から復元できない限定的な affordance だけを共有する。legacy compatibility readerやglobal hidden ruleの責務を配布CSSへ持たせない。
 - `.ogp` は、source files の複製ではなく、プロジェクト解決、一覧、キャンバス配置、preview metadata、Chapter / Collection 単位の協業用注釈を担う。
-- legacy Web contract は通常読込で暗黙変換せず、dry-run、全 resource diff、snapshot-bound proposal、atomic apply を持つ明示 project migration だけで標準 source へ移す。
+- 現行のファイル形式を直接読み書きします。開いたときに標準 HTML に注釈を自動追加したり、既存の宣言を別の表現に置き換えたりしません。
 
 class、標準 `id`、tag selector、attribute selector は通常の authored CSS として同等に読み取ります。OpenGraphite は特定 selector 形式を主要な正本へ昇格させず、selector の specificity、source order、inheritance、`!important`、at-rule scope を保持したまま、既存 declaration または安全な新規 rule へ最小差分で書き戻します。
 
@@ -68,7 +66,7 @@ component instance は master の構造を共有し、差分は明示された s
 
 ## Rendering Principle
 
-OpenGraphite は HTML を特殊なキャンバス形式へ変換してから描画しません。WebKit が source HTML / CSS / JS を描画し、OpenGraphite は選択、レイヤー抽出、インスペクタ編集、保存を担当します。
+アプリの操作画面は OS 標準の WebView で描画します。ページのプレビューではシステム、WebKit、Chromium を選べます。同じソースでも文字幅、折り返し、寸法や対応機能には差があるため、現在の表示条件で選択したエンジンの計測結果を示します。
 
 描画規則は標準 CSS property と project-authored selector を中心に記述します。ページ固有の見た目は同名 companion CSS または page が通常参照する stylesheet に置き、app 内描画とブラウザ描画の差分は CSS と project runtime から説明できるようにします。computed style は描画結果の観測値であり、書き戻し先は source AST 上の declaration provenance から別に決定します。
 
@@ -76,10 +74,10 @@ OpenGraphite は HTML を特殊なキャンバス形式へ変換してから描�
 
 OpenGraphite のエディタは、source files の上に編集体験を重ねる薄いレイヤーです。
 
-- `WKWebView` で対象 source を直接表示する。
+- 操作画面の描画方式を保ったまま、キャンバス内のページだけを別エンジンで検証する。
 - 通常の DOM node を Layers に反映し、annotation の有無と reference stability を区別する。
 - 選択状態を Canvas、Layers、Inspector で同期する。
-- app 内編集は永続化前に cache へ反映し、同じ値を表示するすべての経路へ即時同期する。
+- 選択と作業中の入力はセッションで共有し、書き込みの確定と失敗を区別する。
 - Inspector の design value 編集を companion CSS へ、構造や参照の編集を HTML へ反映する。
 - Chapter / Collection の協業用注釈は WebView card 群の前面レイヤーへ表示し、`.ogp` だけへ保存する。
 - HTML 内の自然なスクロールやブラウザ挙動をできるだけ尊重する。

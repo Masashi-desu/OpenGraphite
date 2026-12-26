@@ -1,58 +1,41 @@
 # Ogp Schema Versioning TODO
 
 作成日: 2026-07-06
-更新日: 2026-07-06
+更新日: 2026-12-26
 分類: Editor
 状態: Active
 
 ## 目的
 
-`.ogp` は `schemaVersion: "0.1"` を持つが、フィールドの正本定義、未知キーの扱い、互換・migration 方針が仕様として存在せず、旧形式互換規則（`locale` / `direction` → `fieldMocks` など）が各文書に散在している。`.ogp` 最小主義（Project Metadata Principle)を守る根拠となるスキーマ仕様を確定する。
+今後 `.ogp` の構造に変更を加えるとき、どの段階で未対応の版の読み書きを制限するかを決める。プロジェクトの `version` と CLI 応答の `schemaVersion` は別の値として扱う。
 
 ## スコープ
 
-- 対象: `.ogp` の全フィールド定義（型、必須 / 任意、editor-only 区分）、schemaVersion の互換方針、未知キー保持、旧形式 decode 互換の一覧化、`htmlRoot` / `cssLibrary` など相対パス解決規則の正式化。
-- 対象外: `.ogp` への新フィールド追加そのもの（各機能 TODO の範囲）、JSON 整形規則の詳細（[HtmlCssSerializationStability TODO](HtmlCssSerializationStability.md) と同じ原則を適用）。
+- 対象は将来の形式を識別する方法、未対応の版を開いたときの編集可否と診断。
+- 対象外は既存ファイルの変換、エディタ専用情報の HTML への埋め込み、既存の未知キー保持の変更。
 
 ## 人間側の意思決定
 
-- 全体: 必要 - 未知キーの保持方針と、上位 schemaVersion を開いたときの挙動を確定する。
-
-## 草案（判断材料）
-
-- スキーマ表: fields、型、必須 / 任意、「editor preview 専用」区分を一覧化し、Project Metadata Principle との対応を明示する。
-- 未知キー: 保存時に保持（forward compatibility、他ツール拡張を壊さない）か、破棄（最小主義の強制）か。
-- schemaVersion 方針: minor 追加は後方互換読み込み、未知 major は read-only で開く / 拒否する、のいずれか。
-- 旧形式 decode 互換: 現存する互換規則を一覧化し、削除条件（バージョン / 期日）を付ける。
-- パス解決: 相対参照が正本、絶対パスは実行時解決という原則を解決アルゴリズムとして明文化する。
+- 全体: 必要 - 最初の破壊的なスキーマ変更を設計するときに、未対応版を閲覧専用にするか読み込みを拒否するかを決める。
 
 ## 直列タスク
 
-1. OGS-001: スキーマ互換方針を確定する
-   - 人間判断: 必要 - 未知キー保持の可否、上位 version の open 挙動、旧形式互換の削除条件を決める。blocking decision。
-   - 内容: 現行の encode / decode 実装から実効スキーマを棚卸しし、草案の選択肢を比較して決定を本文書へ反映する。
-   - 完了条件: 互換方針の決定と実効スキーマ一覧が記録されている。
-   - 確認方法: 文書確認。
-2. OGS-002: `.ogp` スキーマを spec 化する
+1. OGS-001: 将来のスキーマ変更時の読み書き条件を確定する
+   - 人間判断: 必要 - 版の識別方法と未対応版の扱いを決定する。今後の破壊的変更に着手する前に必要。
+   - 内容: 任意項目の追加と既存項目の意味の変更を区別し、閲覧、保存、CLI、MCP の可否を決める。
+   - 完了条件: 入力の版と各操作の可否が一意に読め、未知の拡張項目を含むファイルに対する扱いも定まる。
+   - 確認方法: [正本の契約](../../../specs/SourceOfTruthContract.md) と CLI の応答モデルを照合する。
+2. OGS-002: 決定した条件と診断を共通の検証入口に反映する
    - 人間判断: 不要
-   - 内容: `Docs/specs/` に `.ogp` スキーマ仕様を新規作成し、SourceOfTruthContract / AgentInterface の Project Metadata 記述と整合させる。
-   - 完了条件: `.ogp` の全フィールドと互換方針が単一文書で読める。
-   - 確認方法: 文書確認と `./Scripts/quality_gate.sh`。
-3. OGS-003: decode 互換テストの実装 TODO を起票する
-   - 人間判断: 不要
-   - 内容: 旧形式 fixture の decode、未知キー roundtrip、上位 version 挙動の Swift Testing を整備する実装 TODO を起票する。
-   - 完了条件: 実装 TODO が index に登録されている。
-   - 確認方法: 文書確認と `./Scripts/quality_gate.sh`。
+   - 内容: 決定後に Rust の読込処理、エラー表示、CLI と MCP の説明、該当するテストを同期する。
+   - 完了条件: 未対応版のファイルを意図せず更新せず、どの入口からも理由を確認できる。
+   - 確認方法: ファイルの更新前後の比較、`cargo test --locked --manifest-path Core/Cargo.toml --workspace` と `./Scripts/quality_gate.sh`。
 
 ## 参照
 
-- [Source of Truth Contract](../../../specs/SourceOfTruthContract.md)
+- [プロジェクト読込](../../../../Core/og-core/src/project.rs)
 - [Agent Interface](../../../specs/AgentInterface.md)
-- [HtmlCssSerializationStability TODO](HtmlCssSerializationStability.md)
-- [TODO Document Governance](../GOVERNANCE.md)
 
 ## 運用メモ
 
-- 完了したタスクは、残す理由がなければ削除する。
-- 残タスクがなくなったら、この TODO 文書自体を削除する。
-- 完了記録を残す必要がある場合は、`完了記録を残す理由` と削除予定を明記する。
+- 未完了の判断と確認だけを残す。決定事項は仕様に反映する。

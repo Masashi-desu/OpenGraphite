@@ -1,0 +1,23 @@
+#welcome { min-height: 100%; padding: 0 56px 32px; display: flex; flex-direction: column; max-width: 1040px; margin: 0 auto; }
+#welcome header { min-height: 86px; font-size: 17px; font-weight: 650; letter-spacing: -0.5px; border-bottom: var(--line); }
+#brand { background: #eef2f8; border: 1px solid #ccd5de; border-radius: 10px; }
+#start { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; padding: 72px 0; flex: 1; }
+.intro h1 { font-size: 32px; letter-spacing: -1.2px; margin-bottom: 8px; }
+.actions { margin-top: 24px; }
+.actions button { height: 38px; padding: 0 18px; }
+.recents { min-width: 0; }
+.recents h2 { font-weight: 550; font-size: 13px; margin: 8px 0 18px; }
+#recent-projects { gap: 3px; }
+#recent-projects button { padding: 10px 8px; justify-content: flex-start; display: grid; text-align: left; width: 100%; gap: 3px; }
+#welcome small { display: block; color: var(--subtle); font-size: 12px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+#learn { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.example { padding: 20px; border: var(--line); border-radius: var(--panel-radius); background: var(--surface); gap: 14px; text-align: left; white-space: normal; }
+.example strong { display: block; margin-bottom: 4px; }
+.example .glyph { display: grid; place-items: center; height: 42px; width: 42px; background: var(--accent-soft); color: var(--accent); border-radius: 12px; }
+#welcome-error { margin-top: 16px; color: var(--danger); overflow-wrap: anywhere; }
+@media (max-width: 800px) {
+  #welcome { padding: 0 24px 24px; }
+  #start { grid-template-columns: 1fr; gap: 26px; padding: 40px 0; }
+  #learn { grid-template-columns: 1fr; }
+  .example { padding: 14px; }
+}

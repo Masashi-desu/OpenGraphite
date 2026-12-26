@@ -6,7 +6,7 @@
 
 次のいずれかを変える場合は、実装着手時にチュートリアルへの影響を確認し、完了前に同期します。
 
-- OpenGraphite.app でユーザーが操作または確認できる機能、導線、状態、表示。
+- macOS または Windows 版でユーザーが操作または確認できる機能、導線、状態、表示。
 - HTML / CSS / component / runtime / `.ogp` の authoring contract。
 - Canvas、Layers、Inspector、Sidebar、Project、preview、Undo / Redo のワークフロー。
 - CLI / MCP から変更し、OpenGraphite.app または Sample Project で結果を確認できる操作。
@@ -31,7 +31,10 @@
 | 付箋・手書き | 教材HTML/CSSに説明を置き、実物例は `chapters[].annotations[]` または `collections[].annotations[]` |
 | Ruler・Guide・Grid | 教材HTML/CSSに説明を置き、Guideの実物例だけを `guides[]` に置く。表示設定は `.ogp` へ固定しない |
 | preview mock・placement mock | 教材の対象canvasに必要な `previewContext` をSample `.ogp`へ置く |
-| HTML / CSS authoring contract | 対象ノードを選択・編集できる教材HTMLと同名CSSを更新する |
+| 描画エンジン・表示言語 | `public/tutorial-preview-engines.html`、同名 CSS、翻訳の実例と対応する言語別の JSON |
+| アプリ自身のデザイン | `public/tutorial-design-opengraphite.html`、同名 CSS、編集可能な `AppUI/OpenGraphiteUI.ogp` と実際の画面部品 |
+| HTML / CSS authoring contract | 対象ノードを選択・編集できる教材 HTML と同名 CSS を更新する |
+
 
 HTML、CSS、component master、annotation、Guide、preview metadataの責務境界は `Docs/specs/SourceOfTruthContract.md` を優先します。付箋・手書き・Guideを教材DOMへ複製して別正本を作りません。
 
@@ -43,7 +46,7 @@ HTML、CSS、component master、annotation、Guide、preview metadataの責務�
 4. 必要なHTML、同名CSS、component master、annotation、Guide、preview metadataを責務別の正本へ保存します。
 5. `SampleProject/OpenGraphiteSample.ogp` の `Tutorials` Chapter / Collectionへ教材を登録・配置します。
 6. 変更した教材をOpenGraphiteまたは非侵襲スクリーンショットで確認し、操作対象、文字切れ、重なり、annotation位置を確認します。
-7. `./Scripts/validate_tutorial_sync.sh` と `./Scripts/quality_gate.sh` を完走します。
+7. `./Scripts/validate_tutorial_sync.sh` と `./Scripts/quality_gate.sh` を完走します。描画を変更した場合は `python3 -B Scripts/verify_previews.py --engine system` で標準表示を検査します。両パックを導入した試験環境では `--engine` を省略して 12 教材を各 2 幅、3 方式で確認します。Windows 版は [現地試験の手順](../../Windows/README.md) に従います。
 
 ## 完了条件
 

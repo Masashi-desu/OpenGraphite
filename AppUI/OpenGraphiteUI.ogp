@@ -1,0 +1,214 @@
+{
+  "chapters": [
+    {
+      "id": "main",
+      "internalID": "1gibtxulofmr0",
+      "pages": [
+        {
+          "canvas": {
+            "height": 900,
+            "name": "Editor · System",
+            "previewContext": {
+              "fieldMocks": {
+                "selectedLanguage": "ja",
+                "selection": "single"
+              }
+            },
+            "width": 1440,
+            "x": 0,
+            "y": 0
+          },
+          "id": "editor",
+          "internalID": "xb1a2m5njuyp",
+          "path": "editor.html"
+        },
+        {
+          "canvas": {
+            "height": 740,
+            "name": "Home",
+            "width": 1100,
+            "x": 0,
+            "y": 990
+          },
+          "id": "welcome",
+          "internalID": "2x7u793aydsei",
+          "path": "welcome.html"
+        },
+        {
+          "canvas": {
+            "height": 900,
+            "name": "Settings · Engines",
+            "width": 840,
+            "x": 1160,
+            "y": 990,
+            "previewContext": {
+              "fieldMocks": {
+                "installed": "none"
+              }
+            }
+          },
+          "id": "settings",
+          "internalID": "7rxhsvavundf",
+          "path": "settings.html"
+        },
+        {
+          "canvas": {
+            "height": 900,
+            "name": "Compact · English",
+            "previewContext": {
+              "fieldMocks": {
+                "selectedLanguage": "en",
+                "selection": "multiple"
+              },
+              "placementMocks": {
+                "uipreviewengine": {
+                  "host.variant": "checking"
+                }
+              }
+            },
+            "width": 830,
+            "x": 1520,
+            "y": 0
+          },
+          "id": "editor-compact",
+          "internalID": "20tlnmifirxzs",
+          "path": "editor.html"
+        },
+        {
+          "canvas": {
+            "height": 900,
+            "name": "History · No selection",
+            "previewContext": {
+              "fieldMocks": {
+                "history": "open",
+                "selection": "none"
+              },
+              "placementMocks": {
+                "uipreviewengine": {
+                  "host.aria-busy": "true"
+                }
+              }
+            },
+            "width": 1180,
+            "x": 2420,
+            "y": 0
+          },
+          "id": "editor-history",
+          "internalID": "1ry25axp227iy",
+          "path": "editor.html"
+        }
+      ],
+      "title": "Screens"
+    }
+  ],
+  "collections": [
+    {
+      "components": [
+        {
+          "canvas": {
+            "height": 275,
+            "name": "Engine Picker",
+            "width": 510,
+            "x": 0,
+            "y": 0
+          },
+          "id": "engine-picker",
+          "internalID": "2cbgbvp1lkb47",
+          "path": "_components/engine-picker.html"
+        },
+        {
+          "canvas": {
+            "height": 275,
+            "name": "Toolbar",
+            "width": 950,
+            "x": 550,
+            "y": 0
+          },
+          "id": "toolbar",
+          "internalID": "2in2yqmpzt98g",
+          "path": "_components/toolbar.html"
+        },
+        {
+          "canvas": {
+            "height": 275,
+            "name": "Tools",
+            "width": 460,
+            "x": 1540,
+            "y": 0
+          },
+          "id": "tools",
+          "internalID": "32pkp9k6ncza1",
+          "path": "_components/tools.html"
+        },
+        {
+          "canvas": {
+            "height": 800,
+            "name": "Sidebar",
+            "width": 400,
+            "x": 0,
+            "y": 320
+          },
+          "id": "sidebar",
+          "internalID": "2uoxwlilff23g",
+          "path": "_components/sidebar.html"
+        },
+        {
+          "canvas": {
+            "height": 800,
+            "name": "Inspector",
+            "width": 420,
+            "x": 435,
+            "y": 320
+          },
+          "id": "inspector",
+          "internalID": "gfpx6iardq5f",
+          "path": "_components/inspector.html"
+        },
+        {
+          "canvas": {
+            "height": 415,
+            "name": "History",
+            "width": 390,
+            "x": 900,
+            "y": 320
+          },
+          "id": "history",
+          "internalID": "1udpq9o50kblq",
+          "path": "_components/history.html"
+        },
+        {
+          "canvas": {
+            "height": 300,
+            "name": "Layer Row",
+            "width": 360,
+            "x": 1335,
+            "y": 320
+          },
+          "id": "layer-row",
+          "internalID": "3eirazoy9dszr",
+          "path": "_components/layer-row.html"
+        },
+        {
+          "canvas": {
+            "height": 300,
+            "name": "Field",
+            "width": 360,
+            "x": 1335,
+            "y": 660
+          },
+          "id": "field",
+          "internalID": "24p11x4zsgldk",
+          "path": "_components/field.html"
+        }
+      ],
+      "id": "main",
+      "internalID": "components",
+      "title": "Interface"
+    }
+  ],
+  "cssLibrary": "CSS/app-ui.css",
+  "htmlRoot": "public",
+  "name": "OpenGraphite UI",
+  "repositoryRoot": ".",
+  "version": "0.1.0"
+}

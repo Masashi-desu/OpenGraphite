@@ -1,0 +1,3 @@
+og-layer-row { display: block; width: 100%; min-width: 0; }
+.row { display: flex; align-items: center; width: 100%; gap: 6px; text-align: left; font-size: 12px; }
+.disclosure { width: 13px; text-align: center; color: var(--subtle); }

@@ -405,11 +405,17 @@
   border-radius: 3px;
 }
 @media (max-width: 760px) {
+  [data-og-internal-id="tutstyappear04"],
+  [data-og-internal-id="tutstytype004"] {
+    flex: none;
+    min-height: auto;
+  }
+  [data-og-internal-id="tutstytoksamps"] {
+    flex-wrap: wrap;
+  }
   [data-og-internal-id="tutstymatrix04"],
   [data-og-internal-id="tutstyapprow04"],
-  [data-og-internal-id="tutstytoken04"],
-  [data-og-internal-id="tutstytoksamps"],
-  [data-og-internal-id="tutstyspbars04"] {
+  [data-og-internal-id="tutstytoken04"] {
     flex-direction: column;
     align-items: stretch;
   }

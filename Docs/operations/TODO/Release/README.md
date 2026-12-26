@@ -1,8 +1,8 @@
 # Release TODO Index
 
-更新日: 2026-05-30
+更新日: 2026-12-26
 
-`project.yml` / XcodeGen、build/test scripts、DMG/notarization、配布手順など、release と project operation の残タスクを管理する。この index の順序は文書単位の直列実行順を示す。
+`project.yml` と XcodeGen、Cargo、Windows ビルド、DMG と ZIP、配布手順など、release と project operation の残タスクを管理する。この index の順序は文書単位の直列実行順を示す。
 
 ## 直列ドキュメント
 

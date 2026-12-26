@@ -154,7 +154,7 @@
             "y" : 0,
             "width" : 1180,
             "x" : 0,
-            "name" : "01 · Canvas, Adoption & CSS Sync",
+            "name" : "01 · Canvas, Adoption & Safe File Sync",
             "height" : 1980
           }
         },
@@ -210,7 +210,7 @@
           "id" : "tutorial-motion",
           "internalID" : "tutpagemotion01",
           "canvas" : {
-            "name" : "06 · Motion, Flip & State",
+            "name" : "06 · Playback, Flip & State",
             "y" : 2060,
             "x" : 2520,
             "height" : 1020,
@@ -264,6 +264,30 @@
             "width" : 1180,
             "y" : 4460,
             "name" : "10 · Stylus Ink"
+          }
+        },
+        {
+          "id": "tutorial-preview-engines",
+          "internalID": "3u0ez3bove275",
+          "path": "tutorial-preview-engines.html",
+          "canvas": {
+            "name": "11 · Preview Engines & Interaction",
+            "x": 1260,
+            "y": 4460,
+            "width": 1180,
+            "height": 1080
+          }
+        },
+        {
+          "id": "tutorial-design-opengraphite",
+          "internalID": "22nnbx51pyopm",
+          "path": "tutorial-design-opengraphite.html",
+          "canvas": {
+            "name": "12 · Designing OpenGraphite",
+            "x": 2520,
+            "y": 4460,
+            "width": 1180,
+            "height": 1080
           }
         }
       ],

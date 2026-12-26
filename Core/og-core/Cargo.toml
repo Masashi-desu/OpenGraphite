@@ -1,0 +1,21 @@
+[package]
+name = "og-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+httparse = "1.10"
+serde_json.workspace = true
+og-storage.workspace = true
+serde.workspace = true
+sha2.workspace = true
+regex.workspace = true
+url.workspace = true
+percent-encoding.workspace = true
+uuid.workspace = true
+unicode-segmentation = "1"
+
+[dev-dependencies]
+tempfile.workspace = true

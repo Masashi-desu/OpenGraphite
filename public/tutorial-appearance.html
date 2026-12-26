@@ -22,7 +22,7 @@
           <SurfaceSample data-og-id="surface-sample" data-og-internal-id="tutstysurface4">
             <SampleTag data-og-id="surface-tag" data-og-internal-id="tutstysurftag4">SURFACE SAMPLE</SampleTag>
             <SampleTitle data-og-id="surface-title" data-og-internal-id="tutstysurfttl4">Background + Border</SampleTitle>
-            <SampleCopy data-og-id="surface-copy" data-og-internal-id="tutstysurfcopy">Radius と Shadow を加えると、同じ Frame がカードとして読めます。</SampleCopy>
+            <SampleCopy data-og-id="surface-copy" data-og-internal-id="tutstysurfcopy">「内側の余白」を左右にドラッグ。Shift で大きく、Option / Alt で細かく調整できます。</SampleCopy>
           </SurfaceSample>
           <PropertyRow data-og-id="appearance-properties" data-og-internal-id="tutstyapprow04">
             <PropertyChip data-og-id="property-background" data-og-internal-id="tutstybgchip04">Background</PropertyChip>
@@ -30,7 +30,7 @@
             <PropertyChip data-og-id="property-radius" data-og-internal-id="tutstyrdchip04">Radius</PropertyChip>
             <PropertyChip data-og-id="property-shadow" data-og-internal-id="tutstyshchip04">Shadow</PropertyChip>
           </PropertyRow>
-          <ColumnTask data-og-id="appearance-task" data-og-internal-id="tutstyapptask4">TRY：Surface Sample の Radius を 4 → 24 に変更</ColumnTask>
+          <ColumnTask data-og-id="appearance-task" data-og-internal-id="tutstyapptask4">surface-sample を選び「角丸」の ⋯ で右上だけ 14px から 24px に変更</ColumnTask>
         </StyleColumn>
 
         <StyleColumn data-og-id="typography-column" data-og-internal-id="tutstytype004">
@@ -38,10 +38,10 @@
           <TypeSpecimen data-og-id="type-specimen" data-og-internal-id="tutstytypespec">
             <DisplayText data-og-id="display-text" data-og-internal-id="tutstydisplay4">Aa あ</DisplayText>
             <HeadlineText data-og-id="headline-text" data-og-internal-id="tutstyheadline">Readable hierarchy</HeadlineText>
-            <BodyText data-og-id="body-text" data-og-internal-id="tutstybody004">文字サイズや行間を調整し、言語ごとの書体は <code>:lang()</code> で指定できます。Google Fonts を選ぶと、定義を <code>assets/fonts</code> に保存します。フォント本体は表示時に読み込みます。</BodyText>
+            <BodyText data-og-id="body-text" data-og-internal-id="tutstybody004">文字サイズや行間を調整し、言語ごとの書体は <code>:lang()</code> で指定できます。Google Fonts の定義は <code>assets/fonts</code> に保存されます。本体の読み込みは「設定」で許可します。</BodyText>
             <MetaText data-og-id="meta-text" data-og-internal-id="tutstymeta004">13PX · 760 · 0.08EM</MetaText>
           </TypeSpecimen>
-          <ColumnTask data-og-id="typography-task" data-og-internal-id="tutstytypetask">Body Text で書体を選び、同名 CSS の font-family を確認</ColumnTask>
+          <ColumnTask data-og-id="typography-task" data-og-internal-id="tutstytypetask">本文を選び「書体を選択…」で端末の書体を試す</ColumnTask>
         </StyleColumn>
       </StyleMatrix>
 
@@ -49,8 +49,8 @@
         <TokenCopy data-og-id="token-copy" data-og-internal-id="tutstytokcopy4">
           <TokenLabel data-og-id="token-label" data-og-internal-id="tutstytoklabel">PROJECT TOKENS</TokenLabel>
           <TokenTitle data-og-id="token-title" data-og-internal-id="tutstytoktitle">複数オブジェクトで値を共有する</TokenTitle>
-          <TokenDescription data-og-id="token-description" data-og-internal-id="tutstytokdesc4">Project Inspector の Design Tokens は標準 CSS custom property として CSS library の :root に保存され、各オブジェクトから var(--token-name) で参照できます。</TokenDescription>
-          <p class="batch-task">左の一覧で space-bar-1 を選び、Shift キーを押しながら space-bar-3 をクリック。Inspector で高さを 24px にそろえ、⌘Z を一度押すと、3 本とも元の高さに戻ります。</p>
+          <TokenDescription data-og-id="token-description" data-og-internal-id="tutstytokdesc4">ページを選択して Inspector のデザイントークンを開きます。共有 CSS の :root に保存した値は、各要素から var(--token-name) で参照できます。</TokenDescription>
+          <p class="batch-task">左の一覧で space-bar-1 を選び、Shift キーを押しながら space-bar-3 をクリック。Inspector で高さを 24px にそろえ、「取り消す」を一度押すと、3 本とも元の高さに戻ります。</p>
         </TokenCopy>
         <TokenSamples data-og-id="token-samples" data-og-internal-id="tutstytoksamps">
           <TokenSample data-og-id="token-color" data-og-internal-id="tutstytokcolor"><TokenSwatch data-og-id="token-color-swatch" data-og-internal-id="tutstyswatch04"></TokenSwatch><TokenName data-og-id="token-color-name" data-og-internal-id="tutstycolname4">--color-accent</TokenName></TokenSample>

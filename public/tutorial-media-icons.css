@@ -302,10 +302,10 @@
   stroke-width: 1.7;
 }
 
-.og-style-tutorial-media-icons-001 {
+[data-og-internal-id="tutmedicospark"] > span {
   background-color: currentColor;
-  -webkit-mask-image: url('https://cdn.jsdelivr.net/npm/lucide-static@latest/icons/sparkles.svg');
-  mask-image: url('https://cdn.jsdelivr.net/npm/lucide-static@latest/icons/sparkles.svg');
+  -webkit-mask-image: url('./assets/tutorial-sparkles.svg');
+  mask-image: url('./assets/tutorial-sparkles.svg');
 }
 
 [data-og-internal-id="tutmednamemove"],
@@ -352,12 +352,27 @@
   line-height: 1.6;
 }
 @media (max-width: 760px) {
+  [data-og-internal-id="tutmedimageles"],
+  [data-og-internal-id="tutmediconles"] {
+    flex: none;
+    min-height: auto;
+  }
+  [data-og-internal-id="tutmedicostage"] {
+    min-height: 176px;
+  }
   [data-og-internal-id="tutmedgrid005"],
   [data-og-internal-id="tutmedimghead5"],
   [data-og-internal-id="tutmedicohead5"],
-  [data-og-internal-id="tutmedicostage"],
   [data-og-internal-id="tutmedrule005"] {
     flex-direction: column;
     align-items: stretch;
+  }
+}
+@media (max-width: 480px) {
+  [data-og-internal-id="tutmedicostage"] {
+    flex-direction: column;
+  }
+  [data-og-internal-id="tutmedroot005"] {
+    padding: 24px;
   }
 }

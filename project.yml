@@ -12,10 +12,19 @@ settings:
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     STRING_CATALOG_GENERATE_SYMBOLS: YES
     SWIFT_EMIT_LOC_STRINGS: YES
-packages:
-  LucideIcons:
-    url: https://github.com/JakubMazur/lucide-icons-swift.git
-    from: "1.17.0"
+aggregateTargets:
+  ogkiln:
+    targets: []
+    settings:
+      base:
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    buildScripts:
+      - name: Compile Rust CLI and system capture helper
+        basedOnDependencyAnalysis: false
+        script: '"$PROJECT_DIR/Scripts/macos_build.sh" cli'
+        outputFiles:
+          - "$(TARGET_BUILD_DIR)/ogkiln"
+          - "$(TARGET_BUILD_DIR)/ogcapture"
 targets:
   OpenGraphite:
     type: application
@@ -30,31 +39,35 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSApplicationCategoryType: public.app-category.graphics-design
         NSHumanReadableCopyright: "Copyright © 2026 OpenGraphite"
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: OpenGraphite
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            CFBundleTypeExtensions: [ogp]
     sources:
-      - path: App/Sources
-      - path: Shared/Sources
-      - path: App/Resources
-        optional: true
+      - path: App/Sources/Host
+      - path: App/Resources/AppIcon/OpenGraphite.icns
         buildPhase: resources
-        excludes:
-          - AppIcon/OpenGraphite.icon
-          - Info.plist
-      - path: CSS
-        type: folder
-        buildPhase: resources
-      - path: public
-        type: folder
-        buildPhase: resources
-      - path: SampleProject
-        type: folder
-        buildPhase: resources
+    preBuildScripts:
+      - name: Build common editing core and validated client
+        script: '"$PROJECT_DIR/Scripts/macos_build.sh" app'
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - "$(DERIVED_FILE_DIR)/libog_ffi.a"
+          - "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Client/ui-manifest.json"
     dependencies:
       - sdk: WebKit.framework
-      - package: LucideIcons
+      - sdk: CoreServices.framework
     configFiles:
       Debug: Configs/OpenGraphiteDebug.xcconfig
     settings:
       base:
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        SWIFT_OBJC_BRIDGING_HEADER: Core/og-ffi/include/OpenGraphite.h
+        LIBRARY_SEARCH_PATHS: "$(inherited) $(DERIVED_FILE_DIR)"
+        OTHER_LDFLAGS: "$(inherited) -log_ffi -liconv"
         PRODUCT_NAME: OpenGraphite
         PRODUCT_BUNDLE_IDENTIFIER: dev.opengraphite.OpenGraphite
         MARKETING_VERSION: 0.1.0
@@ -64,29 +77,15 @@ targets:
       configs:
         Debug:
           ENABLE_TESTABILITY: YES
-  ogkiln:
-    type: tool
-    platform: macOS
-    deploymentTarget: "14.0"
-    sources:
-      - path: App/Sources/Domain
-      - path: App/Sources/Infrastructure/ProjectCreator.swift
-      - path: App/Sources/Infrastructure/ProjectLoader.swift
-      - path: Shared/Sources
-      - path: Tools/ogkiln
-    dependencies:
-      - sdk: AppKit.framework
-      - sdk: WebKit.framework
-    settings:
-      base:
-        PRODUCT_NAME: ogkiln
-        PRODUCT_BUNDLE_IDENTIFIER: dev.opengraphite.ogkiln
   OpenGraphiteTests:
     type: bundle.unit-test
     platform: macOS
     deploymentTarget: "14.0"
     sources:
-      - path: Tests/OpenGraphiteTests
+      - path: Tests/Host
+      - path: Tests/Utilities
+      - path: Tests/Fixtures/stripes.webm
+        buildPhase: resources
     dependencies:
       - target: OpenGraphite
     settings:
@@ -108,8 +107,6 @@ schemes:
           settingsTarget: OpenGraphite
           script: |
             "$PROJECT_DIR/Scripts/sign_local_app.sh" "$TARGET_BUILD_DIR/$WRAPPER_NAME"
-      environmentVariables:
-        OPENGRAPHITE_SAMPLE_PROJECT_PATH: "$(PROJECT_DIR)/SampleProject/OpenGraphiteSample.ogp"
     test:
       config: Debug
       targets:

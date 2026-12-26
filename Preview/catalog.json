@@ -1,0 +1,78 @@
+{
+  "version": "1.66.1",
+  "chromium": "1260",
+  "chromiumVersion": "161.0.8219.4",
+  "webkit": "2413",
+  "webkitOverrides": {
+    "mac14": "2251",
+    "mac14-arm64": "2251"
+  },
+  "webkitVersion": "27.2",
+  "archives": {
+    "chromium-macosx_10_13_x86_64": {
+      "url": "https://cdn.playwright.dev/builds/cft/161.0.8219.4/mac-x64/chrome-mac-x64.zip",
+      "bytes": 216682386,
+      "sha256": "4409170ff479014c6404d35de9bb9cee90406d3b3454dfadb5a367981fc27c5b"
+    },
+    "chromium-macosx_11_0_arm64": {
+      "url": "https://cdn.playwright.dev/builds/cft/161.0.8219.4/mac-arm64/chrome-mac-arm64.zip",
+      "bytes": 203772932,
+      "sha256": "8a19ebf4f00a0c1a45565d5bdba8d256dcdca26c1abc467515b01e0ad95a85bf"
+    },
+    "chromium-win_amd64": {
+      "url": "https://cdn.playwright.dev/builds/cft/161.0.8219.4/win64/chrome-win64.zip",
+      "bytes": 332079351,
+      "sha256": "9d85b561e6bcf0e5997a7abc86ace7187acfa6aca82f7808e21434bd16044af9"
+    },
+    "mac14": {
+      "url": "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/2251/webkit-mac-14.zip",
+      "bytes": 86430592,
+      "sha256": "50ce5d7004274b01b106dda5ceee6703013b7bd0d0384457cd93a524ced34202"
+    },
+    "mac14-arm64": {
+      "url": "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/2251/webkit-mac-14-arm64.zip",
+      "bytes": 82217310,
+      "sha256": "2754eca5bab8773a6b1315528e7d8f342977ace799b3a91314e1be0cb324ee49"
+    },
+    "mac15": {
+      "url": "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/2413/webkit-mac-15.zip",
+      "bytes": 92474609,
+      "sha256": "2fc8ce6c7db5b61c428028486ff1976c68174913d6ab1df33e59fc7a995148b7"
+    },
+    "mac15-arm64": {
+      "url": "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/2413/webkit-mac-15-arm64.zip",
+      "bytes": 84312705,
+      "sha256": "2f8f07eee3a47d32d04631d8c1ee6eb45897634541bb374aedc33aff67bd770b"
+    },
+    "mac26": {
+      "url": "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/2413/webkit-mac-26.zip",
+      "bytes": 93225312,
+      "sha256": "ab42a5d279a4c283edee710c8d0211b6315ed24739e98ce62d14fc4387fc50b5"
+    },
+    "mac26-arm64": {
+      "url": "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/2413/webkit-mac-26-arm64.zip",
+      "bytes": 85014822,
+      "sha256": "33342756fbc4a5252ba0d0ca3a8d98fd6ede82f4abad7bdef6b3196b3832cecf"
+    },
+    "macosx_10_13_x86_64": {
+      "url": "https://files.pythonhosted.org/packages/5e/95/68843e42572d0ff91cec511cde39a33c164abca3c74d25f7e6e1346c017d/playwright-1.66.1-py3-none-macosx_10_13_x86_64.whl",
+      "bytes": 50556292,
+      "sha256": "eaa9ede6f1b3f2c8382717284e5380d0cca778bce853f2226f797a69fc48d1e1"
+    },
+    "macosx_11_0_arm64": {
+      "url": "https://files.pythonhosted.org/packages/83/95/b4dcab5f199128fe8fadd86e9c28bffdd4125f81a380d1e6da8a9f422980/playwright-1.66.1-py3-none-macosx_11_0_arm64.whl",
+      "bytes": 48985742,
+      "sha256": "b39d82771387f78de4e8af24663dfe2f521951c0438e2d99288e0a4d4c7585a3"
+    },
+    "win64": {
+      "url": "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/2413/webkit-win64.zip",
+      "bytes": 67566648,
+      "sha256": "f795a2955469a3f21cca805b4e9b891a88621a35a4f7a291527036dc39affa4f"
+    },
+    "win_amd64": {
+      "url": "https://files.pythonhosted.org/packages/87/ce/8e0ad92509795caa7114e1111afeb4b50ed78d3fbf7481b83c38044663a3/playwright-1.66.1-py3-none-win_amd64.whl",
+      "bytes": 42943590,
+      "sha256": "da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db"
+    }
+  }
+}

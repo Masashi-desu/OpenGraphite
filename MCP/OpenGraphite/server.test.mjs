@@ -1,39 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { commandForTool, toolsList } from "./server.mjs";
 
-test("project migration defaults to dry-run and apply requires its proposal", () => {
-  const tool = new Map(toolsList().map((item) => [item.name, item])).get("migrate_project");
-  assert.ok(tool, "migrate_project must be listed");
-  assert.deepEqual(tool.inputSchema.required, ["project"]);
-  assert.equal(tool.inputSchema.properties.apply.type, "boolean");
-  assert.deepEqual(
-    commandForTool("migrate_project", { project: "Example.ogp" }),
-    ["migrate", "Example.ogp", "--json"]
-  );
-  assert.deepEqual(
-    commandForTool("migrate_project", {
-      project: "Example.ogp",
-      targetVersion: "1.0.0",
-      proposalReference: "ogref-session:migration:abc",
-      apply: true
-    }),
-    [
-      "migrate", "Example.ogp",
-      "--target-version", "1.0.0",
-      "--proposal", "ogref-session:migration:abc",
-      "--apply", "--json"
-    ]
-  );
-  assert.deepEqual(
-    commandForTool("migrate_project", { project: "Example.ogp", apply: true }),
-    ["migrate", "Example.ogp", "--apply", "--json"]
-  );
+test("the tool surface only edits the current document format", () => {
+  assert.equal(toolsList().some(({name}) => name === "migrate_project"), false);
+  assert.throws(() => commandForTool("migrate_project", {}));
 });
 
 test("locale typography tools expose page/component target schemas", () => {
@@ -470,39 +444,133 @@ test("page and component creation keep the shared project stylesheet defaults an
   }
 });
 
-test("MCP returns the complete CSS source trace when the graph exceeds one MiB", (t) => {
-  // Given a standalone server and a local CLI fixture with a large, multibyte JSON response.
-  const dir = mkdtempSync(join(realpathSync(tmpdir()), "opengraphite-mcp-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const server = join(dir, "MCP", "OpenGraphite", "server.mjs");
-  mkdirSync(join(dir, "MCP", "OpenGraphite"), { recursive: true });
-  mkdirSync(join(dir, "Scripts"));
-  copyFileSync(new URL("server.mjs", import.meta.url), server);
-  writeFileSync(join(dir, "Scripts", "ogkiln"), [
-    "#!/usr/bin/env node",
-    'const value = "書体".repeat(200000);',
-    "process.stdout.write(JSON.stringify({ nodes: [{ cssSourceTrace: { color: [value] } }], diagnostics: [] }));"
-  ].join("\n"), { mode: 0o755 });
-
-  // When an MCP client requests the graph using the normal stdio transport.
+test("MCP returns the complete CSS source trace when the graph exceeds one MiB", () => {
+  // コンディション：実際の製品用原稿と Rust CLI を使用（Given）
+  const server = fileURLToPath(new URL("server.mjs", import.meta.url));
+  const projectPath = fileURLToPath(new URL("../../AppUI/OpenGraphiteUI.ogp", import.meta.url));
+  // 検証内容：フレーム付き要求で 1 MiB より大きいグラフを取得（When）
   const body = JSON.stringify({
     jsonrpc: "2.0", id: 1, method: "tools/call",
-    params: { name: "list_nodes", arguments: { projectPath: "Test.ogp", pageID: "home" } }
+    params: { name: "list_nodes", arguments: { projectPath, pageID: "editor" } }
   });
   const result = spawnSync(process.execPath, [server], {
     input: "Content-Length: " + Buffer.byteLength(body) + "\r\n\r\n" + body,
-    encoding: "utf8", maxBuffer: 2 * 1024 * 1024
+    encoding: "utf8", maxBuffer: 64 * 1024 * 1024
   });
 
-  // Then the complete payload length and final CSS value are preserved.
+  // 期待値：末尾が欠落せず、実際の CSS の適用元と配置を返す（Then）
   assert.equal(result.status, 0, result.stderr);
   const [header, payload] = result.stdout.split("\r\n\r\n");
   assert.ok(payload, "MCP server should send a JSON-RPC response");
   assert.equal(header, "Content-Length: " + Buffer.byteLength(payload));
+  assert.ok(Buffer.byteLength(payload) > 1024 * 1024);
   const message = JSON.parse(payload);
   assert.equal(message.error, undefined);
   assert.equal(message.result.isError, false);
   const graph = JSON.parse(message.result.content[0].text);
-  assert.equal(graph.nodes[0].cssSourceTrace.color[0].length, 400000);
+  const picker = graph.nodes.find(n => n.internalID === "uipreviewengine");
+  assert.ok(picker && Object.keys(picker.cssSourceTrace).length > 0);
   assert.deepEqual(graph.diagnostics, []);
+});
+
+test("screenshot commands keep System as the default and pass through explicit engines", () => {
+  const targets = new Map(toolsList().map(t => [t.name, t.inputSchema]));
+  const input = { projectPath: "project.ogp", outputPath: "out.png" };
+  for (const name of ["screenshot_canvas", "screenshot_page", "screenshot_node"]) {
+    const args = name === "screenshot_canvas" ? input : { ...input, pageID: "home", id: "title" };
+    assert.deepEqual(targets.get(name).properties.engine.enum, ["system", "webkit", "chromium"]);
+    assert.equal(commandForTool(name, args).includes("--engine"), false);
+    const command = commandForTool(name, { ...args, engine: "webkit" });
+    assert.equal(command[command.indexOf("--engine") + 1], "webkit");
+  }
+});
+
+test("stdio handles newlines, multibyte UTF-8, notifications, and parse errors", () => {
+  // コンディション：同一の標準入力に要求と通知を混ぜる（Given）
+  const server = fileURLToPath(new URL("server.mjs", import.meta.url));
+  const calls = [
+    { id: 0, method: "initialize", params: { protocolVersion: "2025-11-25" } },
+    { method: "notifications/initialized" },
+    { id: "日本語🎨", method: "ping" },
+    { id: 3, method: "tools/list" },
+  ].map(item => JSON.stringify({ jsonrpc: "2.0", ...item }));
+  // 検証内容：不正な行の後に CRLF と LF の正規要求を送る（When）
+  const result = spawnSync(process.execPath, [server], {
+    input: "invalid\n" + calls.join("\r\n") + "\n", encoding: "utf8"
+  });
+  // 期待値：後続の要求が成功し、通知に返信しない（Then）
+  assert.equal(result.status, 0, result.stderr);
+  const messages = result.stdout.trimEnd().split("\n").map(line => JSON.parse(line));
+  assert.deepEqual(messages.map(m => m.id), [null, 0, "日本語🎨", 3]);
+  assert.equal(messages[0].error.code, -32700);
+  assert.deepEqual(messages[2].result, {});
+  assert.ok(messages[3].result.tools.some(t => t.name === "screenshot_page"));
+});
+
+test("registered file and layer operations preserve the same explicit CLI options", () => {
+  // コンディション：配置と安定したノードを選んで検証する（Given）
+  const projectPath = "設計 書.ogp";
+  const target = { projectPath, pageID: "home", id: "root" };
+  const base = [projectPath, "--page-id", "home", "--id", "root"];
+  const entries = new Map(toolsList().map(t => [t.name, t.inputSchema]));
+  // 検証内容：同名の要素や相対パスを含む引数列を生成する（When）
+  const cases = [
+    ["rename_node", { ...target, value: "ロゴ" }, ["node", "rename", ...base, "--value", "ロゴ"]],
+    ["group_nodes", { ...target, memberIDs: ["two", "three"], name: "section" },
+      ["node", "group", ...base, "--member", "two", "--member", "three", "--name", "section"]],
+    ["ungroup_node", target, ["node", "ungroup", ...base]],
+    ["insert_component_instance", { ...target, masterID: "master", component: "og-badge", position: "append" },
+      ["node", "component", "insert", ...base, "--master", "master", "--component", "og-badge", "--position", "append"]],
+    ["list_preview_engines", {}, ["engine", "list", "--json"]]
+  ];
+  for (const kind of ["page", "component"]) {
+    const args = { projectPath, [kind + "ID"]: "demo" };
+    const params = [projectPath, "--" + kind + "-id", "demo"];
+    cases.push(
+      ["rename_project_" + kind, { ...args, path: "docs/新しい名前.html" },
+        ["project", kind, "rename", ...params, "--path", "docs/新しい名前.html"]],
+      ["remove_project_" + kind, args, ["project", kind, "remove", ...params]],
+      ["remove_project_" + kind, { ...args, deleteFile: true }, ["project", kind, "remove", ...params, "--delete-file"]]
+    );
+  }
+  // 期待値：すべて公開スキーマどおりで、ファイル削除は明示したときに限定する（Then）
+  for (const [name, args, command] of cases) {
+    for (const key of Object.keys(args)) assert.ok(entries.get(name).properties[key], name + "/" + key);
+    assert.deepEqual(commandForTool(name, args), command);
+  }
+});
+
+test("preview conditions are opt-in and shared across screenshot scopes", () => {
+  // コンディション：各種類のスクリーンショットを、既定条件と明示条件で比較する（Given）
+  const flags = { theme: "dark", language: "ja", webFonts: true, details: true };
+  const items = { screenshot_canvas: {}, screenshot_page: { pageID: "home" }, screenshot_node: { pageID: "home", id: "heading" } };
+  for (const [name, target] of Object.entries(items)) {
+    const args = { projectPath: "work.ogp", outputPath: "out.png", ...target };
+    // 検証内容：CLI に渡されるフラグを調べる（When）
+    const base = commandForTool(name, args);
+    const explicit = commandForTool(name, { ...args, ...flags });
+    // 期待値：既定時にネットワーク許可を追加せず、明示した条件がすべて伝わる（Then）
+    assert.equal(base.includes("--web-fonts"), false);
+    assert.ok(explicit.includes("--web-fonts") && explicit.includes("--details"));
+    for (const key of ["theme", "language"]) assert.equal(explicit[explicit.indexOf("--" + key) + 1], flags[key]);
+  }
+});
+
+
+test("inspect and edit one locale without losing empty translations or a conflict token", () => {
+  // コンディション：一つのコンポーネントの翻訳キーと英語の空文字列を用意する（Given）
+  const target = { projectPath: "current", componentID: "intro" };
+  const options = { ...target, key: "demo.title", locale: "eng", value: "", expected: "fresh" };
+  // 検証内容：照会、設定の作成、保存を共通 CLI に渡す（When）
+  const inspect = commandForTool("inspect_i18n", { ...target, key: options.key });
+  const create = commandForTool("recommend_i18n", { ...target, locales: "ja,eng" });
+  const edit = commandForTool("set_i18n_resource", options);
+  // 期待値：操作先、空欄と照合値を保ち、曖昧な対象は拒否する（Then）
+  const selector = ["current", "--component-id", "intro"];
+  assert.deepEqual(inspect, ["i18n", "inspect", ...selector, "--key", "demo.title", "--json"]);
+  assert.deepEqual(create, ["i18n", "recommend", ...selector, "--locales", "ja,eng", "--json"]);
+  assert.deepEqual(edit, ["i18n", "resource", "set", ...selector, "--locale", "eng",
+    "--key", "demo.title", "--value", "", "--expected", "fresh", "--json"]);
+  assert.throws(() => commandForTool("set_i18n_resource", { ...options, pageID: "intro" }));
+  assert.throws(() => commandForTool("set_i18n_resource", { ...options, value: null }));
 });

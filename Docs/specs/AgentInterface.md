@@ -12,9 +12,9 @@ OpenGraphite の AI 協業インターフェースは、リポジトリ上の HT
 
 - `ogkiln`: 人間、CI、MCP server が同じ挙動を再現できる CLI。
 - OpenGraphite MCP server: AI クライアントが構造化 resource / tool として OpenGraphite リポジトリを読むための stdio MCP server。
-- `OpenGraphite.contract.json`: Web contract version `1.0.0`、source HTML に残せる optional `data-og-*`、編集対象 CSS 宣言、legacy migration input、operation capability の機械可読な契約。top-level `migrationPolicy` は `explicitOnly: true`、`dryRunRequired: true`、`supportedSourceVersions: ["0.1.0"]`、`targetVersion: "1.0.0"`、`legacyReaderRemovalConditions` を持つ。`capabilityPolicy` はraw value昇順の`operations`、`evidenceFields`、legacy reader用type hint、`generated: false`、`queryMatch: "all"`を持つ。runtime-private state は公開 contract に含めない。
+- `OpenGraphite.contract.json` は契約バージョン `1.0.0`、属性、編集対象の CSS 宣言、操作の可否とその根拠を定義する。選択状態や検証用エンジンの世代は原稿に含めない。
 - Design Tokens: `.ogp` の `cssLibrary` が指す CSS file の project-defined `:root` custom property。Project Inspector / CLI / MCP から一覧・依存関係を確認して編集でき、node の標準 CSS declaration から `var(--token)` として参照する。OpenGraphite は token 名や theme semantics を予約しない。
-- OpenGraphite app: 正本ファイルを `WKWebView` に表示し、外部変更を検出して Canvas、Layers、Inspector へ同期する UI。
+- アプリは OS 標準の WebView で操作画面を表示し、Rust の編集セッションに接続する。描画検証のためのエンジン切替はキャンバス内だけに適用する。
 
 MCP の表向きの名前は OpenGraphite とする。`ogkiln` は CLI 名であり、MCP の write tool は `ogkiln` または同じ core 実装と同等の validation / diagnostics を必ず通す。
 
@@ -174,13 +174,13 @@ HTML document context は `.ogp` ではなく HTML 正本の `<html>` attribute 
   data-og-dir-source="auto">
 ```
 
-`canvas.previewContext` は OpenGraphite app の editor preview にだけ注入する Mock State である。`fieldMocks` は言語切替だけでなく、タブ状態、ログイン状態、選択状態など、実装が参照する任意の初期値を表す。旧形式の `locale` / `direction` は decode 互換として扱うが、新規保存では使わない。
+`canvas.previewContext` は OpenGraphite app の editor preview にだけ注入する Mock State である。`fieldMocks` は言語切替だけでなく、タブ状態、ログイン状態、選択状態など、実装が参照する任意の初期値を表す。
 
-Inspector の Mock State は HTML document binding metadata と保存済み `fieldMocks` から注入可能 field を列挙する。field 自体の作成 UI ではなく、各 field を preview に mock inject するかを ON/OFF と値で制御する。
+各配置の編集画面で `fieldMocks` と `placementMocks` を指定する。実際の解決先は HTML のバインディングと実行時の処理で決まる。
 
 component placement の Mock State は HTML 正本ではなく、`.ogp` canvas metadata の `previewContext.placementMocks` へ保存する。HTML host は component/node 参照と配置デザインを持ち、`.ogp` は preview のためだけに注入する parameter を持つ。field は `host.<attribute>` または `host.class` とし、project runtime が生成 clone の標準 host attribute、class、ARIA へ一時投影する。`host.class` は既存 class へ token を追加し、`data-og-*`、`on*`、`id`、`style`、`slot`、`part` は注入しない。component の authored `:host(...)` CSS と browser computed style が最終表示を決め、source HTML と static build は変化しない。これは同じ component canvas 内で code / preview / loading / collapsed など複数状態を並べるための placement-local injection であり、page または component canvas 全体へ注入する `canvas.previewContext.fieldMocks` とは分離する。Sample project もこの4状態を標準 host state で保持する。
 
-Text binding の HTML fallback は要素本文に残し、`data-i18n-key` で実装側 locale resource を参照する。推奨正本は `public/locales/<locale>.json` の flat key JSON であり、`.ogp` は i18n 設定や locale text の正本ではない。HTML 側の `data-og-text-variant-<locale>` は lightweight fallback / sample として残せるが、推奨運用では JSON resource へ移行する。`selectedLanguage=eng` のような Mock State は実装 runtime に初期状態を与える入力であり、Mock State 自体を text resource として扱わない。
+Text binding の HTML fallback は要素本文に残し、`data-i18n-key` で実装側 locale resource を参照する。推奨正本は `public/locales/<locale>.json` の flat key JSON であり、`.ogp` は i18n 設定や locale text の正本ではない。HTML 側の `data-og-text-variant-<locale>` は lightweight fallback / sample として残せるが、通常は JSON に本文を置く。`selectedLanguage=eng` のような Mock State は実装 runtime に初期状態を与える入力であり、Mock State 自体を text resource として扱わない。
 
 OpenGraphite は HTML の `script` / `type="module"` script と辿れる import から `i18n.init({...})` を検出する。`lng`、`fallbackLng`、`backend.loadPath` の literal を表示し、`backend.loadPath: "/locales/{{lng}}.json"` は editable resource path として扱う。`import.meta.env.VITE_I18N_LOAD_PATH`、関数式、識別子などは external / readonly とし、OpenGraphite が動的式を書き換えない。
 
@@ -204,9 +204,9 @@ window.__OPENGRAPHITE_PREVIEW_CONTEXT__ = {
 }
 ```
 
-preview で解決した一時的な locale / direction は preview clone の標準 `lang` / `dir` と runtime-private context にだけ反映する。永続値として保存するのは `<html>` 上の `lang` / `dir` fallback と `data-og-lang-*` / `data-og-dir-*` metadata だけである。旧 `data-og-preview-locale` / `data-og-preview-dir` は明示 migration の入力であり、agent graph や新規 source へ出力しない。
+preview で解決した一時的な locale / direction は preview clone の標準 `lang` / `dir` と runtime-private context にだけ反映する。永続値として保存するのは `<html>` 上の `lang` / `dir` fallback と `data-og-lang-*` / `data-og-dir-*` metadata だけである。
 
-locale typography の default は document / page root selector の標準 `font-family`、locale override は同じ selector scope の `:lang(<BCP47>)` rule である。任意の妥当な BCP 47 tag を固定 allowlist なしで扱う。agent は CSS source の selector / at-rule / specificity / source order / `!important` provenance と、WebKit computed `font-family` を別情報として扱い、computed value を source declaration の代わりに書き戻さない。
+locale typography の default は document / page root selector の標準 `font-family`、locale override は同じ selector scope の `:lang(<BCP47>)` rule である。任意の妥当な BCP 47 tag を固定 allowlist なしで扱う。agent は CSS source の selector / at-rule / specificity / source order / `!important` provenance と、描画エンジンの computed `font-family` を別情報として扱い、computed value を source declaration の代わりに書き戻さない。
 
 `referenceID` は AI が Chapter / Collection / page / component canvas / node / annotation を安定指定するためのキーであり、コピーされる文字列は `ogref:<type>:...` 形式である。Chapter は `ogref:chapter:<chapterInternalID>`、Collection は `ogref:collection:<collectionInternalID>`、Pages は `ogref:page:<chapterInternalID>:<pageInternalID>`、Components は `ogref:component:<collectionInternalID>:<componentInternalID>`、Pages 内 node は `ogref:node:<chapterInternalID>:<pageInternalID>:<nodeInternalID>`、component 内 node は `ogref:component-node:<collectionInternalID>:<componentInternalID>:<nodeInternalID>` を使う。Chapter 注釈は `ogref:annotation:pages:<chapterInternalID>:<annotationInternalID>`、Collection 注釈は `ogref:annotation:components:<collectionInternalID>:<annotationInternalID>` を使う。
 
@@ -225,7 +225,7 @@ ogkiln annotation get SampleProject/OpenGraphiteSample.ogp --id ogref:annotation
 
 `annotation list` は手書き点列を展開せず、付箋本文、frame、色、stroke / point count を返す。`annotation get` は typed annotation reference と完全な stroke / point payload を返す。CLI と MCP の annotation interface は読み取り専用であり、HTML / CSS を変更しない。
 
-`screenshot canvas` は `--chapter-id` / `chapterID` または `--collection-id` / `collectionID` で対象を排他的に選び、省略時は Sidebar 表示中の先頭 Chapter を使う。全 Chapter が Sidebar 非表示なら selector を要求する。WebKit で描画した対象 Chapter の `isCanvasHidden == false` の page card 群または Collection の component card 群へ、App と同じ ink、sticky note の順で `.ogp` 注釈を前面合成し、card と annotation の world frame の union を出力範囲にする。capture 前に全 card が有限座標と正の寸法であることを確認し、出力の一辺 16,384 px、総 33,554,432 pixel、またはcard snapshot累積33,554,432 pixelの安全上限を超える場合は明示エラーを返す。Canvas Object Reference は editor viewport のため `screenshot canvas` に含めない。個別 HTML を対象にする `screenshot page` / `screenshot node` には Chapter / Collection 注釈を含めない。
+`screenshot canvas` は Chapter または Collection の表示カード、参照、注釈を合成する。`screenshot page` と `screenshot node` は原稿の描画を対象とする。`engine` は `system`、`webkit`、`chromium` のいずれか。実際のエンジンと寸法は [CLI の撮影仕様](OgkilnCLI.md#screenshot-commands) と [MCP の引数](OpenGraphiteMCP.md#tool-arguments) を参照。
 
 ## Page Graph
 
@@ -245,11 +245,11 @@ component masterは登録済みcomponent resource内の、`data-og-component`と
 
 `validate` は各ページとコンポーネントを `page graph` と同じ登録情報で評価する。`repositoryRoot` 内の共通 CSS は HTML の親ディレクトリの外でも読み取れる。単独 HTML の検査は親ディレクトリに限定する。Shadow DOM はホスト単位で `:host`、直接割り当てた `::slotted()`、公開した `::part()` を照合し、`::before` と `::after` の宣言は生成元要素の候補に含めない。
 
-外部・root外・読取不能 stylesheet、未解決 `@import`、malformed CSS、`@layer` / `@property` などsource全体で未対応の at-rule、headless matcherが安全に評価できない selectorがある場合、既知 candidate と WebKit computed inspection は維持する一方、page と各 node の `hasIncompleteCSSProvenance` を `true` にし、warning `incomplete-css-provenance` を返す。現在 `@import` を別 source として解決したとは主張せず、importを含む sheet 自体のidentity/orderを保持したまま不完全とする。このsource-wide incomplete状態のCSS set/removeは error `incomplete-css-provenance-write-blocked` でatomic no-writeになり、CSS provenanceに依存しないattribute/text/DOM operationはこの理由だけでは禁止しない。
+外部・root外・読取不能 stylesheet、未解決 `@import`、malformed CSS、`@layer` / `@property` などsource全体で未対応の at-rule、headless matcherが安全に評価できない selectorがある場合、既知 candidate と 描画エンジンの computed inspection は維持する一方、page と各 node の `hasIncompleteCSSProvenance` を `true` にし、warning `incomplete-css-provenance` を返す。現在 `@import` を別 source として解決したとは主張せず、importを含む sheet 自体のidentity/orderを保持したまま不完全とする。このsource-wide incomplete状態のCSS set/removeは error `incomplete-css-provenance-write-blocked` でatomic no-writeになり、CSS provenanceに依存しないattribute/text/DOM operationはこの理由だけでは禁止しない。
 
 matching `@supports` / `@container` / `@scope` / `@document` / `@starting-style` は真偽をheadlessで断定しないconditional contextとして、該当propertyを持つnode/targetだけをincompleteにする。`@keyframes` / `@-webkit-keyframes` 定義だけでもstylesheet全体を未対応at-rule扱いにせず、graph内にkeyframes sourceがあり、対象nodeまたは関連rendering targetのresolved `animation-name` / `animation` がactiveな場合だけ時間依存computed値としてguardする。未知initial valueを必要とする `initial` / `unset` / `inherit`、browser origin/layer計算を必要とする `revert` / `revert-layer`、またはheadlessの対応CSS値grammarで無効・未対応と判断したauthored source値もproperty単位の同じnode guardになる。対応grammarはkeywordに加え、box / inset geometry、標準length unit / percentage / unitless zero、typed `calc()` / `min()` / `max()` / `clamp()`、grid track、数値propertyを検証する。math resultはnumber / percentage / length / length-percentageを区別し、たとえば`line-height`はnumberの`calc()`を受理する一方、`scale`はnumber / percentageだけを受理してlengthや混在型を拒否する。無効なraw declarationは保持してwinnerを断定しない。構文上有効な`env()` / `anchor()` / `anchor-size()`もraw authored valueを保持するが、environment / layout依存値をheadlessで確定しないためresolved winnerを返さず同じnode guardになる。明示set入力が対応grammarで無効、top-level `;`で別declarationへ到達、またはvalue payloadからtop-level `!important`を注入する場合はerror `invalid-css-property-value`でatomic no-writeにする。environment依存値のsetはsyntax errorとはせず、node provenanceとpostconditionを安全に確定できないため`incomplete-css-node-provenance` / `incomplete-css-provenance-write-blocked`でatomic no-writeにする。pageのflagは一つでも該当nodeがあれば集約して`true`になるが、source-wide incompleteでない限り、完全な別nodeまでwrite-blockする意味ではない。該当targetへのCSS mutationはwarning `incomplete-css-node-provenance` とerror `incomplete-css-provenance-write-blocked`を返してatomic no-writeにする。
 
-WebKit の computed style は Canvas の現在viewport・実 runtime・全 browser stylesheetを反映する別payloadであり、authored traceへ逆算して混ぜない。App は computed `display` / `position` / `visibility` / `content-visibility` と現在の rendered hidden 判定を表示し、標準 `hidden` attribute のsource有無も別表示する。CLI の repeatable `--active-media <condition>` と MCP の `activeMediaQueries: string[]` は、呼び出し側が実描画環境でactiveと確認した authored `CSSMediaRule.conditionText`を渡す。省略時は条件ruleを勝手にactiveとみなさない。`<style media>` / `<link media>` の外側scopeとstylesheet内の `@media` は同じactive集合で評価し、graph responseの`activeMediaQueries`は正規化後に実際に使った条件を返す。
+選択中のエンジンの computed style は Canvas の現在viewport・実 runtime・全 browser stylesheetを反映する別payloadであり、authored traceへ逆算して混ぜない。App は computed `display` / `position` / `visibility` / `content-visibility` と現在の rendered hidden 判定を表示し、標準 `hidden` attribute のsource有無も別表示する。CLI の repeatable `--active-media <condition>` と MCP の `activeMediaQueries: string[]` は、呼び出し側が実描画環境でactiveと確認した authored `CSSMediaRule.conditionText`を渡す。省略時は条件ruleを勝手にactiveとみなさない。`<style media>` / `<link media>` の外側scopeとstylesheet内の `@media` は同じactive集合で評価し、graph responseの`activeMediaQueries`は正規化後に実際に使った条件を返す。
 
 nodeの互換`layout`表示値はattributeではなくresolved `display` / `flex-direction`とHTML UA既定から導出する。Flexは`vertical` / `horizontal`、Gridは`grid`、Blockやtableなどはresolved `display`文字列を返す。absolute positioningは親enumにせず、各childのresolved `position` / insetでinspectionする。`hidden`はsourceに標準`hidden` attributeが存在するかを示し、CSSの`display:none` / `visibility:hidden`は`cssSourceTrace` / `cssResolvedValues`へ分離する。`hidden="until-found"`はdeclarationがない場合だけheadless UA fallbackとして`content-visibility:hidden`を返し、author originの`content-visibility:initial` / `unset` / `visible`はいずれもresolved `visible`としてそのfallbackを上書きするが、sourceの`hidden` intentは`true`のまま保持する。
 
@@ -259,7 +259,7 @@ node style mutationはproject CSSをcascade candidateとして読むが、`.ogp`
 
 media / icon wrapper の inspection は DOM relation から実際の描画 element を解決する。image fit は descendant `img` / `video` の `object-fit`、inline icon の線幅は `svg` / SVG descendant の `stroke-width`、CDN mask は child の `mask-image` / `-webkit-mask-image` を source trace と computed style の対象にする。wrapper に存在する `data-og-icon-library` / `data-og-icon-name` / `data-og-icon-source` は optional provenance として graph に保持するが、描画値の代替にはしない。旧 media / icon helper は明示 migration input に限り、通常 graph や style write で生成しない。
 
-`scale` は選択 node 自身の source-aware CSS property として通常の style set / remove 経路を使う。たとえば水平 flip は `ogkiln node style set <project> --page-id <page> --id <node> --var scale --value '-1 1'`、垂直 flip は値 `1 -1` で設定でき、MCP の `set_css_variable` も同じ Core 経路を使う。書き戻しは `scale` declaration だけを更新し、source に既にある独立した `rotate` / `transform` を合成・上書きしない。この移行は `rotate` / `transform` 用の専用 agent allowlist や編集 command を追加しない。drag / reorder は agent graph に独自 helper を公開せず、session-only `translate` / Web Animations API として source write の対象外にする。
+`scale` は選択 node 自身の source-aware CSS property として通常の style set / remove 経路を使う。たとえば水平 flip は `ogkiln node style set <project> --page-id <page> --id <node> --var scale --value '-1 1'`、垂直 flip は値 `1 -1` で設定でき、MCP の `set_css_variable` も同じ Core 経路を使う。書き戻しは `scale` declaration だけを更新し、source に既にある独立した `rotate` / `transform` を合成・上書きしない。
 
 Agent node はこの解決結果を `renderingTargets: [OpenGraphiteAgentRenderingTarget]` で返す。各 target は `kind`、`tagName`、`relation`、`relationSelector`、`writeSelector`、`targetInternalID`、`authoredValues`、`resolvedValues`、`sourceTrace` を持つ。`kind` は `media` / `svg` / `mask`、`relation` は `self` / `direct-child` / `descendant` である。`relationSelector` は `:scope`、`:scope > img`、必要時の `:nth-of-type(n)` を含む selector など、wrapper から対象を再解決する query 用の相対 selector である。`writeSelector` は companion CSS への安全な書き込み先であり、対象の標準 `id`、既存 `data-og-internal-id`、wrapper の selector と相対 path の順に優先する。対象 child が未注釈なら `targetInternalID` は `null` のままであり、inspection や style write のために annotation を追加しない。`authoredValues` / `resolvedValues` / `sourceTrace` は wrapper ではなく実際の target の値と provenance を返す。
 
@@ -364,9 +364,9 @@ Core の related-target write 入口は `OpenGraphiteAgentCore.setRelatedStyleDe
 
 `parentReference` は直接のinspectable DOM parentをstableまたはsession referenceで返す。`parentID` は互換フィールドとして、利用可能な最も近いOpenGraphite ancestorの `data-og-id` を返し得る。`textContent` は node subtree 内のタグを除いたプレーンテキストであり、検索と確認に使う。
 
-Shared source parserはApp/WebKitと同じscripting-enabled HTML semanticsでauthored elementのparent、optional end tag、source rangeを解釈する。したがって`noscript`本文はraw textとしてinspectionし、そのfallback markupをdescendant nodeとしてgraphへ追加しない。
+Rust の HTML 解析処理はブラウザと同じscripting-enabled HTML semanticsでauthored elementのparent、optional end tag、source rangeを解釈する。したがって`noscript`本文はraw textとしてinspectionし、そのfallback markupをdescendant nodeとしてgraphへ追加しない。
 
-Agent graph、`parentReference`、locatorのDOM path、source rangeはsource HTMLに実在するauthored elementだけを返す。一方、CSS selector/cascadeとinheritanceの評価では、browserのHTML tree constructionが補う`html` / `head` / `body`、`table`直下の`tr`に対する`tbody`、`col`に対する`colgroup`を評価専用DOMとして投影する。これにより`:root`、`html > body > ...`、`table > tbody > tr`などはWebKitと同じtreeへ一致するが、implicit elementをnodeとして追加したり、無編集sourceへ開始tagを保存したりしない。
+Agent graph、`parentReference`、locatorのDOM path、source rangeはsource HTMLに実在するauthored elementだけを返す。一方、CSS selector/cascadeとinheritanceの評価では、browserのHTML tree constructionが補う`html` / `head` / `body`、`table`直下の`tr`に対する`tbody`、`col`に対する`colgroup`を評価専用DOMとして投影する。これにより`:root`、`html > body > ...`、`table > tbody > tr`などはブラウザと同じtreeへ一致するが、implicit elementをnodeとして追加したり、無編集sourceへ開始tagを保存したりしない。
 
 ### Progressive Adoption
 
@@ -382,46 +382,6 @@ ogkiln node adopt SampleProject/OpenGraphiteSample.ogp --page-id tutorial-object
 `--apply` は直前のdry-runが返したproposal `targetReference` を `--reference` とし、同じ `--scope` と正規化後に同じ `--display-id` を渡す場合だけ受け付ける。graphが通常返すsession referenceをapplyへ直接渡すことはできない。同じ共有Coreでsource range/content hash、document全体hash、proposal parameterを再検証し、sourceまたはproposalが変化していればstale proposal errorとして一切書き込まない。既存の標準 `id` または安全なselectorで十分な対象はそれを優先し、必要なoptional identityだけを追加する。semantic valueを確定できないcharacter referenceを含む既存OpenGraphite identityはstable selector/referenceへ使わずvalidation errorにし、対象nodeまたはsubtreeのadoptionも既存参照を上書きせずatomicに拒否する。apply後のnodeはstable referenceを返し、同じadoptionの再dry-runは差分なしになる。
 
 component placement は `data-og-source-component-internal-id` と `data-og-source-node-internal-id` で参照元を保持する。project validation は source component が現在の component canvas と一致し、source node が同じ component HTML 内に存在することを検証する。AI が placement の preview 状態を変える場合は `.ogp` の `canvas.previewContext.placementMocks[placementInternalID]` を編集する。internal ID の entry がなければ display ID の entry へ fallback するが、両方の entry は merge せず internal ID 側が優先する。canvas の `fieldMocks` を基底に、選択された placement entry を同名 field の override として重ねる。placement host は開閉可能な参照表示であり、内部に表示される clone node は実体を持たない。clone node を選択して編集する場合、保存対象は同じ `data-og-internal-id` を持つ参照元 component node であり、agent 向け参照 ID も `ogref:component-node:<collectionInternalID>:<componentInternalID>:<nodeInternalID>` を指す。placement host の companion CSS declaration は、その placement 側の表示枠 override として編集する。
-
-## Web Contract Migration
-
-legacy Web contract の変換は project-scoped な明示操作です。CLI は次の2段階を使い、MCP の `migrate_project` も同じ Shared Core と result contractへ委譲します。
-
-```bash
-ogkiln migrate <project.ogp|current> --target-version 1.0.0 --json
-ogkiln migrate <project.ogp|current> --target-version 1.0.0 --proposal <proposal-reference> --apply --json
-```
-
-1回目は必ずdry-runで、`legacyCatalogVersion: "1"` / `preserveUnknownDataAttributes: true` の固定options、target、project manifest、全対象canonical relative pathとUTF-8 BOMを含むraw-byte SHA-256 hashを束縛したproposalを返します。2回目だけがwrite候補であり、同じtarget/optionsと `proposalReference` を要求します。resourceまたはmanifestが変化したproposal、別projectのproposal、parameterが異なるproposalは `stale-migration-proposal` としてatomic no-writeになります。applyだけを直接要求すると `migration-apply-requires-proposal` です。
-
-```json
-{
-  "schemaVersion": "0.1",
-  "sourceContractVersion": "0.1.0",
-  "targetContractVersion": "1.0.0",
-  "dryRun": true,
-  "applied": false,
-  "changed": true,
-  "proposalReference": "<opaque-proposal-reference>",
-  "diffs": [
-    {
-      "path": "public/legacy.html",
-      "beforeHash": "…",
-      "afterHash": "…",
-      "unifiedDiff": "…"
-    }
-  ],
-  "diagnostics": []
-}
-```
-
-既知legacy HTML/CSSはcatalog v1のversioned class/custom propertyと標準attributeへlosslessに変換し、維持allowlistのoptional identity、component/source reference、binding、editing policy、icon provenanceと未知の`data-*`は保持します。`data-og-type` / `data-og-layout` / `data-og-icon-mask`は`.og-migrated-v1-*` class、`data-og-hidden`は標準`hidden`、`data-og-variant` / `data-og-part`は`variant` / `part`へ移します。既知design `--og-*`は`--migrated-v1-*`へrenameし、runtime-only custom propertyはdeclaration除去または`var()` fallback / `unset`へmaterializeします。project CSS、executableなinline/linked JavaScript、inline event handlerがlegacy inputを読む場合や、実際に新規生成するclass・標準attribute・custom propertyを観測する場合はproject-wide conflictです。dot/bracket/optional access、method alias、destructuring、borrowed `getAttribute.call(node, ...)` / `setAttribute.apply(node, [...])`は同じattribute evidenceへ正規化しますが、exact名は実際に生成するdestinationとだけ交差し、dynamic名だけをwhole-attribute observerにします。whole `dataset` / `style` observerとCSSの`style` value selector / `attr(style)`は、実際に削除するdataset attribute、inline `style`の実変更、または生成するcustom propertyとだけ交差します。whole attribute、dynamic selector/computed DOM、AttributeNode observerは実際のHTML attribute変更、whole markup observerはembedded `<style>`移行を含む実際のHTML source変更とだけ交差します。external CSS変更はCSSOM、embedded CSS変更はCSSOMまたはactual style-text observerとだけ交差します。ID-based style/link evidenceはそのruntimeを参照するHTMLのactual CSS ownerへ束縛し、別pageの同名非style要素、runtime生成styleや通常要素のtext、`CSSStyleDeclaration.cssText`、generic `.sheet` / computed accessをwhole-source evidenceにしません。manifest preview変更はglobal preview contextから追跡できる`placementMocks` / whole-context alias chain、または新規生成するexact/static-concatenated `host.*` fieldとだけ交差し、`fields` / `document`や無関係objectの同名propertyはsafeです。clean observer projectと無関係なactual mutationはblockしません。semanticに同値のstandard destinationが既にある場合はgenerated evidenceに含めず、case・quote・character referenceと周辺raw bytesを維持してlegacy tokenだけを除去します。JavaScript commentとCSS comment/string/`url()`の見かけ上のtokenは変更・observer判定しません。
-
-対象closureはmanifest、project CSS library、登録HTML、存在するcompanion CSS、actual local linked stylesheet / executable script、actual linked/embedded CSSから再帰的に辿るlocal `@import`です。inline styleとembedded styleもHTML candidate内で処理し、変更しないlocal dependencyもproposal hashへ束縛します。source kindはHTML character reference復号後のsemantic valueで決め、URL extensionでは補正しません。`<style>`は`type`省略/exact empty/ASCII-CI exact `text/css`、`<link rel~=stylesheet>`は`type`省略またはHTTP-whitespace-trim済みMIME essence `text/css`だけをCSSとし、present-empty link typeは非CSSです。`<script>`はexact empty、ASCII-CI exact `module`、またはexact JavaScript MIME typeだけをexecutableとし、`type`がobsolete `language`に優先します。style/scriptのtypeはtrimもparameter除去もせず、JSON/JSON-LD/import map/speculation rules/unknown data blockはopaqueです。HTML/CSS whitespaceはTAB/LF/FF/CR/SPACE、HTTP whitespaceはFFを除く4文字で、NBSP/vertical-tabはraw valueに残します。HTML non-void `/>`はelementを閉じず、SVG/MathML self-closingは閉じます。semicolonなしdecimal/hex numeric referenceもsemantic decodeし、raw range外のcase/entity/CRLF/BOM/triviaを保持します。このactual kindでextensionless pathもclosureへ含めます。登録対象でlegacy inputを検出したprojectに限り、external / 解決不能なbase・stylesheet・runtime、曖昧なimport、module dependency、local runtimeのlegacy reader、missing / project root外 / unreadableなdiscovered dependency、または同一canonical URLのCSS/runtime kind conflict (`migration-resource-kind-conflict`) は安全にclosureを確定できないためblockingです。legacy input がない clean standard projectは変更不要のno-opとして扱います。`migration-project-load-failed`、`unsupported-legacy-import-reference`、`unsupported-legacy-runtime-dependency`を含むerror dry-runはpartial proposal/diffを返さず、全resourceをno-writeにします。
-
-legacy component master/slot、source placement mode/state、unsafe role、既存standard destinationとの競合は構造を推測せずblockingです。手動でregistry / template / slot / placement sourceと`.ogp` host stateを同じ標準表現へ揃えてから再dry-runします。project rootの`OpenGraphite.contract.json`はAppが読むtool configurationであり、proposal targetにもdiff/apply candidateにもせずbytesを維持します。`.ogp` schema versionは変更せず、strictな`previewContext.placementMocks`内の`codeViewerMode: "preview"`だけを`host.variant: "preview"`、`placementMode: "collapsed"`だけを`host.variant: "collapsible collapsed"`へ変換します。source HTMLへpreview stateを追加しません。
-
-applyは全candidateをstageし、各commit直前に変更しないdependencyを含むproposal全closureのraw bytes・存在・canonical path解決を再検証してから書きます。staleを検出した場合は先行commitをrollbackして`stale-migration-proposal`、write失敗では`migration-write-failed`とrollbackを実行します。rollbackはmigration後bytesと復元済みmodeが一致するsourceだけをcompare-and-swapで戻し、commit後の外部編集は上書きせず`migration-rollback-failed`を追加します。未対応targetは`unsupported-migration-target-version`です。`sourceContractVersion`はlocal contractのversionではなく登録対象sourceのlegacy token検出から決めるため、旧tool configurationが残ってもapply後の再dry-runはtarget version / `changed: false`になります。compatibility readerはcontractの`legacyReaderRemovalConditions`をすべて満たすまでmigration入力とpre-migration inspectionにだけ残します。
 
 ## Diagnostics
 
@@ -508,16 +468,16 @@ write operation は次の制約を持つ。
 - `data-og-internal-id` が重複している場合は失敗すること。
 - `node style set/remove` は既存 direct inline winner または対象 HTML と同名の companion CSS だけを直接更新し、新しい HTML inline `style` を作らないこと。
 - `node style set` は `OpenGraphite.contract.json` にある編集対象 CSS 宣言だけを更新すること。
-- source-wide `hasIncompleteCSSProvenance == true` では source inspection と WebKit computed 表示を維持するが、すべての node CSS set/remove は `incomplete-css-provenance-write-blocked` で atomic no-write にすること。keyframes/active animationや未確定CSS-wide値によるnode単位のflagは該当targetだけを同errorでblockし、page集約flagだけを理由に完全な別nodeをblockしないこと。
+- source-wide `hasIncompleteCSSProvenance == true` では source inspection と 描画エンジンの computed 表示を維持するが、すべての node CSS set/remove は `incomplete-css-provenance-write-blocked` で atomic no-write にすること。keyframes/active animationや未確定CSS-wide値によるnode単位のflagは該当targetだけを同errorでblockし、page集約flagだけを理由に完全な別nodeをblockしないこと。
 - direct inline winner は既存 HTML `style` declaration のvalue rangeだけを更新できるが、新規 inline styleは作らないこと。direct companion winnerは同じsource rangeを更新し、project / linked / embedded winnerへのsetは安全なcompanion overrideだけを許可すること。安全なspecificityを構成できなければ `css-specificity-override-unsafe` でno-writeにすること。
 - read-only winnerだけが存在するremoveは `read-only-css-winner`、shorthand由来longhandのremoveは `shorthand-css-removal-unsupported` とし、元sourceや他subpropertyを推測で変更しないこと。
-- editor の選択、直接編集、Focus、drag、reorder、frame preview、生成 provenance を表す runtime helper attribute / custom property を正本 HTML、companion CSS、agent graph へ保存しないこと。旧 helper 名は明示 migration の入力としてだけ受け付けること。
+- editor の選択、直接編集、Focus、drag、reorder、frame preview、生成 provenance を表す runtime helper attribute / custom property を正本 HTML、companion CSS、agent graph へ保存しないこと。
 - `data-og-internal-id` は内部不変 ID のため、通常の `node attr set` では変更しないこと。
 - 許可済み永続属性は `OpenGraphite.contract.json` の `editableAttributes` に従い、標準`hidden` / `href` / `target` / `aria-label` / `value` / `src` / `alt`と保持対象OpenGraphite metadataのどちらも、対象tag/content modelとoperation capabilityが対応するnodeだけで編集すること。contract外は`disallowed-attribute`、対象不適合は`unsupported-node-capability`としてatomic no-writeにすること。
 - `node attr set --value ''` はpresent-empty attributeを保持し、attribute tokenを削除するのは明示的な`node attr remove`だけとすること。既に存在しないtokenのremoveはsourceを変更しないこと。
 - 子 HTML 挿入後の graph に validation error がある場合は、対象ファイルを書き換えないこと。
 - `node text set` は HTML としてではなく text として保存し、`<`、`>`、`&` を escape すること。
-- `node copy` は subtree 内の全 `data-og-id` に `--id-prefix` を付与し、複製側の `data-og-internal-id` は新しい不透明 ID にすること。
+- `node copy` は subtree 内の `data-og-id` と HTML の `id` に `--id-prefix` を付け、複製側の `data-og-internal-id` は新しい不透明 ID にする。内部のラベル、ARIA、SVG 等のローカル参照と ID ごとの CSS の扱いは [ogkiln CLI](OgkilnCLI.md) の `node copy` に従う。
 - `node move` は source subtree 内の node を target に指定できないこと。
 
 ### Resolved Text Editing
@@ -526,7 +486,7 @@ App の Canvas / preview で直接 text を編集する操作は、現在の pre
 
 Inspector は同じ node について、現在描画中の resolved variant と、解決に使える field/value variation ごとの variant を列挙して編集できる。Canvas からの直接編集は active variant に限定し、非 active variant は Inspector から明示的に編集する。
 
-Agent / CLI の `node text set` は headless な source operation であり、preview context を暗黙に推測しない。variant context が明示されていない場合は HTML fallback content を編集対象にする。locale JSON を CLI で編集する場合は `i18n resource set --key <data-i18n-key> --locale <locale>` のように対象 key と locale を明示し、Mock State の保存値を resource 保存先として流用しない。`text variant set` は HTML 同梱 fallback / sample 用の互換操作として残る。
+`node text set` は選択した要素の HTML 本文に作用する。翻訳の保存先を推測しない。JSON は `i18n inspect --key` の `resources` で言語、値、`editable` と `expected` を確認し、`i18n resource set --locale … --key … --expected …` に渡す。MCP では `inspect_i18n`、`recommend_i18n`、`set_i18n_resource` が同じ編集処理を使う。表示だけを変える場合は `screenshot` の `--language` を使う。
 
 HTML 全体を直接編集する fallback は `ogkiln` / MCP の通常 tool では提供しない。node 単位操作で表現できない構造変更は、`node html insert` / `replace` で明示的な subtree 操作として表現する。
 
@@ -549,9 +509,7 @@ write operation は次の制約を持つ。
 
 `locale-typography list/set/remove` は page または component canvas の authored CSS から、default root `font-family` と同じ scope の `:lang(<BCP47>)` override を inspection・編集する。`list` は全 declaration を返す。`set` / `remove` の `--locale` 省略または `default` は root declaration、任意の BCP 47 tag は locale rule を表す。
 
-`list` は `rootSelector` と、各 declaration の `locale`、`selector`、`property`、`value`、`important`、`atRules`、`sourceOrder` を返す。`set` / `remove` は CSS source trace が示す既存 selector と declaration provenance を維持し、対象 value または declaration だけを最小差分で更新する。locale tag の固定 allowlist を持たず、未知 rule、comment、他 locale、element-level `font-family` override を変更しない。preview は標準 `lang` / `dir` を設定した WebKit の computed font を表示するが、CLI / MCP の source operation は preview state を暗黙に書き戻さない。
-
-旧 `--og-font-family-default`、`--og-font-family-<locale>`、`--og-active-font-family` は明示 migration の入力としてだけ認識し、通常の list / set / remove から新規生成しない。
+`list` は `rootSelector` と、各 declaration の `locale`、`selector`、`property`、`value`、`important`、`atRules`、`sourceOrder` を返す。`set` / `remove` は CSS source trace が示す既存 selector と declaration provenance を維持し、対象 value または declaration だけを最小差分で更新する。locale tag の固定 allowlist を持たず、未知 rule、comment、他 locale、element-level `font-family` override を変更しない。preview は標準 `lang` / `dir` を設定した 選択中のエンジンの computed font を表示するが、CLI / MCP の source operation は preview state を暗黙に書き戻さない。
 
 ### Project Dependencies
 
@@ -577,8 +535,8 @@ Pencil / OpenPencil の design document 操作は OpenGraphite では次のよ�
 | `batch_design` copy | `node copy --id-prefix` |
 | `batch_design` replace | `node html replace` |
 | `get_variables` / `set_variables` | project-defined token は `design-token list/set/remove`、利用箇所の標準 declaration は `node style set/remove`。 |
-| `snapshot_layout` | 現時点では graph の構造情報。visual bounds は `screenshot_node` の切り抜き対象として WebKit から解決する。 |
-| `get_screenshot` / `export_nodes` | `screenshot_canvas` / `screenshot_page` / `screenshot_node`。HTML を WebKit でレンダリングして PNG を保存する。 |
+| `snapshot_layout` | 構造は graph、実寸は選択エンジンの `screenshot node` で確認する。 |
+| `get_screenshot` / `export_nodes` | `screenshot_canvas` / `screenshot_page` / `screenshot_node` で PNG を保存する。 |
 
 ## MCP Resources
 
@@ -600,56 +558,16 @@ OpenGraphite MCP server は少なくとも次の resource を公開する。
 
 ## MCP Tools
 
-OpenGraphite MCP server は少なくとも次の tool を公開する。
-
-- `get_contract`
-- `migrate_project`
-- `validate`
-- `build_project`
-- `list_canvas_annotations`
-- `get_canvas_annotation`
-- `list_locale_typography`
-- `set_locale_typography`
-- `remove_locale_typography`
-- `add_project_page`
-- `create_project_page`
-- `place_project_page`
-- `set_project_page_document_context`
-- `add_project_component`
-- `create_project_component`
-- `place_project_component`
-- `set_project_component_document_context`
-- `remove_project_component`
-- `list_nodes`
-- `screenshot_canvas`
-- `screenshot_page`
-- `screenshot_node`
-- `query_nodes`
-- `get_node`
-- `adopt_node`
-- `set_css_variable`
-- `remove_css_variable`
-- `set_node_attribute`
-- `remove_node_attribute`
-- `set_text_content`
-- `insert_html`
-- `replace_node_html`
-- `delete_node`
-- `move_node`
-- `copy_node`
+[ツールと引数の対応表](OpenGraphiteMCP.md#tools) を参照。`tools/list` から各入力のスキーマを取得できる。プロジェクトを指定する操作では `projectPath` を明示し、書き込み前に対象の参照と CSS の適用元を確認する。
 
 MCP の write tool は OpenGraphite app に直接命令しない。リポジトリ上の正本ファイルを更新し、app は外部ファイル変更同期で表示を追従する。
 
-これは app 内操作の同期経路とは別の境界である。OpenGraphite app 内で発生した編集は、保存完了や外部ファイル変更通知を待たず、app cache の現在値として Canvas、Layers、Inspector、Project 依存性ビューなどの複数 surface へ即時同期する。永続化は cache 上の編集を正本ファイルへ確定する処理であり、app 内表示を一致させるための transport として扱わない。
+アプリ内の編集は同一セッションで確定し、各表示を同期する。CLI や別ウィンドウからの書き込みは外部更新として検出する。
 
 `pageID` と `componentID` は同時指定できない。Pages HTML を編集する場合は `pageID`、Collection 内 component master HTML を編集する場合は `componentID` を指定する。
 
 ## External Synchronization
 
-OpenGraphite app は `.ogp` に登録した HTML と、同名 CSS、共通 CSS、ローカルの stylesheet・script・コンポーネント参照、プロジェクト内の CSS import を監視する。相対参照は文書の有効な `base` を基準に解決する。生成前の参照先は既存の親フォルダから追跡する。変更通知はまとめて処理し、参照をさかのぼって影響のあるページを一回ずつ更新する。通常表示でまだ開いていないカードは、初めて表示するときに最新の正本を使う。
+開いている原稿とその依存ファイルを監視し、通知の重複・欠落には内容の照合を併用する。変更に関係するプレビューを更新し、外部変更と重なる履歴を取り除く。書き込み前に正本が変わった場合はその状態を保護して競合を返す。
 
-選択中の HTML だけが変わった場合は、履歴と選択を保って WebView の文書を置換する。CSS や script も変わった場合はファイルから読み直す。非選択ページは reload token でプレビューを更新する。非選択中に外部保存された HTML は次の編集の基準にする。そのページの古い Undo / Redo を取り除き、他のページの履歴を残す。編集の適用中は該当ページの更新を保留し、反映完了後に正本を確認する。編集開始時の値と保存先が競合した場合は変更を確定せず、利用者へ通知する。
-
-外部ツールが一時ファイルを書き終えてから元のファイルと置き換えると、アプリは短い待ち時間で反映できる。同じファイルを直接上書きする場合は連続する書き込みが落ち着くのを待つ。各通知の扱いと履歴は [正本の同期規約](SourceOfTruthContract.md#in-app-cache-synchronization-contract) を参照する。
-
-`.ogp` project manifest も外部変更監視の対象にする。`ogkiln project page add`、`ogkiln project page create`、`ogkiln project page place`、`ogkiln project component add`、`ogkiln project component create`、`ogkiln project component place`、`ogkiln project component remove` が entry と canvas 配置を更新した場合、または外部編集で `annotations` / `guides` が変わった場合、app は project manifest を再読み込みし、既存の選択 Chapter / Collection と選択ページ / component canvas を可能な限り維持したまま Canvas 上の配置、注釈、Guide を更新する。
+エンジンの変更やプレビューの再読込だけでは履歴を作らない。描画結果は原稿の版と要求の世代で照合する。古い寸法を使って別の要素を変更しない。詳細は [デスクトップ構成](../Architecture.md) を参照。

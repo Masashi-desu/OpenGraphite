@@ -16,7 +16,7 @@ OpenGraphite 管理下の page / component HTML を編集するときの思想�
 - OpenGraphite の設計思想と判断基準: `Docs/specs/DesignPhilosophy.md`
 - 機能変更と `Tutorials` 教材の同期規約: `Docs/rules/TutorialSynchronizationStandards.md`
 - リポジトリの build / test / quality gate / sample project の扱い: `README.md`
-- `OpenGraphite.css`、optional `data-og-*`、標準 HTML/CSS、legacy migration input、operation capability、component の説明: `opengraphite-css-contract`
+- `OpenGraphite.css`、optional `data-og-*`、標準 HTML/CSS、operation capability、component の説明: `opengraphite-css-contract`
 
 この skill と詳細資料が食い違う場合は、詳細資料を優先する。この skill は方針を思い出すための入口であり、正本の代替ではない。
 
@@ -32,8 +32,11 @@ OpenGraphite 管理下の page / component HTML を編集するときの思想�
 - 既存機能で自然に編集できない場合は、ページを迂回して壊れやすい例外運用を増やすのではなく、OpenGraphite 側の不足として捉える。
 - 不足機能を追加するときは、短期的な作業効率よりも、source-of-truth model、Web 標準としての可読性、リポジトリ上でのレビュー可能性を優先する。
 - ユーザーが観察できる機能を追加・改修・削除するときは、最も近い既存教材を更新するか独立した教材を追加し、実装、仕様、テスト、Sample `.ogp` と同じ変更単位で同期する。教材を更新しない判断は、利用者が観察できる挙動を変えない場合に限る。
-- `public/`、Tutorial HTML/CSS、Sampleの新規resourceは現行Web contractの標準sourceだけで作る。legacy tokenそのものを公開教材へ埋め込まず、移行手順は明示dry-run、全diff review、snapshot-bound proposal、atomic apply、再validateとして説明する。実legacy inputの受入確認はrepository外の一時fixtureで行う。
-- 旧projectを変換する場合も通常のopen、inspection、preview、無編集保存をmigrationとみなさない。`ogkiln migrate` / `migrate_project`のdry-runを先に行い、manifest、登録HTML、project/companion/linked/import CSS、local runtimeのclosureと全diffをreviewする。未知reserved CSS、解決不能dependency、legacy component master/slot、source placement mode/stateのように一意に変換できない構造があれば、公開sourceへ推測patchせずproject全体をno-writeにし、template / slot / placement sourceと`.ogp`のstandard host stateを手動で揃えて再dry-runする。migration教材を更新するときは`.ogp` / Agent schema据え置き、optional identity / reference / binding / editing policy / icon provenanceの維持、project-local `OpenGraphite.contract.json`をproposal/diff/apply対象にせずbytes不変にする境界、registered-source token検出に基づくapply後idempotencyも同期する。
+- `public/`、教材、Sample、AppUI は現行の HTML、CSS と `.ogp` で編集する。読み込みだけでファイルを更新しない。標準 HTML は未注釈のまま確認できる。永続参照が必要なときだけ `node adopt` の提案を確認し、提案が指す同じソースに明示適用する。
+- アプリの画面や部品は `AppUI/OpenGraphiteUI.ogp` を開き、通常のプロジェクトと同じ Inspector または Rust 版 `ogkiln` で変更する。`Client/` に操作を実装し、製品画面の HTML / CSS はデザイン原稿に置く。確認ウィンドウで言語、配色、メニュー、寸法を確認し、Undo と再構築を試す。配布版の編集用コピーとリポジトリの原稿を区別する。
+- HTML の登録・移動では、`htmlRoot` 以下でリンクを経由しない実ファイルのパスを使う。同名 CSS がシンボリックリンクの場合、リンク先の実体は他の原稿と共有されている可能性がある。改名や削除が拒否されたら参照先を確認し、リンク先を直接書き換えない。
+- 表示確認は標準エンジンを基準にし、追加の WebKit と Chromium は導入済みの場合だけ選ぶ。`screenshot page` / `node` の `--details` で実際のエンジンと文書版を記録する。OS、ビルド、言語、幅、テーマ、フォントの条件を揃えて差を確認する。`Scripts/verify_previews.py` は教材一覧の一括検証に使う。再生中の動画と CSS アニメーションは「ページを操作」で選択カードの変化を調べ、滑らかさはシステム表示で確認する。
+- `data-i18n-key` がある場合は `i18n inspect --key` で本文と翻訳先を区別する。言語別の JSON の変更には同じ言語の `expected` を使う。見本の切替だけで `.ogp` や訳文を書き換えない。
 - class や生成物や editor-only state を、OpenGraphite が信頼する主要な編集正本へ昇格させない。
 - ページ編集の完了判断は、見た目が一度整ったかではなく、OpenGraphite の正本モデルに沿って継続的に編集、検証、配布できる状態になっているかで行う。
 

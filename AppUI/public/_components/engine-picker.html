@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>描画エンジン · OpenGraphite</title>
+    <link rel="stylesheet" href="../../CSS/app-ui.css">
+    <link rel="stylesheet" href="../assets/dark.css" media="(prefers-color-scheme: dark)">
+    <link rel="stylesheet" href="engine-picker.css">
+    <script src="../OpenGraphite.runtime.js" defer></script>
+  </head>
+  <body>
+    <main class="specimen" data-og-id="engine-specimen" data-og-internal-id="uiselcanvas">
+      <p class="caption">TOOLBAR / 01</p>
+      <h1>描画エンジン</h1>
+      <section class="specimen-stage">
+        <og-engine-picker data-og-component="og-engine-picker" data-og-id="engine-picker" data-og-internal-id="uienginepicker" part="root" role="button" tabindex="0" aria-label="描画エンジン" aria-haspopup="menu" aria-expanded="false" id="engine-picker"><template>
+          <link rel="stylesheet" href="./engine-picker.css">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" part="icon"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>
+          <span part="label"><slot name="label">システム</slot></span>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true" part="chevron"><path d="m2 4 4 4 4-4"/></svg>
+        </template></og-engine-picker>
+      </section>
+    </main>
+  </body>
+</html>

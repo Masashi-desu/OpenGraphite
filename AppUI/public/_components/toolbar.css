@@ -1,0 +1,28 @@
+og-toolbar { display: block; width: 100%; }
+.bar {
+  height: var(--bar-height);
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface);
+  border-bottom: var(--line);
+}
+.titles { display: flex; flex-direction: column; min-width: 48px; max-width: 300px; margin-right: 8px; }
+.titles strong { font-size: 13px; font-weight: 600; }
+#save-state { color: var(--subtle); font-size: 10px; }
+#save-state[role="alert"] { color: var(--danger); }
+.rule { height: 20px; width: 1px; margin: 0 6px; background: var(--edge); }
+.actions { display: flex; gap: 2px; }
+.group { display: flex; padding: 3px; background: var(--field); border-radius: var(--row-radius); }
+.group button { background: transparent; padding: 4px 11px; font-size: 12px; border-radius: 5px; }
+.group button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px #101b3415; }
+@media (max-width: 900px) {
+  .bar { gap: 3px; padding: 0 6px; }
+  .group button { padding: 4px 6px; }
+  .actions #undo, .actions #redo { display: none; }
+  .rule { margin: 0 2px; }
+}
+@media (max-width: 620px) {
+  .titles, .rule, .actions { display: none; }
+}

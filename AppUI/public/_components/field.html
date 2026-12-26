@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>プロパティ入力欄 · OpenGraphite</title>
+    <link rel="stylesheet" href="../../CSS/app-ui.css">
+    <link rel="stylesheet" href="../assets/dark.css" media="(prefers-color-scheme: dark)">
+    <link rel="stylesheet" href="field.css">
+    <script src="../OpenGraphite.runtime.js" defer></script>
+  </head>
+  <body>
+    <main class="specimen" data-og-id="field-specimen" data-og-internal-id="uivfield">
+      <p class="caption">INTERFACE / 08</p>
+      <h1>プロパティ入力欄</h1>
+      <section class="specimen-stage">
+        <og-field data-og-component="og-field" data-og-id="field-master" data-og-internal-id="uimfield" part="root"><template>
+          <link rel="stylesheet" href="../../CSS/app-ui.css">
+          <link rel="stylesheet" href="./field.css">
+          <div class="field" part="row" data-og-id="value-row" data-og-internal-id="1p5bh3fzst80b">
+            <span part="label"><slot name="label">間隔</slot></span>
+            <slot name="control"><input aria-label="間隔" value="4px"></slot>
+            <slot name="details" data-og-id="edit-value" data-og-internal-id="uivalueactions"></slot>
+          </div>
+        </template>
+          <button data-sample="" type="button" slot="details" class="quiet" aria-label="間隔を項目別に編集" data-og-id="edit-gap" data-og-internal-id="uieditgap">⋯</button>
+        </og-field>
+      </section>
+    </main>
+  </body>
+</html>

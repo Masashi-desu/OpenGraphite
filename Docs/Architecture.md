@@ -1,46 +1,84 @@
-# OpenGraphite Architecture
+# OpenGraphite のデスクトップ構成
 
-OpenGraphite treats HTML as the editable source of truth for web structure. The `.ogp` file stores project management data, page references, canvas placement, editor-only Chapter/Collection annotations, and canvas guides, while each `public/*.html` file remains a standalone browser-renderable artifact.
+OpenGraphite は HTML と CSS を直接編集する。登録、配置、注釈などのプロジェクト情報は `.ogp`、操作画面の見た目は [AppUI/OpenGraphiteUI.ogp](../AppUI/OpenGraphiteUI.ogp) とそこから参照する HTML、CSS、部品、トークンで管理する。アプリの操作と CLI は同じ Rust の編集処理に合流する。
 
-## Responsibilities
+```mermaid
+flowchart TB
+  author["AppUI の HTML、CSS、部品、.ogp"] --> compile["ogkiln build --product-ui"]
+  compile --> assemble["Scripts/build_client.py"]
+  behavior["Client の操作、入力、計測コード"] --> assemble
+  assemble --> host["AppKit と WKWebView / Win32 と WebView2"]
+  host --> panel["操作パネル"]
+  host --> canvas["キャンバス"]
+  panel --> ffi["og-ffi / ウィンドウごとの直列キュー"]
+  ffi --> session["og-core / Session と Project"]
+  mcp["MCP"] --> cli["ogkiln"]
+  cli --> session
+  session --> storage["og-storage"]
+  storage --> files["HTML、CSS、.ogp、翻訳、部品"]
+  session --> origin["選択した原稿と依存資源を配信するローカルサーバー"]
+  origin --> system["サンドボックス内の標準プレビュー"]
+  origin --> packs["任意の検証パック"]
+  system --> canvas
+  packs --> canvas
+  canvas --> panel
+```
 
-- Tag names express semantic component names.
-- Optional `data-og-id` / `data-og-internal-id` store collaboration identity only when a stable cross-session reference is needed. Other retained `data-og-*` values are limited to reference, binding, policy, or provenance that standard DOM/CSS cannot reconstruct.
-- Companion CSS stores design values such as spacing, radius, size, and colors as standard CSS properties. A page theme uses root `background` / `color`; shared values may use project-defined generic custom properties whose names and meanings OpenGraphite does not reserve. Locale typography uses root `font-family`, same-scope `:lang(<BCP47>)` rules, inheritance, and normal element overrides.
-- The app, CLI and MCP create pages and components through `OpenGraphiteAgentCore.createPage`. A shared project root and CSS snapshot drive both the preflight check and the returned graph. Template styles carry their host's source index so a repeated link in another component never extends its scope.
-- Validation uses the same stylesheet resolver, selector matching and shorthand expansion as the editing graph. It collects directly authored property names without building editing capabilities, locators or computed styles. Identical CSS bytes can share declaration expansion. Each reference keeps its own source URL, editability, order, media conditions and shadow host.
-- `OpenGraphiteHTMLDocument` resolves local links relative to the document base. The static builder and the editor use the same encoding for paths in HTML. On rename, the editor migrates each registration of the file, its companion and dependent links, and both sides of its undo history.
-- `OpenGraphiteFontStylesheet` validates CSS2 font descriptors on explicit font selection. The generated stylesheet is an ordinary asset under the HTML root, included by the static builder.
-- Media and icon wrappers carry frame edits and optional provenance; rendered values live on the actual `img` / `video` / SVG / mask child as standard `object-fit`, `stroke-width`, and mask properties.
-- Persistent flips and transforms are authored as independent standard `scale`, `rotate`, `transform`, and `transform-origin` declarations. Horizontal and vertical flips use `scale: -1 1` and `scale: 1 -1`, respectively.
-- `CSS/OpenGraphite.css` provides only the distributed, source-facing rendering rules shared by the app canvas and the browser. Editor interaction state is independent of that stylesheet.
-- `.ogp` `chapters[].annotations[]` / `collections[].annotations[]` store sticky notes and ink in canonical canvas world coordinates; they never become DOM or CSS.
-- `.ogp` `chapters[].guides[]` / `collections[].guides[]` store canvas Guide direction and canonical world position; they never become DOM, CSS, screenshot, or build data.
-- OpenGraphite.app `UserDefaults` stores only local Ruler / Guide / Grid visibility.
+## どこに実装するか
 
-## Runtime Flow
+| 責務 | 実装 | 境界 |
+|---|---|---|
+| ファイル形式、参照、生成、検証、静的展開 | `Core/og-core` | `Project` は CLI から単独で使える。`Session` は同じ編集命令に画面更新、履歴、競合の情報を加える |
+| ファイル操作 | `Core/og-storage` | `cfg(target_os)` と Cargo のターゲット別依存関係で置換、排他制御、権限、監視と利用者領域を決める |
+| ネイティブとの境界 | `Core/og-ffi/include/OpenGraphite.h` | ウィンドウ単位のハンドルと UTF-8 JSON。`og_new`、`og_call`、`og_free`、`og_drop` の所有権を守る |
+| OS と外枠 | `App/Sources/Host`、`Windows/` | ウィンドウ、ダイアログ、メニュー、入力、フォント一覧、WebView の配置とアクセス制御 |
+| アプリ UI | `AppUI/`、`Client/` | 見た目を AppUI で編集し、Client で操作を割り当てる。OS 別の同一パネルを持たない |
+| ページ上の操作 | `Client/document.js` | 選択対象、実測寸法、計算値、リンク、表示中のメディア条件を返す。永続的な編集は Rust へ渡す |
+| 検証用の描画 | `Core/og-preview`、`Preview/worker.cjs` | 利用者が選んだパックだけを起動する。画像と測定値にエンジン、世代、原稿の版を紐づける |
+| CLI と MCP | `Core/ogkiln`、`MCP/OpenGraphite` | 標準撮影は Mac の `Tools/ogcapture`、Windows の `Windows/Capture.cpp`。通常の編集に GUI の起動は不要 |
 
-1. `OpenGraphite.app` opens an `.ogp` file.
-2. The selected page resolves to `repositoryRoot/htmlRoot/path`.
-3. `WKWebView` loads the HTML file directly from disk.
-4. The active WebView sends a lightweight layer list for the normal DOM, including nodes with no OpenGraphite annotation. The bridge resolves details for the selection separately. It invalidates its lookup tables when identifiers, classes, or the DOM tree change.
-5. Layers select annotated nodes by stable identity and unannotated nodes by a session-scoped locator. Existing standard `id` and safe authored selectors are preferred over adding attributes.
-6. Inspector CSS edits follow authored selector provenance. A stable AI mutation target is created only through explicit adoption with a dry-run and source diff.
-7. SwiftUI/AppKit renders `.ogp` annotations in a front layer above the WebView cards and saves annotation edits only to the selected Chapter or Collection.
-8. SwiftUI/AppKit renders the local Grid behind WebView cards and Ruler / `.ogp` Guide overlays above the canvas, resolving all three from the same scroll / zoom world-coordinate transform.
+## 編集と保存
 
-The canvas creates page previews near the viewport, including half a screen of space on each side. Selecting a distant page starts its preview immediately. A loaded card stays mounted while scrolling within the current canvas. Flow starts every page in the chapter so that the connection overlay includes offscreen links. A page can render components, focus and links without sending its layers to the editor. Flow matching indexes page names, paths and local URLs and preserves page order when several cards match.
+1. プロジェクトを開くとファイルの位置、登録情報、ID と参照を検証する。同一パスの複数配置は同じ原稿を指す。閲覧だけで注釈や不足する ID を追加しない。
+2. `html.rs`、`css/`、`graph.rs` が原稿のバイト範囲、親子関係、編集権限、適用元を解決する。ブラウザが補う表の親要素などは照合に使い、保存時の正本に書き出さない。
+3. 編集は候補に対して実行する。複数選択でも一つの宣言に矛盾する値を要求したときや、適用元を一意に確認できないときは変更を破棄する。変更後のグラフを再確認し、必要な範囲だけ書き換える。
+4. 変更前後の内容と読み取り対象を一つの保存処理にまとめる。保存先で一意な作業ファイルを用意し、内容を再照合する。既存ファイルの置換には Mac で `renamex_np`、Windows で `ReplaceFileW` を使う。復旧記録には準備中、置換中、確定済みの区別を持たせる。準備中の中断では作業ファイルだけを片付ける。置換中は原稿を復元し、外部変更は競合として扱う。Undo でも保存先が別のファイルに変わった場合は中止する。
+5. 成功時に一つの履歴項目を記録し、変更したファイルに依存するプレビューを更新する。ウィンドウ ID と版番号が古い命令を拒否する。監視通知と再照合を併用し、外部更新に依存する履歴項目を取り除く。
+6. `.ogp` と翻訳 JSON は未知のキーを保持する。HTML の登録・移動先は `htmlRoot` からの指定パスと実パスの一致を確認する。ページの移動では該当する全配置、同名 CSS、登録済み文書のリンク、`srcset`、スタイル内 URL も調整する。
 
-Scroll position, magnification and live selection geometry have separate observers. The grid and rulers subscribe to the viewport, and the selected card subscribes to its own overlay changes. The scroll host derives its size from canvas bounds, the caption offset, zoom and padding. Zoom leaves the placement and link calculations intact. The bridge samples drag previews at most once per animation frame and commits the final pointer position independently of that schedule.
+編集可能な形式は現行の契約に限る。形式変換や旧編集実装への切替は行わない。通常の未注釈 HTML は編集対象であり、必要な要素だけ `node adopt` の提案と確定を通じて安定参照にできる。詳細は [正本仕様](specs/SourceOfTruthContract.md) と [エージェント向け仕様](specs/AgentInterface.md) に記載する。
 
-The app indexes local file dependencies in both directions. A batch of file events updates the affected pages once and rebuilds changed dependencies. An HTML-only update can replace the active DOM. A stylesheet or script change requires a fresh load from disk. Edits to multiple CSS properties on the same document share one source inspection, one candidate check and one history entry. See the [synchronization contract](specs/SourceOfTruthContract.md#in-app-cache-synchronization-contract) and [performance measurements](investigations/CanvasPerformance.md).
 
-Focus is separate from the Normal / Flow canvas modes. A right-click snapshots one HTML object, or targets an entire page card from its native context menu, and replaces the canvas area with a centered, finite scrolling preview; right-clicking that preview exposes the exit action. Focus and the normal canvas share one zoom input resolver for pointer-anchored `Command + scroll`, trackpad pinch, and compatible gesture events, where 100% is the target's original CSS-pixel size. During continuous zoom, Focus retains its current finite document extent to avoid repeatedly clamping the scroll origin, then contracts once to the exact overflow range when input settles. It does not create another source representation: object isolation is held in a runtime-private JavaScript object / `WeakMap` and native overlay state, while whole-page Focus renders the page canvas directly.
+## 操作パネルとキャンバス
 
-Selection, direct editing, drag, reorder, frame preview, and runtime expansion provenance are also session state rather than DOM source. The editor uses native overlays, `:focus`, `contenteditable`, runtime-private object references, individual `translate`, and the Web Animations API as appropriate. Drag and reorder never compose through or overwrite project-authored `scale`, `rotate`, `transform`, or `transform-origin`. These mechanisms do not depend on `OpenGraphite.css`, and their state is never serialized to authored HTML, companion CSS, or static build output.
+パネルとキャンバスは OS 標準の別々の WebView で表示する。パネル側が計測した領域にホストがキャンバスを配置する。重なったダイアログは描画領域とヒットテストの両方から除外する。キャンバスの平行移動、倍率、ページ内スクロールと OS の表示倍率を分けて扱う。
 
-Locale preview changes only the preview clone's standard `lang` / `dir`. WebKit computed `font-family` is the rendered observation; the authored default or `:lang(...)` declaration and its selector provenance remain the CSS write-back source.
+| 設定 | 保存範囲 | 表示への影響 |
+|---|---|---|
+| システム、WebKit、Chromium | ウィンドウのセッション | ページ、部品、参照の描画と計測 |
+| Normal、Flow、Focus | キャンバス | 全体、リンク、対象の切り出しを選ぶ |
+| 選択、操作モード | 一時状態 | 要素選択をブラウザのクリックと区別する |
+| カードの座標と寸法、ガイド、注釈、参照 | `.ogp` | 編集キャンバスの配置 |
+| ルーラー、グリッド、ガイドの表示と外部フォント許可 | OS の利用者領域 | 同じ端末での編集環境 |
 
-Opening, previewing, inspecting, validating, building, or saving without edits never adds `data-og-id`, `data-og-internal-id`, or `data-og-type`. Missing annotation is valid; duplicate identity that actually exists and broken persisted references remain diagnostics. Explicit adoption revalidates the inspected source range and content hash before applying its proposed optional identity, so a stale session reference cannot silently target changed HTML.
+システムではサンドボックス化した iframe と専用 MessageChannel を使う。検証パックでは同じ原稿の版、幅、高さ、配色、言語、フォント設定と必要な状態を渡し、制御プロセスから PNG と要素位置を受け取る。選択枠、ガイド、ペン、付箋はどのエンジンでも共通の前面レイヤーで表示する。ページの入力を試すときは操作モードへ切り替える。原稿内で直接文字を編集するときはシステム表示を使う。
 
-The editor does not generate a separate export copy. The opened HTML is the file that changes for web edits; annotation and Guide edits change only the `.ogp`. Canvas screenshots composite annotations for multimodal review but omit Ruler, Guide, and Grid. Standalone HTML, CSS, browser runtime, and build output remain annotation- and canvas-aid-free. See [`specs/CanvasAnnotations.md`](specs/CanvasAnnotations.md) and [`specs/CanvasAids.md`](specs/CanvasAids.md).
+- 選択されたカードを優先し、画面外のページは必要になるまで保留する。追加エンジンで近隣を描画した後は不要なページを解放する。縮小時は表示に必要な画素数に抑え、Flow の画面外リンクは位置だけを取得できる。
+- WebKit と Chromium で「ページを操作」を有効にすると、選択した一枚について再生中の CSS アニメーションや動画の有無を調べる。動きがある間は直前の応答から 90 ms 以上空けて次の画像を要求する。入力と表示切替を優先し、停止時、非表示時、操作モードの終了時には連続更新を止める。描画の変化を確認するための間引き表示で、再生の滑らかさはシステム表示で確認する。
+- 切替の世代、配置識別子、文書の版、描画要求番号を照合し、古い結果を捨てる。寸法と計算値は選択中の要素の結果だけを表示する。クリックと入力は順序を維持し、連続した移動とスクロールの要求をまとめる。
+- 各パックの版、配布元、サイズ、SHA-256 は `Preview/catalog.json` に固定する。導入時は一時領域で検証して起動し、利用中のパックを保護してから更新する。未導入、破損、起動失敗、時間切れ、ページ単位の描画失敗を区別する。別エンジンの結果を代替表示しない。
+- システム復帰、プロジェクト変更、ウィンドウ終了で検証プロセスを停止する。通常配布物には検証用ブラウザ、制御用 Node.js、Electron を含めない。
+
+## 自分自身を編集する
+
+1. 開発ではリポジトリの `AppUI/OpenGraphiteUI.ogp` を開く。組み込みの練習用プロジェクトは、初回に利用者領域の `Examples/<アプリ版>/AppUI` または `Sample` へ複製する。同じ版のコピーを開き直しても利用者の変更は保持する。
+2. `Pages` の Editor から該当部品のマスターを開き、Inspector で `gap` などを変更する。画面単位の HTML、同名 CSS と部品の適用関係を確認する。
+3. デザイン確認コマンドで専用ウィンドウを構築する。新しい画面を初期化できた時点で前の画面を置き換える。確認画面は言語、配色、エンジン選択部品の状態を独立して切り替えられる。実際のページのエンジン変更とファイル操作は製品側で行う。誤った部品や起動失敗があっても作業中のエディタを操作できる。
+4. 製品ビルドでは、ホストで実行できる Rust 版 `ogkiln` を先に作る。`build --product-ui` は部品を展開し、`data-sample` の見本を除外し、必須操作、名前、依存資源を検査する。設定の言語一覧を用いて辞書の存在・キーと値の型を照合し、文字列が実行コードにならない JSON として埋め込む。配色はスタイルシートの `media` 条件を保つ。`Scripts/build_client.py` は製品と確認画面に同じ `Client/labels.js` を組み込み、操作の実装を分ける。
+5. `Client/ui-manifest.json` に記録した資源とハッシュを再生成物に照合する。製品を更新するにはリポジトリの原稿を使ってビルドする。個人コピーのプレビューによってインストール先や公開サイトが更新されることはない。
+
+## 信頼境界と検証
+
+製品ホストは登録した WebView、フレーム、発信元とコマンドを区別する。原稿名やプロジェクト名だけで操作を許可しない。プレビューにはループバック上のセッション固有 URL と資源の許可リストを使い、文書の版が無効になった URL を拒否する。公開用ランタイムが利用できるのは Web の機能に限る。任意の Web ページのスクリプトはプロジェクトに含まれるコードとして扱う。公開用の HTML を編集権限付きパネルへ直接読み込まない。
+
+`./Scripts/quality_gate.sh` で保存・復旧、CLI、MCP、実際の macOS アプリ、教材と両プロジェクトの生成を確認する。任意パックと Windows の試験は [検証記録](investigations/DesktopVerification.md) および [Windows の実行手順](../Windows/README.md) に従い、実行した環境と組み合わせを記録する。

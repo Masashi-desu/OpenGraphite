@@ -1,0 +1,7 @@
+og-tools { display: block; }
+.tools { display: flex; gap: 2px; align-items: center; }
+.rule { background: var(--edge); width: 1px; height: 18px; margin: 0 4px; }
+@media (max-width: 800px) {
+  .tools { gap: 0; }
+  .tools button { width: 26px; }
+}

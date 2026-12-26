@@ -7,7 +7,6 @@ BUNDLE_ID="dev.opengraphite.OpenGraphite"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DERIVED_DATA="$ROOT_DIR/build/DerivedData"
 APP_BUNDLE="$DERIVED_DATA/Build/Products/Debug/$APP_NAME.app"
-SAMPLE_PROJECT_PATH="$ROOT_DIR/SampleProject/OpenGraphiteSample.ogp"
 
 OG_APP_NAME="$APP_NAME"
 OG_BUNDLE_ID="$BUNDLE_ID"
@@ -30,9 +29,7 @@ xcodebuild \
 "$ROOT_DIR/Scripts/sign_local_app.sh" "$APP_BUNDLE"
 
 open_app() {
-  /usr/bin/open \
-    --env "OPENGRAPHITE_SAMPLE_PROJECT_PATH=$SAMPLE_PROJECT_PATH" \
-    "$APP_BUNDLE"
+  /usr/bin/open "$APP_BUNDLE"
 }
 
 case "$MODE" in
@@ -40,8 +37,7 @@ case "$MODE" in
     open_app
     ;;
   --debug|debug)
-    OPENGRAPHITE_SAMPLE_PROJECT_PATH="$SAMPLE_PROJECT_PATH" \
-      lldb -- "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
+    lldb -- "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
     ;;
   --logs|logs)
     open_app

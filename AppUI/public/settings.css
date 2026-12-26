@@ -1,0 +1,14 @@
+#settings-page { max-width: 700px; margin: 0 auto; padding: 24px; }
+#settings-page h1 { font-size: 19px; }
+#settings-page h2 { font-size: 14px; }
+#settings-page section { margin-top: 18px; padding: 20px; display: flex; flex-direction: column; gap: 14px; border-radius: var(--panel-radius); background: var(--surface); border: var(--line); }
+#settings-page select { width: 150px; }
+.aid-settings { display: flex; flex-wrap: wrap; gap: 12px 28px; }
+#settings-page input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.pack { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 14px; border-top: var(--line); }
+.pack output { display: block; color: var(--warning); overflow-wrap: anywhere; }
+#settings-page .muted, #settings-page summary { font-size: 12px; line-height: 1.6; }
+#settings-page details { border-top: var(--line); padding-top: 12px; }
+#licenses { max-height: 200px; overflow: auto; font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#settings-status { display: block; margin-top: 16px; overflow-wrap: anywhere; }
+.available { color: var(--positive); }

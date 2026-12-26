@@ -36,3 +36,11 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# Rust workspace and optional preview tooling
+/Core/target/
+/Preview/node_modules/
+
+# Python verification commands
+__pycache__/
+*.py[cod]

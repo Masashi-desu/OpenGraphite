@@ -1,0 +1,30 @@
+#include <windows.h>
+#include "version.h"
+
+1 ICON "OpenGraphite.ico"
+1 RT_MANIFEST "OpenGraphite.manifest"
+
+1 VERSIONINFO
+FILEVERSION OG_PARTS
+PRODUCTVERSION OG_PARTS
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "OpenGraphite\0"
+      VALUE "ProductName", "OpenGraphite\0"
+      VALUE "ProductVersion", OG_VERSION
+      VALUE "FileVersion", OG_VERSION
+      VALUE "LegalCopyright", "Copyright (c) 2026 OpenGraphite\0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

@@ -49,11 +49,32 @@ jobs:
       - name: Run quality gate
         run: ./Scripts/quality_gate.sh
 
+  windows:
+    name: Windows x64 build and portable tests
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - name: Check out sources with original line endings
+        uses: actions/checkout@v5
+      - name: Build the Win32 host, test tools and package
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          if not defined VSROOT exit /b 1
+          call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cargo test --locked --manifest-path Core\Cargo.toml --workspace || exit /b 1
+          python -B Windows\build.py --test-tools --zip || exit /b 1
+      - name: Verify CLI, MCP, editable UI and PE files without a desktop
+        run: python -B Windows/verify.py
+
   release_policy:
     name: Verify dev release before main publication
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: quality_gate
+    needs: [quality_gate, windows]
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
 
     steps:

@@ -1,0 +1,20 @@
+[data-og-internal-id="uienginepicker"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: var(--line);
+  background: var(--surface);
+  border-radius: 7px;
+  height: 32px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  color: var(--ink);
+}
+og-engine-picker[aria-expanded="true"] { background: var(--field); }
+og-engine-picker[variant="checking"] { color: var(--accent); }
+og-engine-picker[aria-busy="true"] { opacity: 0.6; }
+[part="chevron"] { opacity: 0.65; }
+[part="icon"] { margin-right: 2px; color: var(--subtle); }

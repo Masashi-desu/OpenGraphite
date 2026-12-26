@@ -180,7 +180,7 @@
 [data-og-internal-id="tutstlead0008"] {
   color: #b7c0b8;
   font-size: 17px;
-  line-height: 1.7;
+  line-height: 1.65;
 }
 
 [data-og-internal-id="tutstowncard8"] {
@@ -383,6 +383,11 @@
   line-height: 1.6;
 }
 @media (max-width: 760px) {
+  [data-og-internal-id="tutstworkflow"],
+  [data-og-internal-id="tutstpractice8"] {
+    flex: none;
+    min-height: auto;
+  }
   [data-og-internal-id="tutstheader08"],
   [data-og-internal-id="tutstgrid0008"],
   [data-og-internal-id="tutstworkstep1"],

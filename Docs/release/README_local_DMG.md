@@ -4,14 +4,20 @@
 
 ## 前提条件
 
-- macOS 13 以降で Xcode（Command Line Tools を含む）がインストール済み
+- macOS 14 以降で Swift Testing を含む Xcode と Command Line Tools がインストール済み
+- XcodeGen、Python 3.9 以降、Rust stable（1.90 以上、Cargo を含む）、品質ゲート用の Node.js と jq を用意済み
+- Universal ビルドに使う Rust の両ターゲットをインストール済み
 - Apple Developer Program に加入し、Developer ID Application 証明書をキーチェーンに追加済み
 - Apple ID 用のアプリ用パスワード、または `notarytool` の keychain profile を用意済み
 - `create-dmg` がインストール済み
 
 ```bash
-brew install create-dmg
+brew install create-dmg xcodegen jq
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+./Scripts/quality_gate.sh
 ```
+
+`Scripts/release_dmg.zsh` は `project.yml` から生成したプロジェクトを Release 構成でビルドします。`Scripts/macos_build.sh` がホスト用の `ogkiln` で `AppUI/OpenGraphiteUI.ogp` を検証・展開し、両 CPU 用に Rust 静的ライブラリをリンクします。パッケージ内の `Examples` は同じ版のサンプルと UI 編集用原稿です。検証用ブラウザとその制御用 Node.js は同梱しません。
 
 ## 0) `.env` を用意する
 

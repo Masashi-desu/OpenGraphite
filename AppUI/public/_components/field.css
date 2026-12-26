@@ -1,0 +1,7 @@
+og-field { display: block; width: 100%; min-width: 0; }
+.field { font-size: 12px; }
+
+[data-og-internal-id="1p5bh3fzst80b"]:is(#og-specificity-guard-0, [data-og-internal-id="1p5bh3fzst80b"]) {
+  grid-template-columns: 80px minmax(0, 1fr) auto;
+  gap: 5px;
+}

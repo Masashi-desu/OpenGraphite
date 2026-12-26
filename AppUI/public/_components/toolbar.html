@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ツールバー · OpenGraphite</title>
+    <link rel="stylesheet" href="../../CSS/app-ui.css">
+    <link rel="stylesheet" href="../assets/dark.css" media="(prefers-color-scheme: dark)">
+    <link rel="stylesheet" href="toolbar.css">
+    <script src="../OpenGraphite.runtime.js" defer></script>
+  </head>
+  <body>
+    <main class="specimen" data-og-id="toolbar-specimen" data-og-internal-id="uivtoolbar">
+      <p class="caption">INTERFACE / 02</p>
+      <h1>ツールバー</h1>
+      <section class="specimen-stage">
+        <og-toolbar data-og-component="og-toolbar" data-og-id="toolbar-master" data-og-internal-id="uimtoolbar" part="root"><template>
+          <link rel="stylesheet" href="../../CSS/app-ui.css">
+          <link rel="stylesheet" href="./toolbar.css">
+          <header class="bar" part="bar" aria-label="プロジェクト">
+            <button type="button" id="home" aria-label="ホーム" title="ホーム" class="icon"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+            <button type="button" id="toggle-sidebar" aria-label="サイドバー" title="サイドバー" class="icon" aria-pressed="true"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18v16H3zM9 4v16"/></svg></button>
+            <span class="rule"></span>
+            <div class="titles">
+              <strong class="truncate" id="project-name"><slot name="name">OpenGraphite UI</slot></strong>
+              <span id="save-state" class="truncate" role="status">保存済み</span>
+            </div>
+            <div class="actions">
+              <button type="button" id="undo" aria-label="取り消す" title="取り消す" class="icon"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M8 4L3 9l5 5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+              <button type="button" id="redo" aria-label="やり直す" title="やり直す" class="icon"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M16 4l5 5-5 5m4-5H10a6 6 0 0 0 0 12h3"/></svg></button>
+              <button type="button" id="toggle-history" aria-label="履歴" title="履歴" class="icon"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7M12 7v6l4 2"/></svg></button>
+            </div>
+            <div class="grow"></div>
+            <div class="group" aria-label="表示方法" role="group">
+              <button id="normal" aria-pressed="true">Normal</button>
+              <button id="flow" aria-pressed="false">Flow</button>
+            </div>
+            <slot name="engine"></slot>
+            <button type="button" id="toggle-inspector" aria-label="インスペクタ" title="インスペクタ" class="icon" aria-pressed="true"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 4h18v16H3zM15 4v16"/></svg></button>
+            <button type="button" id="settings" aria-label="設定" title="設定" class="icon"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M3 6h5m5 0h8M3 18h8m5 0h5M3 12h12m5 0h1M8 6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0m3 12a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0m4-6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0"/></svg></button>
+          </header>
+        </template></og-toolbar>
+      </section>
+    </main>
+  </body>
+</html>

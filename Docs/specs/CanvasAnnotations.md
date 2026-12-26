@@ -60,25 +60,26 @@
 
 共通フィールド:
 
-- `internalID`: project 内で一意な不透明 ID。表示文言や配列位置を識別子として使わない。空または重複する ID は、新しい OpenGraphite が project 正規化時に一意な値へ補完する。
+- `internalID` はプロジェクト内で一意な不透明 ID。空の値や重複は登録時に拒否する。
 - `kind`: `stickyNote` または `ink`。
-- `frame`: Chapter / Collection の canonical world 座標における注釈の外接矩形。`x` / `y` は `-1,000,000...1,000,000`、`width` / `height` は `1...1,000,000` に正規化する。
+- `frame` はキャンバスの座標で表した外接矩形。許容範囲は `x` / `y` が ±1,000,000、`width` / `height` が 1 から 1,000,000。
 
 `stickyNote` 固有フィールド:
 
 - `text`: 付箋のプレーンテキスト。HTML として解釈しない。
 - `backgroundColor`: 付箋背景色。既定値は `#FFE88A`。
-- `textColor`: 付箋文字色。既定値は `#231F14`。
+- `textColor` の既定値は `#231F14`。
+- `fontSize` は文字サイズ。8〜128 px、既定値は 16 px。
 
 `ink` 固有フィールド:
 
 - `strokes`: 手書きストローク配列。
 - `points`: 注釈 `frame` の左上を原点とする点列。各 X / Y は `-1,000,000...1,000,000` に正規化する。
 - `pressure`: 0 から 1 へ正規化した筆圧。未指定時は 1。
-- `tiltX` / `tiltY`: AppKit tablet event から得た傾き成分。`-1...1` に正規化し、未指定時は 0。
-- `color`: 線色。既定値は `#FF4D67`。
-- `lineWidth`: 筆圧を適用する前の基準線幅。`0.5...10,000` に正規化し、既定値は 3.5。
-- `inputDevice`: `mouse`、`pen`、`eraser`、`unknown`。Sidecar の Apple Pencil は `pen` として保存する。
+- `tiltX` / `tiltY` はペンの傾き。−1 から 1 の範囲で記録する。
+- `color` は線色。新規作成時はペンの色を使用する。
+- `lineWidth` は筆圧を掛ける前の線幅。0.1〜256。ツールの既定値は 3。
+- `inputDevice` は `mouse`、`pen`、`touch` のいずれか。消しゴム操作は新しい線を保存せず、既存の点列を編集する。
 
 保存時は種別固有 payload だけを出力します。`stickyNote` に `strokes` を、`ink` に `text` / `backgroundColor` / `textColor` を書き出しません。
 
@@ -93,50 +94,37 @@ worldX = annotation.frame.x + point.x
 worldY = annotation.frame.y + point.y
 ```
 
-pan、zoom、ウィンドウ位置、SwiftUI の local 座標、page title card の表示オフセットは表示上の変換にすぎず、`.ogp` へ保存しません。入力時は表示 local 座標を canonical world 座標へ戻し、描画時は world 座標から現在の Canvas local 座標へ変換します。
+pan、zoom、ウィンドウ位置、WebView 内の座標、page title card の表示オフセットは表示上の変換にすぎず、`.ogp` へ保存しません。入力時は表示 local 座標を canonical world 座標へ戻し、描画時は world 座標から現在の Canvas local 座標へ変換します。
 
 ## Front Layer Rendering
 
-OpenGraphite app は HTML / CSS を描画する `WKWebView` card 群の前面に、Chapter / Collection 単位の annotation layer を重ねます。注釈は WebView DOM に挿入せず、Layers の HTML node graph にも含めません。
+キャンバスはページや部品、参照を描いた上に Chapter / Collection の注釈を表示します。手書きは付箋の下、同じ種類は配列順に重ねます。注釈はページの DOM や Layers の HTML ノードには含めません。
 
 この前面レイヤーは次のツール入力を受けます。
 
 - Select: 付箋または手書きの実線を一件選択し、移動、削除、typed reference のコピーを行う。
 - Sticky Note: クリックした world 座標へテキスト編集可能な付箋を追加する。
-- Pen: マウスまたは Sidecar の Apple Pencil で手書きを追加する。
-- Eraser: マウスまたは Sidecar の Apple Pencil で、丸端の消しゴム軌跡に触れた手書きの可視部分だけを消去する。付箋と HTML card は削除しない。
+- Pen はマウスまたは対応するスタイラスの入力を記録する。
+- Eraser は丸端の消しゴム軌跡に触れた線だけを消す。付箋や HTML カードは削除しない。
 - Lasso: 自由曲線を閉じた多角形として扱い、交差する付箋と手書きを複数選択する。
 
 Lasso は付箋を表示矩形、手書きを保存済みの実点・実線分と筆圧込みの表示線幅で判定します。手書きの外接矩形に空白が含まれていても、表示される実線と交差しない限り選択しません。自己交差する自由曲線も、3点以上の非共線な閉多角形として奇偶規則で扱いますが、クリック時の微小な手ぶれは選択操作として受理しません。複数選択状態は editor の一時状態であり `.ogp` へ保存しません。選択集合の移動または削除を実行したときだけ、対象 Chapter / Collection の `annotations` を一度の atomic write で更新します。選択集合の typed reference は Canvas 配列順の改行区切りでコピーできます。
 
-付箋の入力中本文は manifest cache から分離した draft overlay として即時表示し、移動、追加、削除など別の注釈操作の保存値や履歴境界へ混ぜません。注釈を確定するたびに最新 `.ogp` を再読込し、対象 Chapter / Collection の変更だけを最新 manifest へ rebase して atomic write します。CLI などによる project metadata、page / component、別の注釈の更新は保持し、入力開始後に同じ付箋本文が外部変更されていた場合は local draft で上書きせず保存を中止して最新値へ同期します。
+付箋をダブルクリックして本文を入力するか、選択して Inspector から本文、文字サイズ、色、位置を変更します。入力途中の本文はキャンバスに一時表示します。選択した注釈の「参照 ID をコピー」で、下記の `annotation get` に渡せる ID を取得できます。
 
 ## Undo And Redo
 
-注釈の追加、付箋本文の確定、移動、リサイズ、部分消去、全消去、削除は、既存の「取り消す」`⌘Z` と「やり直す」`⇧⌘Z` の対象です。HTML編集、注釈編集、Guide編集は同じ時系列 operation timeline へ積み、操作種別にかかわらず最後に確定した操作から順に適用します。なげわによる選択そのものは一時的な editor 状態なので履歴へ積まず、選択集合を移動または削除して `.ogp` を atomic write した単位を一操作として記録します。消しゴムは drag 中の各 sample ではなく、pen-up で確定した一回の gesture 全体を一履歴単位とします。Guide 履歴の詳細は [CanvasAids.md](CanvasAids.md) を正本とします。
+付箋の入力確定、線の追加、移動、サイズ変更、一筆の部分消去、削除はそれぞれ一つの履歴です。なげわによる選択は履歴に含めず、選択集合を移動・削除したときに記録します。HTML やガイドと同じ時系列で Undo / Redo できます。
 
-履歴はproject URL、対象 Chapter / Collection、変更前後の `annotations` 配列を保持します。undo/redo 直前に対象 `.ogp` の最新manifestを再読込し、対象配列が履歴の期待する現在値と一致する場合だけ、その最新manifestへ履歴値をrebaseしてatomic writeします。外部変更と競合する場合は古いsnapshotで上書きせず、履歴適用を中止して最新manifestを表示へ同期します。HTML、companion CSS、runtime、ほかの Chapter / Collection、project metadata は巻き戻しません。
-
-付箋本文は入力中の app cache ではなく、debounce または編集終了で `.ogp` へ確定した本文を履歴境界にします。ただしTextEditorがfirst responderで未確定入力を持つ間の `⌘Z` / `⇧⌘Z` は、editor全体の履歴より先にnative text undo managerへ渡します。履歴や外部同期によるcanonical本文変更はfocus中でも未確定保存をcancelし、表示中draftへ反映します。
-
-新しいHTML、注釈、Guide操作を確定した場合は種別をまたいでredo分岐を破棄し、projectを開き直した場合はそのeditor sessionの履歴を初期化します。非表示projectへ遅延確定した付箋本文を、現在projectの履歴へ混入させてはいけません。履歴適用後は、存在しなくなった注釈IDだけを選択集合から除外します。
+保存と履歴適用の前に `.ogp` を再照合します。競合を検出した場合は外部の内容を保護します。Undo 後に新しい操作を確定した場合、先の Redo 分岐を取り除きます。
 
 ## Sidecar And Tablet Events
 
-Sidecar で接続した iPad 上の Apple Pencil 入力は、macOS が OpenGraphite の AppKit view へ配送する `NSEvent` tablet event として受けます。OpenGraphite が iPad と独自通信することはありません。
+Mac は [CanvasWindow.swift](../../App/Sources/Host/CanvasWindow.swift) で、ペンまたは消しゴムを選んでキャンバス内で始めた接触を扱います。マウスのタブレットサブタイプと `tabletPoint` の両方から受け取ります。デバイス ID と時刻、位置を照合して別機器の点や重複を除き、タブレットの接近通知で消しゴム側を区別します。`changeMode` でペンと部分消去を切り替えます。通常のマウスでは筆圧を 1 とします。
 
-入力レイヤーは次の経路を扱います。
+Windows では WebView2 の Pointer Events を使い、機器から届いた筆圧と傾き、消しゴムボタンを処理します。両方とも [Client/tools.js](../../Client/tools.js) で座標を戻し、同じ入力処理で描きます。試験に使う合成イベントと、実機での入力確認は区別します。
 
-- `mouseDown` / `mouseDragged` / `mouseUp`: mouse fallback と、mouse event の tablet subtype として届く Pencil 入力。
-- `tabletPoint`: 筆圧と傾きを持つ tablet sample。
-- `tabletProximity`: `pen` / `eraser` / `cursor` のデバイス追跡。
-- `changeMode`: Apple Pencil の mode change を pen と部分消去 eraser の切替として扱う。
-
-Pencil sample は `NSEvent.pressure` を 0...1 に clamp し、tablet point の `NSEvent.tilt` を `tiltX` / `tiltY` へ保存します。同時刻・同位置・同一 device ID で mouse subtype と `tabletPoint` の両方から届いた sample は重複除去します。proximity 情報は `NSEvent.deviceID` ごとに保持し、pen-down の device ID と異なる native tablet sample を同じ stroke へ混在させません。event 自身が tablet point / tablet subtype ではない通常 mouse は、Pencil が proximity 内でも常に `inputDevice: "mouse"`、`pressure: 1` として記録します。
-
-eraser は GoodNotes と同様の部分消去として扱います。消しゴム径は筆圧に依存しない画面上 8 pt 固定とし、現在の zoom に応じて world 座標上の径へ変換します。判定には不可視の余白や追加 tolerance を設けず、丸端の消しゴム軌跡と保存済み stroke の筆圧込みの可視 ink が重なる部分だけを取り除きます。線の中央を横切った場合は、消去されずに残った前後を同じ ink annotation、同じ `internalID` 内の別 fragment として分割し、全 fragment がなくなった場合だけ annotation 自体を削除します。生成する切断境界は座標と傾きを線形補間し、筆圧は消去前 segment の実描画幅が残線上で変化しない値へ補正します。frame と frame-local payload は小数3桁へ正規化します。1回の gesture が複数の ink annotation と重なった場合は、最前面の1件に限定せず重なった全 ink を同じ規則で部分消去します。
-
-独立した Eraser tool と Pen tool 中の Pencil mode change / eraser 入力は同じ径、判定、分割規則を使います。Sidecar の高頻度入力は画面上 0.75 pt 間隔で空間的に整え、最大 60 Hz の区間ごとに、その間の point 列をメモリ上の結果へ累積して preview します。これにより高速な折り返しの形を保ちながら全履歴の再計算を避けます。pen-up 時は未反映区間をflushしたうえでpreviewを再計算せず、対象 Chapter / Collection の `annotations` を1回の atomic write で `.ogp` へ保存します。保存直前には最新 `.ogp` を再読込し、今回消す ink が gesture 開始時から変わっていない場合だけ最新 manifest へ結果を統合します。CLI などが同じ ink を先に更新または削除していた場合は古い preview の保存を中止して外部変更を表示へ同期し、別の注釈や project metadata だけが更新されていた場合はその外部変更を保持します。外接矩形内で可視 ink から離れた空白だけをなぞった場合は変更せず、付箋、HTML card、HTML、CSS には作用しません。
+消しゴム径は画面上 8 CSS px で、倍率に応じてキャンバス上の半径を求めます。`og-core/src/ink.rs` は筆圧を含めた線幅と丸端の軌跡の交差を使って線分を分けます。残った点列は同じ ID の注釈へ戻し、すべて消えた場合に注釈を削除します。
 
 ## CLI And MCP Access
 
@@ -173,11 +161,9 @@ MCP の `chapterID` / `collectionID` 排他規則、raw / typed ID の解決規�
 ogkiln screenshot canvas <project.ogp|current> --output <png> [--chapter-id <chapter-id>|--collection-id <collection-id>]
 ```
 
-`ogkiln screenshot canvas` と MCP の `screenshot_canvas` は、`--chapter-id` / `chapterID` または `--collection-id` / `collectionID` のどちらか一方で Chapter / Collection を選択できます。selector は表示 ID、内部 ID、`ogref:chapter` / `ogref:collection` を受け付け、両方の同時指定は invalid です。どちらも省略した場合は先頭 Chapter を対象にします。
+`screenshot canvas` と MCP の `screenshot_canvas` は Chapter または Collection を一つ選べます。省略時は Sidebar に表示する最初の Chapter を使います。対象カード、参照、全手書き、全付箋の順に合成します。`Client/marks.js` をアプリの描画と CLI の撮影で共有します。
 
-WebKit で描画した対象 Chapter の page card または Collection の component card を world 座標へ配置した後、同じコンテナの付箋と ink を前面へ合成します。出力 bounds は card frame と annotation frame の union であり、card がなく注釈だけの Chapter / Collection も PNG にできます。
-
-canvas PNG はappと同じく、page / component card、全ink、全付箋の順で合成します。`inputDevice` は入力由来metadataであり、`eraser` を含む保存済みink strokeもほかのstrokeと同じように描画します。全 card は有限座標と正の寸法を必須とし、boundsが一辺16,384 pxまたは総33,554,432 pixelを超える場合、およびWebKit card snapshotの累積が33,554,432 pixelを超える場合はcaptureやbitmap確保を試みず、CLI / MCPへ明示エラーを返します。
+エンジンの指定と画像寸法の制約は [CLI](OgkilnCLI.md#screenshot-commands) に従います。
 
 `screenshot page` / `screenshot node` は個別 HTML source の画像であり、Chapter / Collection 全体に属する注釈を含めません。マルチモーダル指示として HTML と注釈を同時に渡す場合は `screenshot canvas` を使います。
 
@@ -188,12 +174,6 @@ canvas PNG はappと同じく、page / component card、全ink、全付箋の順
 ブラウザで直接開く HTML と runtime 展開結果には注釈を表示しません。`ogkiln build` も annotation payload を component 展開や asset 生成の入力に使わず、入力 `.ogp` manifest 自体を公開 asset としてコピーせず、生成 HTML / CSS へ付箋本文、色、stroke、annotation ID を注入しません。同じ Web source からは、注釈の有無にかかわらず同じ公開 HTML / CSS が生成されます。
 
 `OpenGraphite.contract.json` は HTML / CSS 編集契約であるため、`.ogp` 専用 annotation schema を追加しません。
-
-## Compatibility
-
-新しい OpenGraphite は `annotations` key がない既存 `.ogp` を空の注釈配列として読み込めます。種別固有の任意フィールドがない場合は既定値を補い、空配列は保存時に省略するため、注釈を使わない project の JSON 差分を増やしません。
-
-注釈対応前の OpenGraphite は、JSON decoder が未知の `annotations` key を無視して project を開ける場合があります。ただし、その旧 app が `.ogp` を再保存すると、認識できない annotation payload を保持せず削除する可能性があります。注釈を含む project は対応版で編集し、旧版で開く必要がある場合は再保存せず、事前に version control またはファイルコピーで `.ogp` を保護してください。
 
 ## Manual Sidecar Acceptance
 

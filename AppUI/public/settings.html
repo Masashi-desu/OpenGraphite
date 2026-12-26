@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>設定 · OpenGraphite</title>
+    <link rel="stylesheet" href="../CSS/app-ui.css">
+    <link rel="stylesheet" href="assets/dark.css" media="(prefers-color-scheme: dark)">
+    <link rel="stylesheet" href="settings.css">
+    <script src="./OpenGraphite.runtime.js" defer></script>
+    <script src="./preview.js" defer></script>
+  </head>
+  <body>
+    <main id="settings-page" data-og-id="settings-panel" data-og-internal-id="uisettings">
+      <header class="line">
+        <button type="button" id="back" aria-label="前の画面に戻る" title="前の画面に戻る" class="icon"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <h1>設定</h1>
+      </header>
+      <section aria-labelledby="general">
+        <h2 id="general">表示</h2>
+        <label class="line"><span class="grow">外観</span>
+          <select id="theme" aria-label="外観"><option value="system">システム</option><option value="light">ライト</option><option value="dark">ダーク</option></select>
+        </label>
+        <label class="line"><span class="grow">言語</span>
+          <select id="language" aria-label="言語"><option value="ja">日本語</option><option value="en">English</option></select>
+        </label>
+      </section>
+      <section aria-labelledby="canvas-aids" data-og-id="canvas-display" data-og-internal-id="uicanvasaids">
+        <h2 id="canvas-aids">キャンバスの表示</h2>
+        <div class="aid-settings" data-og-id="aid-switches" data-og-internal-id="uiaidswitches">
+          <label class="line"><input id="show-ruler" type="checkbox" aria-label="ルーラー" checked>ルーラー</label>
+          <label class="line"><input id="show-guides" type="checkbox" aria-label="ガイド" checked>ガイド</label>
+          <label class="line"><input id="show-grid" type="checkbox" aria-label="グリッド">グリッド</label>
+        </div>
+        <p class="muted">表示設定はこの端末に保存します。ガイドの位置はプロジェクトごとに共有できます。</p>
+      </section>
+      <section aria-labelledby="font-preview" data-og-id="font-network" data-og-internal-id="uifontnetwork">
+        <h2 id="font-preview">Web フォント</h2>
+        <label class="line"><input id="web-fonts" type="checkbox" aria-label="Google Fonts の読み込みを許可">Google Fonts の読み込みを許可</label>
+        <p class="muted">許可すると、表示に必要な書体を fonts.gstatic.com から読み込みます。オフのときや接続できないときは、利用できる代替書体で表示します。</p>
+      </section>
+      <section aria-labelledby="engines">
+        <h2 id="engines">キャンバスの描画エンジン</h2>
+        <p class="muted">追加したエンジンは検証時だけ起動します。テキストの直接入力やドラッグはシステム表示で行えます。</p>
+        <div class="pack"><div class="grow"><strong>システム</strong><p class="muted" id="system-version">OS 標準の WebView</p></div><span class="available">使用可能</span></div>
+        <div class="pack" id="webkit-pack" data-og-id="webkit-controls" data-og-internal-id="uiwebkitcontrols">
+          <div class="grow">
+            <strong>WebKit</strong>
+            <p class="muted" id="webkit-version">検証用ビルド</p>
+            <output id="webkit-info" aria-live="polite"></output>
+          </div>
+          <button id="webkit-install">追加</button>
+          <button id="webkit-cancel" hidden>中止</button>
+          <button id="webkit-remove" hidden>削除</button>
+        </div>
+        <div class="pack" id="chromium-pack" data-og-id="chromium-controls" data-og-internal-id="uichromiumcontrols">
+          <div class="grow">
+            <strong>Chromium</strong>
+            <p class="muted" id="chromium-version">検証用ビルド</p>
+            <output id="chromium-info" aria-live="polite"></output>
+          </div>
+          <button id="chromium-install">追加</button>
+          <button id="chromium-cancel" hidden>中止</button>
+          <button id="chromium-remove" hidden>削除</button>
+        </div>
+        <p class="muted">検証用 WebKit は Safari とは異なるビルドです。追加パックは Playwright のブラウザと制御用ランタイムを含みます。</p>
+        <details><summary>ライセンス</summary><div id="licenses"></div></details>
+      </section>
+      <output role="status" id="settings-status"></output>
+    </main>
+  </body>
+</html>

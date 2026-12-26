@@ -1,0 +1,20 @@
+:root {
+  --canvas: #121417;
+  --surface: #24262b;
+  --panel: #1f2125;
+  --field: #31343a;
+  --hover: #3b3f47;
+  --edge: #393d45;
+  --ink: #f3f4f6;
+  --subtle: #b5bdca;
+  --muted: #939cac;
+  --accent: #87b2ff;
+  --accent-soft: #273f62;
+  --on-accent: #102142;
+  --warning: #ffbe7b;
+  --danger: #ff949e;
+  --positive: #66d9ab;
+  --grid-line: #505a6b;
+  --guide: #e78cee;
+  --shadow: 0 6px 24px #0005, 0 1px 4px #0003;
+}

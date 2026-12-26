@@ -183,7 +183,8 @@ body {
   margin: 0;
 }
 
-[data-og-icon-source="cdn"] > span {
+[data-og-icon-source="cdn"] > span,
+[data-og-icon-source="asset"] > span {
   background-color: currentColor;
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;

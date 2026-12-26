@@ -1,6 +1,6 @@
 # TODO Document Governance
 
-更新日: 2026-05-30
+更新日: 2026-12-26
 
 ## 適用範囲
 
@@ -19,9 +19,9 @@
 
 TODO 文書は次の分類に置く。
 
-1. `Editor/`: SwiftUI editor、`.ogp` project loading、WKWebView canvas bridge、layers、selection、inspector、HTML write-back など editor 実行経路の TODO。
+1. `Editor/`: Rust 編集コア、`.ogp` 読込、AppUI、macOS / Windows ホスト、エンジン切替、キャンバスと Inspector など editor 実行経路の TODO。
 2. `WebAssets/`: `CSS/OpenGraphite.css`、`public/index.html`、`SampleProject`、`data-og-*` / CSS rendering contract など web deliverable と sample の TODO。
-3. `Release/`: `project.yml` / XcodeGen、build/test scripts、DMG/notarization、配布手順など release と project operation の TODO。
+3. `Release/`: `project.yml` と XcodeGen、Cargo、Windows ビルド、DMG と ZIP、配布手順など release と project operation の TODO。
 4. `Other/`: 上記 3 分類に直接属さない運用 TODO。
 
 複数分類にまたがる場合は主責務の分類に文書を置き、関連文書への参照を `参照` に追加する。

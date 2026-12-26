@@ -12,15 +12,16 @@
 
 ## Ownership And Persistence
 
-Ruler、Guide、Grid の表示可否は OpenGraphite.app の `UserDefaults` に保存します。Guide の方向と位置は `.ogp` に保存します。HTML、companion CSS、`OpenGraphite.css`、locale resource、runtime script、build 出力には保存しません。
+Ruler、Guide、Grid の表示は OS ごとの利用者設定に保存します。ガイドの向きと位置だけをプロジェクトで共有します。
 
 表示設定の key と既定値は次の通りです。
 
 | Key | 対象 | 既定値 |
 | --- | --- | --- |
-| `canvas.display.showsRulers` | Ruler | `true` |
-| `canvas.display.showsGuides` | Guide | `true` |
-| `canvas.display.showsGrid` | Grid | `false` |
+| `ruler` | Ruler | `true` |
+| `guides` | Guide | `true` |
+| `grid` | Grid | `false` |
+| `gridSize` | 吸着とグリッドの基本間隔 | `8` |
 
 Guide は Pages では `chapters[].guides[]`、Components では `collections[].guides[]` に保存します。同じ project 内でも別 Chapter / Collection の Guide は共有しません。各要素は次の値を持ちます。
 
@@ -30,28 +31,19 @@ Guide は Pages では `chapters[].guides[]`、Components では `collections[].
 | `orientation` | `vertical` または `horizontal` |
 | `position` | 垂直 Guide の X または水平 Guide の Y world 座標 |
 
-空の `guides[]` は JSON から省略し、`guides` key がない旧 `.ogp` は空配列として読み込みます。project file を移動・共有した場合も Guide は `.ogp` と一緒に移送され、外部 manifest 更新も app の project monitor から再読込されます。
+`guides` を省略した場合はガイドを表示しません。原稿を開いた時点では空配列を書き足しません。
 
 CLI / MCP の project summary は Chapter / Collection ごとの `guideCount` を返します。個別 Guide の typed reference、canvas screenshot、page screenshot、node screenshot、standalone browser、static build の対象にはしません。
 
 ## Coordinates
 
-Guide の `position` は page / component の `canvas.x` / `canvas.y` と同じ左上原点の world 座標です。垂直 Guide は X、水平 Guide は Y を保持します。表示時は次を考慮して viewport 座標へ変換します。
+`Client/viewport.js` で CSS ピクセルとキャンバスの座標を相互変換します。表示は `client = origin + world × zoom`、入力は `world = (client − origin) / zoom` です。原点と倍率はページ、注釈、ルーラー、グリッド、ガイドで共通です。`.ogp` の `canvas.x` と `canvas.y` はページ本体の左上を示します。
 
-- 外側 `NSScrollView` の visible origin。
-- 無限キャンバスが追加した hosting view の leading / top margin。
-- SwiftUI content の固定 document padding。
-- 現在の Canvas Zoom。
-- page / annotation 群から解決した canvas content origin。
-- page 情報カードを page 本体の上へ描画するための visual offset。`.ogp` の `canvas.x` / `canvas.y` は情報カードではなく page 本体左上を指す。
-- AppKit scroll view 内の SwiftUI hosting view は window の safe area を再適用しない。hosting view の実座標原点と canvas content 左上を一致させる。
-
-Ruler の数値、Grid、Guide は同じ変換器と world origin を使います。Scroll、Zoom、page / annotation 移動によって content bounds の原点が変わっても、同じ world 座標を表示し続けます。
-上 Ruler の数値は水平中心、左 Ruler の数値は垂直中心を対応する大目盛り座標へ揃え、ラベル用の固定オフセットで座標位置をずらしません。
+デバイスの表示倍率は線や文字を描くバッファの大きさに反映します。ルーラーの厚みは 21 CSS px で、上側は X 座標、左側は Y 座標を示します。左の数値を回転するときも中心を大目盛りの座標に揃えます。
 
 ## Ruler And Grid Density
 
-Ruler と Grid は同じ小目盛りと大目盛りを使います。小目盛りは 10 / 20 / 50 / 100 / 200 / 500 / 1000 以降の候補から、画面上で原則 8pt 以上の間隔になる最小値を選びます。大目盛りは通常小目盛り 5 本ごととし、10px 小目盛りでは 100px ごとに数値を表示します。
+大目盛りは 1、2、5 の十進倍から画面上 40 CSS px 以上の最小間隔を選び、5 等分します。グリッドの間隔はツールバーのグリッドを右クリックして 1〜256 に設定できます。表示が 8 CSS px 未満になる場合は倍数で点を間引きます。スナップの基準は元の設定値です。
 
 Grid は WebView card より背面に描画します。Guide は位置合わせ対象を横断して確認できるよう card より前面に描画します。Ruler は Sidebar、Inspector、上部 window chrome を避けて固定し、canvas scroll には参加しません。
 
@@ -68,9 +60,9 @@ Grid は WebView card より背面に描画します。Guide は位置合わせ�
 - Settings の「ガイドを表示」が無効な間は Guide を描画せず、Ruler から新規作成もしません。保存済み Guide 位置は保持します。
 - Ruler、Guide、Grid の表示切替は独立しています。
 
-Guide の追加、移動、削除は最新 `.ogp` を再読込して対象 Chapter / Collection の `guides[]` だけへ atomic write し、「取り消す」`⌘Z` と「やり直す」`⇧⌘Z` の対象にします。Ruler からの追加、1回のドラッグ移動または数値入力による位置変更、Ruler 戻しまたはコンテキストメニューによる削除を、それぞれ1履歴単位として記録します。
+ガイドを一度追加、移動、数値変更、削除するごとに一件の履歴を記録します。ドラッグの途中や表示の切り替えだけでは原稿や履歴は変化しません。
 
-Guide 履歴は project URL、対象 Chapter / Collection、変更前後の `guides[]` を保持し、HTML編集・キャンバス注釈と同じ統合時系列へ積みます。Undo / Redo 直前に最新 `.ogp` を再読込し、対象 `guides[]` が履歴の期待値と一致する場合だけ履歴値へ差し替えて atomic write します。同じ配列が外部変更されている場合は古い履歴で上書きせず、最新 manifest を表示へ同期して統合履歴を破棄します。別の Chapter / Collection、注釈、page / component metadata、HTML、CSS は巻き戻しません。
+`og-core` と `og-storage` が HTML、注釈と共通の手順で変更前後の原稿を照合します。`.ogp` が外部で変わった場合、古い履歴をそのまま適用しません。
 
 ## Verification
 

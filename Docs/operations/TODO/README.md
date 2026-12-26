@@ -1,6 +1,6 @@
 # Operations TODO Index
 
-更新日: 2026-08-09
+更新日: 2026-12-26
 
 OpenGraphite の運用 TODO は、残タスクだけを直列化して管理する。作成・更新・削除の正本は [TODO Document Governance](GOVERNANCE.md)、新規文書の雛形は [TEMPLATE.md](TEMPLATE.md) とする。
 
@@ -15,9 +15,9 @@ OpenGraphite の運用 TODO は、残タスクだけを直列化して管理す�
 
 ## 分類順
 
-1. [Editor](Editor/): SwiftUI editor、`.ogp` project loading、WKWebView canvas bridge、layers、selection、inspector、HTML write-back など editor 実行経路の TODO。
+1. [Editor](Editor/): Rust 編集コア、`.ogp` 読込、AppUI、macOS / Windows ホスト、エンジン切替、キャンバスと Inspector など editor 実行経路の TODO。
 2. [WebAssets](WebAssets/): `CSS/OpenGraphite.css`、`public/index.html`、`SampleProject`、`data-og-*` / CSS rendering contract など web deliverable と sample の TODO。
-3. [Release](Release/): `project.yml` / XcodeGen、build/test scripts、DMG/notarization、配布手順など release と project operation の TODO。
+3. [Release](Release/): `project.yml` と XcodeGen、Cargo、Windows ビルド、DMG と ZIP、配布手順など release と project operation の TODO。
 4. [Other](Other/): 上記 3 分類に直接属さない運用 TODO。
 
 ## 現在の直列ドキュメント
@@ -25,7 +25,7 @@ OpenGraphite の運用 TODO は、残タスクだけを直列化して管理す�
 1. [Agent Interface Batch Editing TODO](Other/AgentInterfaceBatchEditing.md): `ogkiln` と OpenGraphite MCP のバッチ編集、dry-run、diff、整形、テンプレート適用を整備する。
 2. [Persistence Conflict Undo TODO](Editor/PersistenceConflictUndo.md): 保存パイプライン、外部変更との競合解決、複数ファイル横断の undo / redo 単位の方針を確定して spec 化する。
 3. [HTML CSS Serialization Stability TODO](Editor/HtmlCssSerializationStability.md): 書き戻し時の diff 安定性（roundtrip、非編集領域の byte 保持、整形規則）の方針を確定して spec 化する。
-4. [Ogp Schema Versioning TODO](Editor/OgpSchemaVersioning.md): `.ogp` スキーマの正本定義、未知キー保持、schemaVersion 互換・migration 方針を確定して spec 化する。
+4. [Ogp Schema Versioning TODO](Editor/OgpSchemaVersioning.md): 将来のスキーマ変更時に未対応版をどう扱うかを決定し、各入口の診断をそろえる。
 5. [Validation Diagnostics Catalog TODO](Other/ValidationDiagnosticsCatalog.md): 診断 code の正本カタログ、命名規約、app / CLI / MCP のパリティ保証を確定して spec 化する。
 6. [Responsive Media Query Contract TODO](WebAssets/ResponsiveMediaQueryContract.md): companion CSS の `@media` 編集モデルと breakpoint 定義場所を確定して spec 化する。
 7. [Pseudo Class State Contract TODO](WebAssets/PseudoClassStateContract.md): `:hover` / `:focus` 等の状態スタイル編集契約と preview 再現方式を確定して spec 化する。

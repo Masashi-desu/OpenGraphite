@@ -2,7 +2,7 @@
 
 OpenGraphite では `dev` をリリース準備ブランチ、`main` を公開済みブランチとして扱います。`main` に存在しないリリースが `dev` に 1 つだけある状態で、ローカルから `dev` commit を対象に Git tag / GitHub Release / DMG asset を作成し、その後同じ commit を `main` へ fast-forward します。
 
-当面の公式運用では、DMG は Git 管理に含めません。CI は DMG を再ビルド・署名・公証・upload せず、`dev` / `main` の品質ゲートと、`main` push 時の release policy 検証だけを担当します。ローカル環境で `.env` を使って署名・公証済み DMG を作成し、`dev` の CI 成功後に `gh release create` で GitHub Release asset として直接 upload します。
+DMG と Windows の zip は Git 管理に含めません。`dev` / `main` を対象とする push と pull request では macOS と Windows のビルド・試験を行います。`main` への push と手動実行では両ジョブの成功後に release policy を検証します。CI は署名、公証、公開を行いません。公開対象はローカル環境で `.env` を使って署名・公証した DMG です。`dev` の CI 成功後に `gh release create` で GitHub Release asset として upload します。
 
 ## バージョンと互換性
 
@@ -43,7 +43,10 @@ BASE_REF=origin/main HEAD_REF=origin/dev ./Scripts/release/github/check_release_
 git push origin dev
 ```
 
-GitHub Actions の `Quality gate` が `dev` で成功したことを確認します。
+GitHub Actions で同じ `dev` commit の 2 件が成功したことを確認します。
+
+- `Quality gate` は macOS で `./Scripts/quality_gate.sh` を実行します。Rust、Swift Testing、CLI、MCP、教材、同一ソースからの UI 生成、WKWebView による画面取得を含みます。
+- `Windows x64 build and portable tests` は `windows-2025` 上で Rust のテスト、MSVC による実行ファイルと検証用 zip の作成、`Windows/verify.py` の非対話試験を実行します。Windows のデスクトップ操作と任意エンジンの確認は [Windows の手順](../../Windows/README.md) で個別に実施し、実行環境と結果を記録します。
 
 ## 3. DMG を dist に作成する
 

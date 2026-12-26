@@ -1,5 +1,9 @@
+// Every authored page shares this runtime at the root of its public resources.
+// Anchor locale URLs to it even in nested pages, file previews and isolated mounts.
+const localeBase = document.currentScript?.src || document.baseURI;
 const fallbackLocale = "ja";
 const fallbackHTMLByElement = new WeakMap();
+const textSources = new WeakMap();
 const translatedElements = new Set();
 
 function fallbackHTMLFor(element) {
@@ -59,7 +63,7 @@ const runtimeConfig = i18n.init({
   lng: selectedLanguage(),
   fallbackLng: "ja",
   backend: {
-    loadPath: "./locales/{{lng}}.json"
+    loadPath: "/locales/{{lng}}.json"
   }
 });
 
@@ -69,13 +73,11 @@ function resolvedLoadPath(language) {
 
 function resolvedLocaleURL(language) {
   const path = resolvedLoadPath(language);
-  if (document.location.protocol === "file:" && path.startsWith("/")) {
-    return new URL(`.${path}`, document.baseURI);
-  }
-  return new URL(path, document.baseURI);
+  return new URL(path.startsWith("/") && !path.startsWith("//") ? "." + path : path, localeBase);
 }
 
 async function loadLocale(language) {
+  if (!/^[a-z0-9_-]{1,63}$/i.test(language)) return {};
   const url = resolvedLocaleURL(language);
   try {
     const response = await fetch(url.href);
@@ -133,18 +135,29 @@ async function applyI18n() {
     if (!key) { return; }
     const fallbackHTML = fallbackHTMLFor(element);
     const variantHTML = variantAttribute ? element.getAttribute(variantAttribute) : null;
-    const value = Object.prototype.hasOwnProperty.call(resources, key) ? resources[key] : variantHTML !== null ? variantHTML : fallbackHTML;
-    element.innerHTML = typeof value === "string" ? value : fallbackHTML;
+    const value = resources && Object.hasOwn(resources, key) ? resources[key] : undefined;
+    const source = typeof value === "string" ? { type: "json", value }
+      : value === undefined && variantHTML !== null ? { type: "variant", attribute: variantAttribute, value: variantHTML }
+      : { type: "html", value: fallbackHTML };
+    textSources.set(element, { key, language, ...source });
+    element.innerHTML = source.value;
   });
 }
 
 window.OpenGraphiteI18n = {
+  ready: new Promise(resolve => {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () => resolve(applyI18n()), { once: true });
+    } else resolve(applyI18n());
+  }),
   apply: applyI18n,
+  sourceFor: element => textSources.get(element),
   fallbackHTMLFor,
   setFallbackHTML,
   suspend: suspendTranslations,
   resume: resumeTranslations
 };
 
-document.addEventListener("DOMContentLoaded", () => { applyI18n(); });
-document.addEventListener("opengraphite:components-ready", () => { applyI18n(); });
+document.addEventListener("opengraphite:components-ready", () => {
+  window.OpenGraphiteI18n.ready = applyI18n();
+});

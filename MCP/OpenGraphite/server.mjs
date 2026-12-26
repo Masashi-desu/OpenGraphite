@@ -6,7 +6,31 @@ import { fileURLToPath } from "node:url";
 
 const serverDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(serverDir, "..", "..");
-const ogkilnPath = join(repoRoot, "Scripts", "ogkiln");
+const ogkilnPath = process.env.OPENGRAPHITE_OGKILN || (process.platform === "win32"
+  ? join(repoRoot, "build", "Windows", "ogkiln.exe")
+  : join(repoRoot, "Scripts", "ogkiln"));
+
+const screenshotEngine = {
+  type: "string", enum: ["system", "webkit", "chromium"],
+  description: "Defaults to the OS WebView. Additional engines must be installed explicitly in OpenGraphite."
+};
+
+const screenshotOptions = {
+  engine: screenshotEngine,
+  theme: { type: "string", enum: ["light", "dark"] },
+  language: { type: "string", description: "Preview locale. The authored document is unchanged." },
+  webFonts: { type: "boolean", description: "Allow requests for supported remote fonts during this capture. Defaults to false." },
+  details: { type: "boolean", description: "Include renderer details in the result." }
+};
+function screenshotFlags(args) {
+  return [
+    ...optionalFlag(args, "engine", "--engine"),
+    ...optionalFlag(args, "theme", "--theme"),
+    ...optionalFlag(args, "language", "--language"),
+    ...(args?.webFonts === true ? ["--web-fonts"] : []),
+    ...(args?.details === true ? ["--details"] : [])
+  ];
+}
 
 let inputBuffer = Buffer.alloc(0);
 
@@ -17,36 +41,46 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   });
 }
 
+// MCP stdio uses one JSON-RPC message per line. The repository's framed
+// callers receive the same envelope they supplied, irrespective of chunking.
+let framed = false;
 function readMessages() {
-  while (true) {
-    const headerEnd = inputBuffer.indexOf("\r\n\r\n");
-    if (headerEnd === -1) {
-      return;
+  while (inputBuffer.length) {
+    const lineEnd = inputBuffer.indexOf("\n");
+    if (lineEnd < 0) return;
+    const first = inputBuffer.toString("utf8", 0, lineEnd).trim();
+    const length = first.match(/^Content-Length:\s*(\d+)$/i);
+    framed = !!length;
+    let body = first;
+    if (framed) {
+      const headerEnd = inputBuffer.indexOf("\r\n\r\n");
+      if (headerEnd < 0) return;
+      const start = headerEnd + 4, end = start + Number(length[1]);
+      if (end > inputBuffer.length) return;
+      body = inputBuffer.toString("utf8", start, end);
+      inputBuffer = inputBuffer.subarray(end);
+    } else {
+      inputBuffer = inputBuffer.subarray(lineEnd + 1);
+      if (!body) continue;
     }
-
-    const header = inputBuffer.slice(0, headerEnd).toString("utf8");
-    const lengthMatch = header.match(/Content-Length:\s*(\d+)/i);
-    if (!lengthMatch) {
-      inputBuffer = inputBuffer.slice(headerEnd + 4);
+    let request;
+    try {
+      request = JSON.parse(body);
+    } catch {
+      failure(null, -32700, "Invalid JSON");
       continue;
     }
-
-    const contentLength = Number.parseInt(lengthMatch[1], 10);
-    const bodyStart = headerEnd + 4;
-    const bodyEnd = bodyStart + contentLength;
-    if (inputBuffer.length < bodyEnd) {
-      return;
+    if (!request || typeof request !== "object" || request.jsonrpc !== "2.0" || typeof request.method !== "string") {
+      failure(null, -32600, "Invalid JSON-RPC request");
+      continue;
     }
-
-    const body = inputBuffer.slice(bodyStart, bodyEnd).toString("utf8");
-    inputBuffer = inputBuffer.slice(bodyEnd);
-    handleMessage(JSON.parse(body));
+    handleMessage(request);
   }
 }
 
 function send(message) {
   const body = JSON.stringify(message);
-  process.stdout.write(`Content-Length: ${Buffer.byteLength(body, "utf8")}\r\n\r\n${body}`);
+  process.stdout.write(framed ? 'Content-Length: ' + Buffer.byteLength(body, "utf8") + '\r\n\r\n' + body : body + '\n');
 }
 
 function success(id, result) {
@@ -64,6 +98,9 @@ function handleMessage(message) {
 
   try {
     switch (message.method) {
+      case "ping":
+        success(message.id, {});
+        break;
       case "initialize":
         success(message.id, {
           protocolVersion: message.params?.protocolVersion ?? "2024-11-05",
@@ -226,6 +263,12 @@ function textResource(uri, mimeType, text) {
 }
 
 export function toolsList() {
+  const languageTarget = {
+    projectPath: { type: "string", description: ".ogp path or 'current'." },
+    ...pageSelectorProperties()
+  };
+  const key = { type: "string", description: "Flat data-i18n-key in a locale JSON object." };
+  const locales = { type: "string", description: "Comma-separated locale codes, for example ja,eng." };
   return [
     {
       name: "validate",
@@ -233,16 +276,6 @@ export function toolsList() {
       inputSchema: objectSchema({
         projectPath: { type: "string", description: ".ogp path, relative to the repository root or absolute, or 'current'." }
       }, ["projectPath"])
-    },
-    {
-      name: "migrate_project",
-      description: "Dry-run an explicit project Web-contract migration, or atomically apply the exact reviewed proposal. Dry-run is the default; apply requires proposalReference.",
-      inputSchema: objectSchema({
-        project: { type: "string", description: ".ogp path, relative to the repository root or absolute, or 'current'." },
-        targetVersion: { type: "string", description: "Target Web contract version. Defaults to the contract migration policy target." },
-        proposalReference: { type: "string", description: "Apply-only proposalReference returned by a dry-run with the same project and target." },
-        apply: { type: "boolean", description: "Apply the reviewed proposal when true. Omit or false for dry-run." }
-      }, ["project"])
     },
     {
       name: "get_contract",
@@ -291,6 +324,24 @@ export function toolsList() {
         projectPath: { type: "string", description: ".ogp path, relative to the repository root or absolute, or 'current'." },
         name: { type: "string", description: "CSS custom property name, for example --color-primary." }
       }, ["projectPath", "name"])
+    },
+    {
+      name: "inspect_i18n",
+      description: "Inspect language bindings and local translation resources. Supply a key for the current value and expected token.",
+      inputSchema: targetObjectSchema({ ...languageTarget, locales, key }, ["projectPath"])
+    },
+    {
+      name: "recommend_i18n",
+      description: "Create missing local translation resources and connect the default runtime if no configuration was detected.",
+      inputSchema: targetObjectSchema({ ...languageTarget, locales }, ["projectPath"])
+    },
+    {
+      name: "set_i18n_resource",
+      description: "Set one local translation. Pass the expected token from inspect_i18n to reject a stale write.",
+      inputSchema: targetObjectSchema({ ...languageTarget, key, locale: { type: "string" },
+        value: { type: "string", description: "HTML content. Escape literal markup. An empty value is a valid translation." },
+        expected: { type: "string", description: "Token for this locale, file and key from inspect_i18n." }
+      }, ["projectPath", "key", "locale", "value"])
     },
     {
       name: "list_locale_typography",
@@ -450,14 +501,26 @@ export function toolsList() {
         dirField: { type: "string", description: "Runtime field used when dirSource is binding." }
       }, ["projectPath", "componentID"])
     },
+    ...["page", "component"].flatMap(kind => {
+      const id = kind + "ID";
+      const target = { projectPath: { type: "string" }, [id]: { type: "string" } };
+      return [
+        {
+          name: "remove_project_" + kind,
+          description: "Remove one " + kind + " placement. Explicit deleteFile also removes the exclusive HTML and companion CSS files.",
+          inputSchema: objectSchema({ ...target, deleteFile: { type: "boolean" } }, ["projectPath", id])
+        },
+        {
+          name: "rename_project_" + kind,
+          description: "Move registered " + kind + " HTML and its companion CSS, updating related URLs and placements.",
+          inputSchema: objectSchema({ ...target, path: { type: "string" } }, ["projectPath", id, "path"])
+        }
+      ];
+    }),
     {
-      name: "remove_project_component",
-      description: "Remove a component canvas registration, optionally deleting its HTML file.",
-      inputSchema: objectSchema({
-        projectPath: { type: "string", description: ".ogp path or 'current'." },
-        componentID: { type: "string" },
-        deleteFile: { type: "boolean" }
-      }, ["projectPath", "componentID"])
+      name: "list_preview_engines",
+      description: "Read optional renderer availability and versions without downloading or launching them.",
+      inputSchema: objectSchema({}, [])
     },
     {
       name: "list_nodes",
@@ -474,6 +537,7 @@ export function toolsList() {
       inputSchema: optionalAnnotationContainerObjectSchema({
         projectPath: { type: "string", description: ".ogp path or 'current'." },
         outputPath: { type: "string" },
+        ...screenshotOptions,
         chapterID: { type: "string", description: "Optional Chapter ID, internal ID, or ogref:chapter. Mutually exclusive with collectionID." },
         collectionID: { type: "string", description: "Optional Collection ID, internal ID, or ogref:collection. Mutually exclusive with chapterID." }
       }, ["projectPath", "outputPath"])
@@ -485,6 +549,7 @@ export function toolsList() {
         projectPath: { type: "string", description: ".ogp path or 'current'." },
         ...pageSelectorProperties(),
         outputPath: { type: "string" },
+        ...screenshotOptions,
         width: { type: "number" },
         height: { type: "number" },
         fullPage: { type: "boolean" }
@@ -498,6 +563,7 @@ export function toolsList() {
         ...pageSelectorProperties(),
         id: { type: "string" },
         outputPath: { type: "string" },
+        ...screenshotOptions,
         width: { type: "number" },
         height: { type: "number" },
         padding: { type: "number" }
@@ -686,7 +752,24 @@ export function toolsList() {
         position: { type: "string", enum: ["before", "after", "prepend", "append"] },
         idPrefix: { type: "string" }
       }, ["projectPath", "id", "target", "position", "idPrefix"])
-    }
+    },
+    ...[
+      ["rename_node", "Change data-og-id. The stable internal ID stays unchanged.", { value: { type: "string" } }, ["value"]],
+      ["group_nodes", "Group a node and optional siblings in source order.", {
+        memberIDs: { type: "array", items: { type: "string" } }, name: { type: "string" }
+      }, []],
+      ["ungroup_node", "Unwrap the group while preserving its children.", {}, []],
+      ["insert_component_instance", "Insert an instance of a registered master and its resource links.", {
+        masterID: { type: "string" }, component: { type: "string" },
+        position: { type: "string", enum: ["before", "after", "prepend", "append"] }
+      }, ["masterID", "component", "position"]]
+    ].map(([name, description, properties, required]) => ({
+      name, description,
+      inputSchema: nodeTargetObjectSchema({
+        projectPath: { type: "string" }, ...pageSelectorProperties(),
+        id: { type: "string", description: "Stable internal ID or typed node reference." }, ...properties
+      }, ["projectPath", "id", ...required])
+    }))
   ];
 }
 
@@ -772,15 +855,6 @@ export function commandForTool(name, args) {
   switch (name) {
     case "validate":
       return ["validate", requiredArg(args, "projectPath"), "--json"];
-    case "migrate_project":
-      return [
-        "migrate",
-        requiredArg(args, "project"),
-        ...optionalFlag(args, "targetVersion", "--target-version"),
-        ...optionalFlag(args, "proposalReference", "--proposal"),
-        ...(args?.apply === true ? ["--apply"] : []),
-        "--json"
-      ];
     case "get_contract":
       return ["contract", "get", "--json"];
     case "list_canvas_annotations":
@@ -823,6 +897,16 @@ export function commandForTool(name, args) {
         "--name",
         requiredArg(args, "name")
       ];
+    case "inspect_i18n":
+    case "recommend_i18n":
+      return ["i18n", name === "inspect_i18n" ? "inspect" : "recommend",
+        requiredArg(args, "projectPath"), ...pageSelectorArgs(args),
+        ...optionalFlag(args, "locales", "--locales"),
+        ...(name === "inspect_i18n" ? optionalFlag(args, "key", "--key") : []), "--json"];
+    case "set_i18n_resource":
+      return ["i18n", "resource", "set", requiredArg(args, "projectPath"), ...pageSelectorArgs(args),
+        "--locale", requiredArg(args, "locale"), "--key", requiredArg(args, "key"),
+        "--value", requiredStringArg(args, "value"), ...optionalFlag(args, "expected", "--expected"), "--json"];
     case "list_locale_typography":
       return [
         "locale-typography",
@@ -990,16 +1074,28 @@ export function commandForTool(name, args) {
         ...optionalPreviewMockFlags(args),
         ...optionalPreviewPlacementMockFlags(args)
       ];
+    case "list_preview_engines":
+      return ["engine", "list", "--json"];
     case "remove_project_component":
-      return [
-        "project",
-        "component",
-        "remove",
-        requiredArg(args, "projectPath"),
-        "--component-id",
-        requiredArg(args, "componentID"),
-        ...(args?.deleteFile === true ? ["--delete-file"] : [])
-      ];
+    case "remove_project_page":
+    case "rename_project_component":
+    case "rename_project_page": {
+      const [verb, , kind] = name.split("_");
+      const options = verb === "rename" ? ["--path", requiredArg(args, "path")] : args?.deleteFile === true ? ["--delete-file"] : [];
+      return ["project", kind, verb, requiredArg(args, "projectPath"), "--" + kind + "-id", requiredArg(args, kind + "ID"), ...options];
+    }
+    case "rename_node":
+    case "group_nodes":
+    case "ungroup_node":
+    case "insert_component_instance": {
+      const target = [requiredArg(args, "projectPath"), ...pageSelectorArgs(args), "--id", requiredArg(args, "id")];
+      if (name === "rename_node") return ["node", "rename", ...target, "--value", requiredArg(args, "value")];
+      if (name === "ungroup_node") return ["node", "ungroup", ...target];
+      if (name === "group_nodes") return ["node", "group", ...target, ...optionalRepeatedStringFlags(args, "memberIDs", "--member"),
+        ...optionalFlag(args, "name", "--name")];
+      return ["node", "component", "insert", ...target, "--master", requiredArg(args, "masterID"),
+        "--component", requiredArg(args, "component"), "--position", requiredArg(args, "position")];
+    }
     case "list_nodes":
       return [
         "page", "graph", requiredArg(args, "projectPath"),
@@ -1014,6 +1110,7 @@ export function commandForTool(name, args) {
         requiredArg(args, "projectPath"),
         "--output",
         requiredArg(args, "outputPath"),
+        ...screenshotFlags(args),
         ...optionalFlag(args, "chapterID", "--chapter-id"),
         ...optionalFlag(args, "collectionID", "--collection-id")
       ];
@@ -1025,6 +1122,7 @@ export function commandForTool(name, args) {
         ...pageSelectorArgs(args),
         "--output",
         requiredArg(args, "outputPath"),
+        ...screenshotFlags(args),
         ...optionalValueFlag(args, "width", "--width"),
         ...optionalValueFlag(args, "height", "--height"),
         ...(args?.fullPage === true ? ["--full-page"] : [])
@@ -1039,6 +1137,7 @@ export function commandForTool(name, args) {
         requiredArg(args, "id"),
         "--output",
         requiredArg(args, "outputPath"),
+        ...screenshotFlags(args),
         ...optionalValueFlag(args, "width", "--width"),
         ...optionalValueFlag(args, "height", "--height"),
         ...optionalValueFlag(args, "padding", "--padding")
@@ -1384,6 +1483,7 @@ function runOgkiln(args) {
   const result = spawnSync(ogkilnPath, args, {
     cwd: repoRoot,
     encoding: "utf8",
+    windowsHide: true,
     // Full declaration traces for the sample component library exceed 125 MiB.
     maxBuffer: 256 * 1024 * 1024
   });

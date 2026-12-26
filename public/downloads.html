@@ -33,7 +33,7 @@
   <DownloadIntro data-og-id="downloads-hero" data-og-internal-id="407e00b97947">
   <EyebrowText data-og-id="downloads-eyebrow" data-og-text-source="binding" data-i18n-key="downloads.hero.eyebrow" data-og-internal-id="f3e07d64565c" data-og-text-variant-eng="Installation guide">導入方法</EyebrowText>
   <PageTitle data-og-id="downloads-title" data-og-text-source="binding" data-i18n-key="downloads.hero.title" data-og-internal-id="5a88d2410af2" data-og-text-variant-eng="Start using OpenGraphite locally.">OpenGraphite をローカルで使い始める。</PageTitle>
-  <LeadText data-og-id="downloads-lead" data-og-text-source="binding" data-i18n-key="downloads.hero.lead" data-og-internal-id="539c456bb9d2" data-og-text-variant-eng="Clone the repository, build it locally, and open the bundled sample project. Follow the steps below to move from setup to a running OpenGraphite workspace.">リポジトリを取得し、ローカルで build して、同梱の sample project を開きます。下の手順に沿って、準備から OpenGraphite の起動確認まで進められます。</LeadText>
+  <LeadText data-og-id="downloads-lead" data-og-text-source="binding" data-i18n-key="downloads.hero.lead" data-og-internal-id="539c456bb9d2" data-og-text-variant-eng="Build from source on macOS or Windows and try the tutorials or edit OpenGraphite’s own interface.">macOS または Windows でソースからビルドして、チュートリアルや OpenGraphite 自身のデザインを開いてみましょう。</LeadText>
   <ActionRow data-og-id="downloads-actions" data-og-internal-id="downloadsactions20260613">
     <a href="https://github.com/Masashi-desu/OpenGraphite" target="_blank" rel="noreferrer" data-og-id="downloads-primary" data-og-internal-id="downloadsprima20260613">
       <ButtonLabel data-og-id="downloads-primary-label" data-og-text-source="binding" data-i18n-key="downloads.hero.primary" data-og-internal-id="downloadsprilabel20260613" data-og-text-variant-eng="Open repository">リポジトリを開く</ButtonLabel>
@@ -54,22 +54,25 @@ cd OpenGraphite</CommandBlock>
   </div>
 </og-instance>
   <og-instance data-og-id="build-section" data-og-component="content-section" data-og-internal-id="5f12745d7a10">
-  <span slot="title" data-og-text-source="binding" data-i18n-key="downloads.build.title" data-og-text-variant-eng="2. Build and check the sample">2. build して sample を確認する</span>
-  <span slot="body" data-og-text-source="binding" data-i18n-key="downloads.build.body" data-og-text-variant-eng="Install XcodeGen if needed, then build the app and CLI. After the build finishes, run validation once to check that the bundled sample is ready to open.">必要に応じて XcodeGen を入れ、app と CLI を build します。build が終わったら validation を一度実行し、同梱 sample を開ける状態か確認します。</span>
+  <span slot="title" data-og-text-source="binding" data-i18n-key="downloads.build.title" data-og-text-variant-eng="2. Build for your platform" data-og-id="span-39nncx8" data-og-internal-id="2xbueoghrbqrv">2. OS に合わせてビルドする</span>
+  <span slot="body" data-og-text-source="binding" data-i18n-key="downloads.build.body" data-og-text-variant-eng="Install Rust and Python 3. On Mac, use Xcode and XcodeGen. On Windows, run the build in the x64 Native Tools Command Prompt with Visual Studio C++ tools installed." data-og-id="span-3iqpv4p" data-og-internal-id="12ax8xphmfm9y">Rust と Python 3 を用意します。Mac では Xcode と XcodeGen、Windows では Visual Studio の C++ 開発環境と x64 用の開発者コマンドプロンプトを使います。</span>
   <div slot="aside" style="display: contents">
-    <CommandBlock data-og-id="download-build-code" data-og-internal-id="82a86f279000">brew install xcodegen
+    <CommandBlock data-og-id="download-build-code" data-og-internal-id="82a86f279000">macOS
 ./Scripts/build.sh
-./Scripts/ogkiln validate SampleProject/OpenGraphiteSample.ogp --json</CommandBlock>
+
+Windows x64
+python -B Windows\build.py</CommandBlock>
   </div>
 </og-instance>
 <og-instance data-og-id="sample-section" data-og-component="content-section" data-og-internal-id="downloadsample20260613">
-  <span slot="title" data-og-text-source="binding" data-i18n-key="downloads.sample.title" data-og-text-variant-eng="3. Open the sample project">3. sample project を開く</span>
-  <span slot="body" data-og-text-source="binding" data-i18n-key="downloads.sample.body" data-og-text-variant-eng="Launch OpenGraphite.app and choose Open Sample Project on the welcome screen. The sample opens the bundled pages so you can inspect and edit them immediately.">OpenGraphite.app を起動し、Welcome 画面で Open Sample Project を選びます。同梱ページが開くので、すぐに表示を確認して編集できます。</span>
+  <span slot="title" data-og-text-source="binding" data-i18n-key="downloads.sample.title" data-og-text-variant-eng="3. Open a project" data-og-id="span-2peil58" data-og-internal-id="11aen0w5jy9j9">3. 編集するプロジェクトを開く</span>
+  <span slot="body" data-og-text-source="binding" data-i18n-key="downloads.sample.body" data-og-text-variant-eng="Choose チュートリアル to explore the sample, or OpenGraphite のデザインを開く to work on an editable copy of the app’s interface." data-og-id="span-1w0wkbm" data-og-internal-id="3aedx48ya9as7">起動したら「チュートリアル」で基本操作を試せます。「OpenGraphite のデザインを開く」を選ぶと、アプリの画面と部品を編集用コピーで試せます。</span>
   <div slot="aside" style="display: contents">
-    <CommandBlock data-og-id="download-sample-code" data-og-internal-id="downloadsamplecode20260613">./script/build_and_run.sh --verify
-SampleProject/OpenGraphiteSample.ogp
-public/index.html
-public/_components/design-system-components.html</CommandBlock>
+    <CommandBlock data-og-id="download-sample-code" data-og-internal-id="downloadsamplecode20260613">macOS
+./script/build_and_run.sh
+
+Windows x64
+build\Windows\OpenGraphite.exe</CommandBlock>
   </div>
 </og-instance>
 </DownloadsViewportFrame>

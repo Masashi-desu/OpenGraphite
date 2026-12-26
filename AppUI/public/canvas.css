@@ -1,0 +1,68 @@
+/* The editor and the canvas share AppUI's colors, typography and metrics. */
+body { overflow: hidden; user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
+#shield { position: absolute; inset: 0; z-index: 8; }
+#shield.modal { background: var(--scrim); }
+#space { position: absolute; inset: 0; outline: none; background: var(--canvas); overflow: hidden; touch-action: none; }
+#space[data-tool="hand"], #space.panning { cursor: grab; }
+#space.drawing { cursor: crosshair; }
+#space.dragging { cursor: grabbing; }
+#world { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+#sheets, #notes, #flow, #sketch { position: absolute; inset: 0; overflow: visible; }
+.sheet { position: absolute; box-sizing: border-box; background: white; box-shadow: 0 2px 10px #13182a14; }
+.sheet.active { outline: calc(1.5px * var(--inverse)) solid var(--accent); }
+.sheet > header {
+  position: absolute; inset: auto auto 100% 0; display: flex; justify-content: space-between; align-items: center;
+  height: 28px; gap: 6px; transform-origin: 0 100%; transform: scale(var(--inverse)); overflow: hidden;
+  white-space: nowrap; font-size: 11px; font-weight: 550; color: var(--subtle); cursor: grab;
+}
+.sheet > header b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; }
+.sheet > header span { font-size: 10px; font-weight: 450; font-variant-numeric: tabular-nums; color: var(--muted); }
+.sheet.active > header { color: var(--accent); }
+.sheet-body { position: absolute; inset: 0; overflow: hidden; contain: strict; background: white; }
+.sheet-body iframe, .sheet-body img { display: block; position: absolute; border: 0; margin: 0; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; }
+#space.interact .sheet.active iframe { pointer-events: auto; }
+.blank { position: absolute; inset: 0; background: var(--panel); color: var(--muted); display: grid; place-items: center; overflow: hidden; }
+.blank span { font: 500 14px var(--font-ui); padding: 20px; max-width: 480px; overflow-wrap: anywhere; }
+.grip {
+  position: absolute; width: 9px; height: 9px; box-sizing: border-box; z-index: 2;
+  background: var(--surface); border: 1.5px solid var(--accent); border-radius: 2px; pointer-events: auto;
+  transform: translate(-50%, -50%) scale(var(--inverse, 1));
+}
+.grip:hover { background: var(--accent); }
+.node-handle { --inverse: 1; }
+.sheet:not(.active) .grip, .sheet.focused .grip, .interact .grip, #space:not([data-tool="pointer"]) .grip,
+.panning .grip, .dragging .grip, .sheet.focused header { display: none; }
+.outline.combined { border-style: dashed; }
+#flow, #sketch, #outlines, #aids { pointer-events: none; }
+#flow { z-index: 1; }
+#flow path { stroke: var(--accent); fill: none; stroke-width: calc(1.65px * var(--inverse)); }
+#flow circle { r: calc(4px * var(--inverse)); fill: var(--accent); stroke: var(--canvas); stroke-width: calc(1px * var(--inverse)); }
+#notes { z-index: 2; }
+#sketch { z-index: 3; }
+#outlines, #aids, #guides { position: absolute; inset: 0; }
+#guides { pointer-events: none; }
+#grid { position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(circle, var(--grid-line) 1px, transparent 1px); opacity: .58; }
+.guide.marked::before { content: ""; position: absolute; width: 0; height: 0; border: 5px solid transparent; }
+.guide.marked.vertical::before { left: -1.5px; top: 16px; border-top-color: var(--guide); }
+.guide.marked.horizontal::before { top: -1.5px; left: 16px; border-left-color: var(--guide); }
+.guide { position: absolute; pointer-events: auto; }
+.guide.vertical { top: 0; height: 100%; width: 7px; margin-left: -3px; cursor: ew-resize; }
+.guide.horizontal { left: 0; width: 100%; height: 7px; margin-top: -3px; cursor: ns-resize; }
+.guide::after { content: ""; display: block; background: var(--guide); opacity: .85; }
+.guide.vertical::after { height: 100%; width: 1px; margin-left: 3px; }
+.guide.horizontal::after { width: 100%; height: 1px; margin-top: 3px; }
+.annotation { cursor: move; }
+.annotation.ink { pointer-events: none; }
+.annotation.ink line { pointer-events: stroke; }
+.annotation.ink circle { pointer-events: fill; }
+.annotation.selected:not(.ink) { overflow: visible !important; }
+.annotation .note-body { overflow: hidden; height: 100%; }
+.annotation.selected { outline: calc(2px * var(--inverse)) solid var(--accent); }
+.outline { position: absolute; border: 1.5px solid var(--accent); }
+.outline.hover { border: 1px dashed var(--accent); }
+.outline em { position: absolute; top: 100%; margin-top: 4px; left: 0; color: var(--on-accent); background: var(--accent); padding: 2px 5px; border-radius: 4px; font: 11px var(--font-code); white-space: nowrap; }
+#message, #coordinates { position: absolute; left: 50%; transform: translateX(-50%); top: 14px; padding: 7px 12px; color: var(--subtle); background: var(--surface); border: var(--line); box-shadow: var(--shadow); font-size: 12px; border-radius: var(--row-radius); max-width: 92%; overflow-wrap: anywhere; }
+#message.error { color: var(--warning); }
+#coordinates { left: 12px; top: auto; bottom: 10px; transform: none; padding: 5px; pointer-events: none; }
+.direct { position: absolute; border-radius: 0; outline: var(--focus-ring); padding: 0; margin: 0; resize: none; overflow: auto; user-select: text; -webkit-user-select: text; }
+.interact #outlines, .interact #guides { display: none; }

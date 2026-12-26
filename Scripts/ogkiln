@@ -1,47 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BUILD_DIR="$ROOT_DIR/.build/ogkiln"
-BINARY="$BUILD_DIR/ogkiln"
-
-sources=(
-  "$ROOT_DIR/App/Sources/Domain/OpenGraphiteCanvasAnnotation.swift"
-  "$ROOT_DIR/App/Sources/Domain/OpenGraphiteCanvasGuide.swift"
-  "$ROOT_DIR/App/Sources/Domain/OpenGraphiteCanvasReference.swift"
-  "$ROOT_DIR/App/Sources/Domain/OpenGraphiteProject.swift"
-  "$ROOT_DIR/App/Sources/Domain/OpenGraphiteNode.swift"
-  "$ROOT_DIR/App/Sources/Domain/OpenGraphiteReferenceID.swift"
-  "$ROOT_DIR/App/Sources/Infrastructure/ProjectCreator.swift"
-  "$ROOT_DIR/App/Sources/Infrastructure/ProjectLoader.swift"
-  "$ROOT_DIR/Shared/Sources/AgentInterface/OpenGraphiteContract.swift"
-  "$ROOT_DIR/Shared/Sources/AgentInterface/OpenGraphiteCurrentProjectStore.swift"
-  "$ROOT_DIR/Shared/Sources/AgentInterface/OpenGraphiteCSSSource.swift"
-  "$ROOT_DIR/Shared/Sources/AgentInterface/OpenGraphiteCompanionCSS.swift"
-  "$ROOT_DIR/Shared/Sources/AgentInterface/OpenGraphiteHTMLDocument.swift"
-  "$ROOT_DIR/Shared/Sources/AgentInterface/OpenGraphiteIconMarkup.swift"
-  "$ROOT_DIR/Shared/Sources/AgentInterface/OpenGraphiteAgentCore.swift"
-  "$ROOT_DIR/Shared/Sources/AgentInterface/OpenGraphiteComponentBuilder.swift"
-  "$ROOT_DIR/Shared/Sources/AgentInterface/OpenGraphiteScreenshotRenderer.swift"
-  "$ROOT_DIR/Shared/Sources/AgentInterface/OgkilnCLI.swift"
-  "$ROOT_DIR/Tools/ogkiln/main.swift"
-)
-
-needs_build=0
-if [[ ! -x "$BINARY" ]]; then
-  needs_build=1
-else
-  for source in "${sources[@]}"; do
-    if [[ "$source" -nt "$BINARY" ]]; then
-      needs_build=1
-      break
-    fi
-  done
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+export PATH="$HOME/.cargo/bin:$PATH"
+export CARGO_TARGET_DIR="$ROOT_DIR/Core/target"
+BIN="$CARGO_TARGET_DIR/release"
+CLI="$BIN/ogkiln"
+if [[ ! -x "$CLI" ]] || [[ -n "$(find "$ROOT_DIR/Core" -name target -prune -o -type f -newer "$CLI" -print -quit)" ]] ||
+   [[ "$ROOT_DIR/OpenGraphite.contract.json" -nt "$CLI" || "$ROOT_DIR/CSS/OpenGraphite.css" -nt "$CLI" ]] ||
+   [[ "$ROOT_DIR/public/i18n.js" -nt "$CLI" || "$ROOT_DIR/public/OpenGraphite.runtime.js" -nt "$CLI" ]] ||
+   [[ -n "$(find "$ROOT_DIR/Client" "$ROOT_DIR/Preview" -type f -newer "$CLI" -print -quit)" ]]; then
+  cargo build --locked --quiet --manifest-path "$ROOT_DIR/Core/Cargo.toml" --release -p ogkiln
 fi
-
-if [[ "$needs_build" -eq 1 ]]; then
-  mkdir -p "$BUILD_DIR"
-  xcrun swiftc -O -framework AppKit -framework WebKit -o "$BINARY" "${sources[@]}"
+if [[ "${1:-}" == "screenshot" && "$(uname -s)" == "Darwin" ]]; then
+  helper="$ROOT_DIR/Tools/ogcapture/main.swift"
+  if [[ ! -x "$BIN/ogcapture" || "$helper" -nt "$BIN/ogcapture" ]]; then
+    xcrun swiftc -O -target "$(uname -m)-apple-macosx14.0" "$helper" -o "$BIN/ogcapture.$$"
+    mv "$BIN/ogcapture.$$" "$BIN/ogcapture"
+  fi
 fi
-
-OPENGRAPHITE_CSS_LIBRARY_SOURCE="${OPENGRAPHITE_CSS_LIBRARY_SOURCE:-$ROOT_DIR/CSS/OpenGraphite.css}" exec "$BINARY" "$@"
+exec "$CLI" "$@"

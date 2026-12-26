@@ -1,4 +1,6 @@
-# キャンバスの性能計測
+# キャンバスの性能計測（Swift 版の記録）
+
+> ここに記録した Swift 版のテスト名と再現手順は計測当時のものです。Rust 共通コアと OS 標準 WebView を使う現在の版では [デスクトップ版の検証記録](DesktopVerification.md) と `Scripts/benchmark_macos.py` を参照してください。
 
 ## 測定条件
 

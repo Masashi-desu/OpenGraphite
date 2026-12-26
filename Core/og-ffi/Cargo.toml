@@ -1,0 +1,16 @@
+[package]
+name = "og-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+og-core.workspace = true
+og-storage.workspace = true
+og-preview.workspace = true
+tempfile.workspace = true
+
+[lib]
+crate-type = ["rlib", "staticlib"]

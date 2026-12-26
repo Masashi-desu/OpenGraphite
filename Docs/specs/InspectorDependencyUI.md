@@ -1,190 +1,41 @@
-# Inspector Dependency UI
+# Inspector と外部のテキスト資源
 
-この文書は、Inspector section 内で標準編集 UI と追加依存性 UI を分離して実装するための仕様です。OSS contributor が i18n 以外の依存性を追加するときも、同じ構造で custom UI を追加できることを目的にします。
+Inspector が扱う値には、同じ画面に見えても保存先が異なるものがあります。例えば教材 11 の見本には、HTML 本文、日本語の JSON、英語の JSON、表示言語があります。表示している言語を変える操作と、文章を書き換える操作を分けます。
 
-## Display Model
+## どこに保存するか
 
-Inspector section は、編集対象そのものの標準カードと、検出された依存性ごとの条件付きカードを並べます。Text section の場合は HTML 本文または fallback を標準カードで常に扱い、locale JSON、CMS、design token、external runtime などの追加資源は dependency provider が必要な場合だけ別カードとして追加します。
+| 操作 | 正本 | 保存単位 |
+|---|---|---|
+| 「内容」で本文を変更 | 選んだ要素の HTML 本文 | その要素のテキスト |
+| 「翻訳キーを設定」「キーを変更」 | 要素の `data-i18n-key` | 参照だけ。共有先の訳文は削除しない |
+| 「言語ごとのテキスト」の JSON 欄 | 検出した `loadPath` のローカル JSON | 一つの言語の一つのキー。同じキーを参照する要素に反映 |
+| HTML の代替文 | 要素の `data-og-text-variant-*` | 選んだ要素の属性 |
+| キャンバスの直接編集 | 実際に表示した JSON、代替文または HTML 本文 | 下記の照合を通った一か所 |
+| 「表示言語」 | セッション中の配置別の表示指定 | 保存なし。「配置に従う」で解除 |
+| 文書の言語・方向 | HTML の `lang`、`dir` とバインディング | 各文書の属性 |
+| 配置の見本データ | `.ogp` の `canvas.previewContext` | 当該配置。別の配置の見本には反映しない |
+| 言語別の書体 | 文書ルートや `:lang()` の CSS 宣言 | HTML や翻訳の値は維持 |
 
-同じ編集対象項目に対して依存性カードが存在する場合も、標準カードへ統合しません。HTML / CSS / `.ogp` / locale JSON / 外部 runtime のように正本が異なる値は、同じ section 内の別カードとして表示し、カード見出しと status で責務を明示します。
+## 照会と表示
 
-依存性カードは次の状態を共通 status として表します。
+1. `Client/inspector.js` が単一選択の編集可能な要素を調べます。翻訳キーがあるときは `Client/translations.js` が通常の本文欄と分けて言語欄を組み立てます。ロック中や複数選択時は翻訳の一括変更を提示しません。
+2. `Core/og-core/src/i18n.rs` が HTML のスクリプト、ローカルのモジュールとその import を調べます。設定式を実行せず、`lng`、`fallbackLng`、`loadPath` のリテラル、外部式、未指定を区別します。基準 URL と設定ファイルの位置を解決し、公開ディレクトリ内の JSON だけを編集します。
+3. `i18n inspect --key` が現在の値、ファイル、編集可否、照合用の `expected` を返します。プロジェクトや選択が変わっていたら、古い照会の応答は破棄します。空文字列とキーの欠落は区別します。文字列以外の値や動的な参照先には書き込みません。
+4. 「翻訳の設定」で、足りない実装・参照と指定言語の訳文をまとめて追加できます。既存キーの値は維持し、Undo で追加分だけを戻します。標準実装は `public/i18n.js` です。HTML の位置や `base` が変わっても同じ実装を参照します。
 
-| Status | 意味 |
-| --- | --- |
-| `editable` | OpenGraphite から検出済み正本へ書き戻せる。 |
-| `readOnly` | 正本は検出できるが、この画面から編集しない。 |
-| `missing` | 依存資源や active context が不足している。保存時に作成できる場合もこの状態を使う。 |
-| `notConfigured` | 依存性自体が未導入または未設定。 |
-| `external` | 外部式、外部 service、未対応 runtime など OpenGraphite が所有しない。 |
+## プレビューと直接編集
 
-## Directory Responsibilities
+標準実装は `selectedLanguage` と文書の言語から表示言語を決め、JSON の訳文、HTML の代替文、本文の順に解決します。ページ側にファイル操作の権限はありません。プレビューでは表示言語の指定を優先し、選択言語と設定上のフォールバックに必要な資源だけを翻訳用に公開します。動的な `loadPath` から読取対象を推測しません。
 
-Inspector dependency UI は、共通 chrome、section 固有の registry、依存性固有 UI を分離します。
+システム表示でダブルクリックしたときは、ページの文言に加えて、実際に使われた値の種類・言語・キーを照合します。ホスト側の選択、配置、文書版が一致し、翻訳キーと JSON または属性の中身が合致した場合だけ、対応する保存操作を確定します。子要素を含む訳や、保存先を確定できない表示は Inspector で原文を確認します。
 
-```text
-App/Sources/Presentation/Inspector/
-├── Core/
-│   ├── InspectorDependencyCardModel.swift
-│   ├── InspectorDependencyCard.swift
-│   └── InspectorSection.swift
-├── Text/
-│   ├── InspectorTextDependencyRegistry.swift
-│   ├── InspectorTextSectionModel.swift
-│   ├── InspectorTextValueBlocks.swift
-│   └── TextContentSection.swift
-└── Dependencies/
-    └── LocaleResource/
-        └── LocaleResourceTextDependency.swift
-```
+直接入力した文字列の `&`、`<`、`>` は文字として保存します。翻訳の JSON 欄と HTML 代替文の欄ではマークアップ自体も編集できます。日本語の変換中は Enter で確定せず、Escape は入力を取り消します。
 
-- `Core/`: section をまたいで使う card chrome、status、pill、action、section frame だけを置く。特定依存性の判定や UI を置かない。
-- `Text/`: Text section の標準カード、Text 用 dependency context、registry、render context を置く。i18n、CMS など特定 provider の UI を置かない。
-- `Dependencies/<DependencyName>/`: 依存性ごとの provider、payload model、custom card view を置く。`LocaleResourceTextDependency` は locale JSON 用の実装例であり、i18n 専用の仕組みではない。
+## 書き込みと検証
 
-依存性固有の SwiftUI view は、原則としてその dependency directory の中で `private` に閉じます。section 側が知るのは provider ID、共通 card model、型消去された payload、render context だけです。
+- `Client/session.js` が選択中の文書と版を付けて共通編集処理へ渡します。`i18n resource set` はファイル、キー、値から生成した `expected` を更新直前に照合します。競合時は外部変更を残します。
+- 別の種類の値を扱う場合も、照会・入力中の表示・確定時の命令を分け、ファイルの位置と編集可否は Rust 側で判定します。表示値だけを根拠に保存先を決定しません。
+- `Core/og-core/tests/translations.rs` と `preview.rs` は資源の解決、競合、未参照の JSON、Undo を検証します。`Tests/Host/Editor_test.swift` の `translations` は表示言語の切替、直接入力と Inspector の双方からの変更、取り消しを実際の WebView で確認します。
+- `Scripts/verify_workspace.py` は CLI と MCP を相互に使い、一方が編集した後にもう一方が古い値で書き込めないことを検査します。`--screens` ではシステム表示の言語も確認します。
 
-## Text Dependency Provider Contract
-
-Text section に依存性 UI を追加する場合、`InspectorTextDependencyProvider` を実装して `InspectorTextDependencyRegistry.standard` へ登録します。
-
-provider は次の責務を持ちます。
-
-1. `makeModel(context:)` で依存性が対象 node に適用されるかを判定する。
-2. 適用しない場合は `nil` を返す。
-3. 適用する場合は `InspectorDependencyCardModel` と provider 固有 payload を `InspectorTextDependencyCardModel` に入れて返す。
-4. `makeView(model:context:)` で payload を期待型に戻し、`InspectorDependencyCard` の中へ custom UI を描画する。
-
-最小 skeleton は次の形です。
-
-```swift
-enum CMSContentTextDependency {
-    static let providerID = "text.cms-content"
-
-    static var provider: InspectorTextDependencyProvider {
-        InspectorTextDependencyProvider(
-            id: providerID,
-            makeModel: makeModel,
-            makeView: makeView
-        )
-    }
-
-    private static func makeModel(
-        context: InspectorTextDependencyContext
-    ) -> InspectorTextDependencyCardModel? {
-        guard context.node.textSource == "cms" else { return nil }
-
-        let card = InspectorDependencyCardModel(
-            id: "text-cms-content",
-            title: "CMS Content",
-            sourceLabel: "CMS",
-            status: .external,
-            detail: "This text is resolved by a CMS source.",
-            action: nil
-        )
-
-        return InspectorTextDependencyCardModel(
-            providerID: providerID,
-            card: card,
-            payload: CMSContentPayload(...)
-        )
-    }
-
-    private static func makeView(
-        model: InspectorTextDependencyCardModel,
-        context: InspectorTextDependencyRenderContext
-    ) -> AnyView {
-        guard let payload = model.payload(as: CMSContentPayload.self) else {
-            return AnyView(
-                InspectorDependencyCard(model: model.card, onAction: context.handle) {
-                    InspectorInfoRow(label: "provider", value: model.providerID)
-                }
-            )
-        }
-
-        return AnyView(
-            CMSContentDependencyCard(
-                card: model.card,
-                payload: payload,
-                renderContext: context
-            )
-        )
-    }
-}
-```
-
-登録は `InspectorTextDependencyRegistry.standard` に追加します。
-
-```swift
-static var standard: InspectorTextDependencyRegistry {
-    InspectorTextDependencyRegistry(
-        providers: [
-            LocaleResourceTextDependency.provider,
-            CMSContentTextDependency.provider
-        ]
-    )
-}
-```
-
-provider ID は `<section>.<dependency>` 形式を基本にし、同じ section 内で一意にします。card ID は SwiftUI の差分更新に使われるため、依存性種類ごとに安定した値にします。
-
-## Data And Mutation Boundaries
-
-dependency provider は SwiftUI 表示を担当し、正本ファイルを直接書き換えません。永続化、preview cache 更新、validation、外部変更との調停は `EditorStore`、Agent Interface core、または既存の project/resource 操作へ委譲します。
-
-Text dependency provider が参照できる入力は `InspectorTextDependencyContext` へ集約します。新しい依存性で Project 側の検出結果が必要な場合は、依存性固有の UI へ `EditorStore` 全体を渡して自由に探索させるのではなく、必要な snapshot を `InspectorProjectDependencySnapshot` などの section context に追加します。
-
-custom UI から保存する場合は、次の順序を守ります。
-
-1. 入力中の preview 反映が可能な値だけ app 内 cache へ反映する。
-2. commit 時に `EditorStore` の専用操作を呼ぶ。
-3. store 側で対象 node、page URL、旧値、locale などの期待条件を確認する。
-4. 永続化に成功した場合だけ確定値として扱う。
-
-外部 service や未対応 runtime の値は `.external` または `.readOnly` にして、表示や navigation action に留めます。依存性の導入、認証、外部 API 呼び出しを Inspector card 内へ直接埋め込まないでください。
-
-## Adding A New Dependency UI
-
-Text section に依存性 UI を追加する手順は次の通りです。
-
-1. 依存性の正本を決める。
-   - HTML fallback、locale JSON、remote CMS、CSS token など、保存先と所有範囲を明確にする。
-2. 検出結果を app state に追加する。
-   - HTML / script / resource の検出は Agent Interface core または store の既存同期経路へ置く。
-   - UI が必要とする最小情報だけを section context へ渡す。
-3. `App/Sources/Presentation/Inspector/Dependencies/<DependencyName>/` を作る。
-   - `<DependencyName>TextDependency.swift` に payload model、provider、custom card view を置く。
-4. `makeModel(context:)` を実装する。
-   - 対象外なら必ず `nil` を返す。
-   - 共通状態は `InspectorDependencyStatus` に変換する。
-   - Project resource へ移動できる場合は `InspectorDependencyCardAction` を付ける。
-5. `makeView(model:context:)` を実装する。
-   - `InspectorDependencyCard` を使って共通 chrome を保持する。
-   - payload 型が違う場合は provider ID を表示する fallback を返す。
-6. `InspectorTextDependencyRegistry.standard` へ provider を登録する。
-7. `Tests/OpenGraphiteTests/Presentation/InspectorTextSectionModel_test.swift` と store / core の該当テストを追加する。
-8. `./Scripts/quality_gate.sh` を完走させる。
-
-依存性 UI が他の section に必要な場合は、Text の registry を流用せず、対象 section 用に同じ構造を作ります。
-
-```text
-App/Sources/Presentation/Inspector/<Section>/
-├── Inspector<Section>DependencyRegistry.swift
-├── Inspector<Section>SectionModel.swift
-└── <Section>ContentSection.swift
-```
-
-section 固有 context と render context を定義し、dependency directory 側に `<DependencyName><Section>Dependency.swift` を追加します。`Core/` に置けるのは section をまたいで意味が変わらない card chrome と status だけです。
-
-## Testing Requirements
-
-依存性 UI を追加または変更した場合は、少なくとも次をテストします。
-
-- 対象外 node では dependency card が表示されない。
-- 対象 node では標準カードと dependency card が同じ section 内に分離して表示モデル化される。
-- `editable`、`missing`、`notConfigured`、`external` など主要 status が正しく選ばれる。
-- custom provider を registry に追加しても section model の既存実装を改造せず card を追加できる。
-- payload が view で期待型に戻せる。
-- 保存可能な依存性では、store/core が正しい正本へ保存し、preview cache と永続 resource の境界を壊さない。
-
-UI 目視確認が必要な変更では、アプリを起動して Inspector section のカード分離、status pill、picker、編集欄、read-only 表示が重ならないことを確認します。
+関連仕様は [正本の契約](SourceOfTruthContract.md)、[Inspector の値の扱い](InspectorValuePresentation.md)、[CLI](OgkilnCLI.md)、[MCP](OpenGraphiteMCP.md) にあります。

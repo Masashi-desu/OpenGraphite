@@ -1,48 +1,45 @@
-# 🧪 テストコード記述規約（Swift Testing）
+# OpenGraphite のテスト記述規約
 
-本ドキュメントは、本プロジェクトにおける **Swift Testing（Swift 5.9〜）ベースのテストコード記述規約** を定めたものです。
-@Suite / @Test アトリビュートを使用し、日本語コメントで意図が明確なテスト記述を行うことを目的とします。
+macOS ホストでは Swift Testing の `@Suite` / `@Test` を使います。共通の編集処理は Rust、クライアントの計算と MCP は Node.js、Windows のホストは C++ で検証します。同じ正本を使い、各言語のテストから条件、操作、期待値が分かるようにします。
 
 ---
 
 ## 📘 基本方針
 
-- すべてのテストコードには、論理名（日本語）と概要を `///` コメントで明示する。
+- Swift のテストコードには論理名（日本語）と概要を `///` で明示する。
 - テスト関数内部では、以下コメントを当該ステップ上部に必ず記載する。
   ```
   // コンディション：〜のとき（Given）
   // 検証内容：〜したら（When）
   // 期待値：〜になる（Then）
   ```
-- `#expect()` を使用し、条件を明確に記述する。
+- Swift では `#expect()`、前提として必要な値に `#require()` を使う。ほかの言語では標準のアサーションなど、期待値と失敗理由が分かる方法を使う。
 - 正常系（成功パターン）と異常系（例外パターン）の両方を用意することを推奨する。
 
 ---
 
 ## 📁 ディレクトリ構成ルール
 
+```text
+Core/<crate>/src/              Rust 単体試験
+Core/<crate>/tests/            Rust 統合試験
+Tests/Host/                    Swift Testing の画面・性能試験
+Tests/Utilities/               試験用プロジェクト、WebView の操作
+Tests/Client/                  共通画面の JavaScript 試験
+MCP/OpenGraphite/              MCP のスキーマ・通信試験
+Windows/Tests.cpp              C ABI・WebView2 統合試験
+Scripts/verify_workspace.py    CLI と MCP の共通動作・UI 再現性
+Scripts/verify_previews.py     教材の描画条件と表示結果
 ```
-ProjectRoot/
-├─ Sources/
-│  └─ App/
-│     ├─ Models/
-│     │  └─ SampleManager.swift
-│     └─ ViewModels/
-│        └─ MainViewModel.swift
-└─ Tests/
-   └─ AppTests/
-      ├─ Models/
-      │  └─ SampleManager_test.swift
-      └─ ViewModels/
-         └─ MainViewModel_test.swift
-```
+
+Rust では `#[test]`、JavaScript では `node:test` と `node:assert/strict` を使う。Windows の試験実行ファイルは製品 ZIP と分ける。OS に依存する試験を別の OS 上での成功と合算しない。
 
 ### 命名・構造ルール
 
 | 項目 | 方針 |
 |------|------|
-| **ファイル名** | 対応元ソース + `_test.swift` |
-| **スイート名** | `<対象名>Tests` とする |
+| **Swift ファイル名** | 対応元のソースや機能名 + `_test.swift` |
+| **Swift スイート名** | `<対象名>Tests` とする |
 | **コメント形式** | 本規約準拠の日本語ドキュメントコメント |
 | **テスト単位** | 各メソッドまたは機能単位ごとに1関数以上定義 |
 | **異常系** | 例外・エラーを想定したテストを別関数で定義 |
@@ -138,10 +135,9 @@ struct SampleManager {
 
 ---
 
-## 🧩 まとめ
+## 実行と記録
 
-この規約の目的は以下の3点です：
-
-1. **テスト意図の明確化** — 日本語コメントによりチーム全員が理解可能
-2. **構造の一貫性** — SwiftPM／Xcode両対応のディレクトリ階層
-3. **保守性向上** — 正常系・異常系双方の明確なテスト責務分離
+1. `cargo test --locked --manifest-path Core/Cargo.toml --workspace` で共通コア、永続化、検証エンジンと C ABI を確認する。
+2. macOS は `./Scripts/quality_gate.sh` を完走する。インストール済みの追加エンジンを使う場合は `OG_TEST_PREVIEW` に `Preview` の絶対パスを指定する。自動取得は行わない。画面試験は隔離した作業用プロジェクトで行う。
+3. Windows は [ビルドと試験手順](../../Windows/README.md) に従い、PE の検査、CLI 試験、デスクトップでの WebView2 試験、任意パックを使う試験を区別する。
+4. 見た目を変更したときは対象の教材、OS、エンジン名、ビルド、幅と文書版を記録する。性能計測は `Scripts/benchmark_macos.py` の Release ビルドで別に実施する。未実行と失敗を成功の件数に加えない。

@@ -1,18 +1,5 @@
 {
   "version": "1.0.0",
-  "migrationPolicy": {
-    "explicitOnly": true,
-    "dryRunRequired": true,
-    "supportedSourceVersions": [
-      "0.1.0"
-    ],
-    "targetVersion": "1.0.0",
-    "legacyReaderRemovalConditions": [
-      "minimum-supported-web-contract-version-is-greater-than-0.1.0",
-      "official-and-generated-assets-contain-no-known-legacy-tokens",
-      "legacy-fixtures-and-release-notes-are-retired-by-an-explicit-major-release"
-    ]
-  },
   "annotationPolicy": {
     "identityAttributes": [
       "data-og-id",
@@ -114,6 +101,9 @@
     { "name": "min-width", "category": "box", "syntax": "<length-percentage>|auto|min()|max()|clamp()", "editable": true },
     { "name": "min-height", "category": "box", "syntax": "<length-percentage>|auto|min()|max()|clamp()", "editable": true },
     { "name": "max-width", "category": "box", "syntax": "<length-percentage>|none|min()|max()|clamp()", "editable": true },
+    { "name": "max-height", "category": "box", "syntax": "<length-percentage>|none|min()|max()|clamp()", "editable": true },
+    { "name": "opacity", "category": "appearance", "syntax": "<number>|<percentage>", "editable": true },
+    { "name": "overflow", "category": "visibility", "syntax": "visible|hidden|clip|scroll|auto", "editable": true },
     { "name": "display", "category": "layout", "syntax": "<display-outside> || <display-inside>|<display-listitem>|<display-internal>|<display-box>|<display-legacy>", "editable": true },
     { "name": "flex-direction", "category": "layout", "syntax": "row|row-reverse|column|column-reverse", "editable": true },
     { "name": "flex-wrap", "category": "layout", "syntax": "nowrap|wrap|wrap-reverse", "editable": true },

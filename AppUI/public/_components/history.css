@@ -1,0 +1,14 @@
+og-history { display: block; width: 264px; }
+.history { padding: 10px; background: var(--surface); box-shadow: var(--shadow); border-radius: var(--panel-radius); border: var(--line); }
+header { padding-left: 6px; }
+ol { max-height: 50vh; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.entry { width: 100%; background: transparent; justify-content: flex-start; font-size: 12px; overflow: hidden; }
+.entry:hover { background: var(--hover); }
+.entry[aria-current="true"] { background: var(--accent-soft); color: var(--accent); }
+.entry { text-align: left; align-items: center; gap: 8px; padding: 8px 6px; }
+.entry .grow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.entry .grow > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry .operation { font-size: 16px; width: 18px; text-align: center; }
+.entry small, .entry time { color: var(--subtle); font-size: 10px; font-weight: 400; }
+.entry time { font-variant-numeric: tabular-nums; }
+.entry.undone { opacity: .6; }

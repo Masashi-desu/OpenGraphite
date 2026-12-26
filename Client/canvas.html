@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>キャンバス</title>
+  <link rel="stylesheet" href="app-ui.css">
+  <link rel="stylesheet" href="assets/dark.css" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="canvas.css">
+  <script src="canvas.js" defer></script>
+</head>
+<body>
+  <main id="space" tabindex="0" aria-label="キャンバス">
+    <div id="grid" aria-hidden="true" hidden></div>
+    <div id="world">
+      <div id="sheets"></div>
+      <svg id="flow" aria-hidden="true"></svg>
+      <div id="notes"></div>
+      <svg id="sketch" aria-hidden="true"></svg>
+    </div>
+    <canvas id="aids" aria-hidden="true"></canvas>
+    <div id="guides"></div>
+    <div id="outlines" aria-hidden="true"></div>
+    <div id="coordinates" hidden></div>
+    <output id="message" role="status" hidden></output>
+  </main>
+  <div id="shield" hidden aria-hidden="true"></div>
+</body>
+</html>
