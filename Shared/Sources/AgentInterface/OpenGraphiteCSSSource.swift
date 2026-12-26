@@ -1472,10 +1472,11 @@ struct OpenGraphiteCSSSpecificity: Equatable, Comparable, Codable {
 /// - `typeCount`: 同じ親を持つ同tag sibling総数。
 /// - `childIndex`: 同じ親を持つ全element sibling中の1始まり位置。
 /// - `childCount`: 同じ親を持つ全element sibling総数。
-/// - `previousSiblings`: 直前のelementを先頭にしたpreceding sibling一覧。
+/// - `previousSibling`: 直前の兄弟要素。連鎖をたどると、より前の要素も参照できます。
 struct OpenGraphiteCSSDOMElement: Equatable {
     var tagName: String
-    var attributes: [String: String]
+    let attributes: [String: String]
+    let classNames: Set<String>
     var ancestors: [OpenGraphiteCSSDOMElement]
     var pseudoClasses: Set<String>
     var isRoot: Bool
@@ -1483,7 +1484,38 @@ struct OpenGraphiteCSSDOMElement: Equatable {
     var typeCount: Int
     var childIndex: Int
     var childCount: Int
-    var previousSiblings: [OpenGraphiteCSSDOMElement]
+    var shadowHostIndex: Int?
+    var hostedShadowIndex: Int?
+    var isShadowHost = false
+
+    /// Shadow DOM 側からは :host でのみ参照でき、外の祖先や兄弟は参照できません。
+    fileprivate var asShadowHost: Self {
+        var host = self
+        host.isShadowHost = true
+        host.ancestors = []
+        host.previousSibling = nil
+        return host
+    }
+
+    /// 論理名（日本語）: 先行兄弟への参照
+    /// 概要: 全先行要素の配列を各要素へ複製せず、直前の要素だけを保持します。
+    ///
+    /// 定義内容:
+    /// - `first`: 最初の兄弟。
+    /// - `after`: 直前の兄弟がある状態。
+    private indirect enum Sibling: Equatable {
+        case first
+        case after(OpenGraphiteCSSDOMElement)
+    }
+
+    private var sibling = Sibling.first
+    fileprivate var previousSibling: OpenGraphiteCSSDOMElement? {
+        get {
+            if case .after(let element) = sibling { return element }
+            return nil
+        }
+        set { sibling = newValue.map(Sibling.after) ?? .first }
+    }
 
     /// 論理名（日本語）: CSS照合用DOM要素初期化関数
     /// 処理概要: selector 照合に必要な標準 DOM 情報を正規化して保持します。
@@ -1498,7 +1530,6 @@ struct OpenGraphiteCSSDOMElement: Equatable {
     ///   - typeCount: `:last-of-type`照合用の同tag sibling総数。
     ///   - childIndex: `:nth-child()`照合用の1始まり sibling位置。
     ///   - childCount: `:last-child`照合用のelement sibling総数。
-    ///   - previousSiblings: sibling combinator照合用のpreceding element一覧。
     init(
         tagName: String,
         attributes: [String: String] = [:],
@@ -1508,11 +1539,11 @@ struct OpenGraphiteCSSDOMElement: Equatable {
         typeIndex: Int = 1,
         typeCount: Int = 1,
         childIndex: Int = 1,
-        childCount: Int = 1,
-        previousSiblings: [OpenGraphiteCSSDOMElement] = []
+        childCount: Int = 1
     ) {
         self.tagName = tagName.lowercased()
         self.attributes = Dictionary(uniqueKeysWithValues: attributes.map { ($0.key.lowercased(), $0.value) })
+        self.classNames = Set((self.attributes["class"] ?? "").split(whereSeparator: isHTMLASCIIWhitespace).map(String.init))
         self.ancestors = ancestors
         self.pseudoClasses = Set(pseudoClasses.map { $0.lowercased() })
         self.isRoot = isRoot
@@ -1520,13 +1551,9 @@ struct OpenGraphiteCSSDOMElement: Equatable {
         self.typeCount = max(typeCount, 1)
         self.childIndex = max(childIndex, 1)
         self.childCount = max(childCount, 1)
-        self.previousSiblings = previousSiblings
     }
 
     var id: String { attributes["id"] ?? "" }
-    var classNames: Set<String> {
-        Set((attributes["class"] ?? "").split(whereSeparator: isHTMLASCIIWhitespace).map(String.init))
-    }
     var language: String {
         if let lang = attributes["lang"], !lang.isEmpty {
             return lang.replacingOccurrences(of: "_", with: "-").lowercased()
@@ -1546,6 +1573,7 @@ struct OpenGraphiteCSSDOMElement: Equatable {
 struct OpenGraphiteCSSDOMSourceNode: Equatable {
     var element: OpenGraphiteCSSDOMElement
     var parentIndex: Int?
+    var shadowHostIndex: Int?
 }
 
 /// 論理名（日本語）: CSS DOM projected node
@@ -1559,17 +1587,21 @@ struct OpenGraphiteCSSDOMProjectedNode: Equatable {
     var element: OpenGraphiteCSSDOMElement
     var parentIndex: Int?
     var sourceIndex: Int?
+    var assignedSlotIndex: Int?
+    var inheritanceParentIndex: Int? { assignedSlotIndex ?? parentIndex }
 }
 
 /// 論理名（日本語）: Browser CSS DOM projection
-/// 概要: authored graphを変更せず、HTML parserが補う`html` / `head` / `body`とtable containerだけをCSS評価木へ投影します。
+/// 概要: 原文のグラフを維持し、ブラウザが補う要素、Shadow DOM の境界、slot の割り当てを CSS 評価木へ投影します。
 ///
 /// プロパティ:
 /// - `nodes`: ancestorより後にdescendantが並ぶbrowser-equivalent評価node。
 /// - `projectedIndexBySourceIndex`: authored node indexから評価node indexへの対応。
+/// - `inheritanceOrder`: slot が割り当て先の子より後にある場合の継承評価順。
 struct OpenGraphiteCSSDOMProjection: Equatable {
     var nodes: [OpenGraphiteCSSDOMProjectedNode]
     var projectedIndexBySourceIndex: [Int: Int]
+    var inheritanceOrder: [Int]?
 
     /// 論理名（日本語）: Browser document CSS DOM投影関数
     /// 処理概要: sourceにないdocument sectionとtable containerを評価時だけ補い、標準selectorとinheritanceのbrowser treeを構築します。
@@ -1736,38 +1768,89 @@ struct OpenGraphiteCSSDOMProjection: Equatable {
             )
         }
 
-        let siblingIndicesByParent = Dictionary(grouping: projectedNodes.indices) {
-            projectedNodes[$0].parentIndex
-        }
+        let hosts = Set(sourceNodes.compactMap(\.shadowHostIndex))
+        var slots: [Int: [String: Int]] = [:]
+        var childCounts: [Int?: Int] = [:]
+        var lastChild: [Int?: Int] = [:]
+        for node in projectedNodes { childCounts[node.parentIndex, default: 0] += 1 }
         for projectedIndex in projectedNodes.indices {
             let parentIndex = projectedNodes[projectedIndex].parentIndex
-            let siblings = siblingIndicesByParent[parentIndex] ?? [projectedIndex]
-            let childPosition = siblings.firstIndex(of: projectedIndex) ?? 0
-            let sameTypeSiblings = siblings.filter {
-                projectedNodes[$0].element.tagName == projectedNodes[projectedIndex].element.tagName
-            }
-            let typePosition = sameTypeSiblings.firstIndex(of: projectedIndex) ?? 0
             var element = projectedNodes[projectedIndex].element
+            if !hosts.isEmpty, let sourceIndex = projectedNodes[projectedIndex].sourceIndex {
+                element.shadowHostIndex = sourceNodes[sourceIndex].shadowHostIndex
+                if hosts.contains(sourceIndex) { element.hostedShadowIndex = sourceIndex }
+            }
             if let parentIndex {
                 let parent = projectedNodes[parentIndex].element
-                element.ancestors = [parent] + parent.ancestors
-            } else {
-                element.ancestors = []
+                if projectedNodes[projectedIndex].sourceIndex == nil {
+                    element.shadowHostIndex = parent.shadowHostIndex
+                }
+                if let host = element.shadowHostIndex, host != parent.shadowHostIndex,
+                   let hostIndex = projectedIndexBySourceIndex[host] {
+                    // template 自体は Shadow DOM の祖先でも継承元でもない。
+                    element.ancestors = [projectedNodes[hostIndex].element.asShadowHost]
+                    projectedNodes[projectedIndex].parentIndex = hostIndex
+                } else {
+                    element.ancestors = [parent] + parent.ancestors
+                }
             }
-            element.childIndex = childPosition + 1
-            element.childCount = siblings.count
-            element.typeIndex = typePosition + 1
-            element.typeCount = sameTypeSiblings.count
-            element.previousSiblings = siblings[..<childPosition].reversed().map {
-                projectedNodes[$0].element
+            if element.tagName == "slot", let host = element.shadowHostIndex {
+                let name = element.attributes["name"] ?? ""
+                if slots[host]?[name] == nil { slots[host, default: [:]][name] = projectedIndex }
             }
+            if let previousIndex = lastChild[parentIndex] {
+                let previous = projectedNodes[previousIndex].element
+                element.childIndex = previous.childIndex + 1
+                element.previousSibling = previous
+            }
+            element.childCount = childCounts[parentIndex] ?? 1
+            element.typeCount = siblingTypePositions["\(parentIndex ?? -1)|\(element.tagName)"] ?? 1
             projectedNodes[projectedIndex].element = element
+            lastChild[parentIndex] = projectedIndex
+        }
+
+        var slotFollowsChild = false
+        if !slots.isEmpty {
+            for index in projectedNodes.indices {
+                let node = projectedNodes[index]
+                guard let parent = node.parentIndex,
+                      let host = projectedNodes[parent].element.hostedShadowIndex,
+                      node.element.shadowHostIndex != host, node.element.tagName != "template"
+                else { continue }
+                let name = node.element.attributes["slot"] ?? ""
+                guard let slot = slots[host]?[name] else { continue }
+                projectedNodes[index].assignedSlotIndex = slot
+                if slot > index { slotFollowsChild = true }
+            }
         }
 
         return OpenGraphiteCSSDOMProjection(
             nodes: projectedNodes,
-            projectedIndexBySourceIndex: projectedIndexBySourceIndex
+            projectedIndexBySourceIndex: projectedIndexBySourceIndex,
+            inheritanceOrder: slotFollowsChild ? inheritanceOrder(for: projectedNodes) : nil
         )
+    }
+
+    /// 論理名（日本語）: slot を経由する継承の評価順序作成関数
+    /// 処理概要: 割り当て先 slot が light DOM の子より後に現れる場合だけ、継承元を先に評価します。
+    ///
+    /// - Parameter nodes: 文書順の投影ノード。
+    /// - Returns: DOM の兄弟順に影響しないカスケード計算用の順序。
+    private static func inheritanceOrder(for nodes: [OpenGraphiteCSSDOMProjectedNode]) -> [Int] {
+        var visited = Array(repeating: false, count: nodes.count)
+        var order: [Int] = []
+        var path: [Int] = []
+        for start in nodes.indices where !visited[start] {
+            var index: Int? = start
+            while let current = index, !visited[current] {
+                path.append(current)
+                visited[current] = true
+                index = nodes[current].inheritanceParentIndex
+            }
+            order.append(contentsOf: path.reversed())
+            path.removeAll(keepingCapacity: true)
+        }
+        return order
     }
 
     /// 論理名（日本語）: Authored node投影element取得関数
@@ -1792,7 +1875,7 @@ struct OpenGraphiteCSSDOMProjection: Equatable {
 /// プロパティ:
 /// - `name`: lowercased at-rule 名。
 /// - `prelude`: `@media` 等の名前を除いた authored condition。
-struct OpenGraphiteCSSAtRuleContext: Equatable, Codable {
+struct OpenGraphiteCSSAtRuleContext: Hashable, Codable {
     var name: String
     var prelude: String
 }
@@ -1806,12 +1889,16 @@ struct OpenGraphiteCSSAtRuleContext: Equatable, Codable {
 /// - `source`: stylesheetごとにlossless保持するauthored CSS。
 /// - `editable`: 共通mutationが元sourceへ安全に書き戻せるか。
 /// - `atRules`: link media等、stylesheet全体へ適用する外側condition。
+/// - `localLinkURL`: 正本のlink要素から解決して読み取った、プロジェクト内のファイルURL。
+/// - `shadowHostIndex`: テンプレート内にある CSS のホスト。文書全体に適用される CSS では nil。
 struct OpenGraphiteCSSStylesheetSource: Equatable {
     var sourceID: String
     var sourceKind: String
     var source: String
     var editable: Bool
     var atRules: [OpenGraphiteCSSAtRuleContext] = []
+    var localLinkURL: URL?
+    var shadowHostIndex: Int?
 }
 
 /// 論理名（日本語）: 解析済み独立CSS stylesheet source
@@ -1821,10 +1908,66 @@ struct OpenGraphiteCSSStylesheetSource: Equatable {
 /// - `stylesheet`: source ID、origin種別、編集可否、外側conditionを持つ独立stylesheet。
 /// - `document`: stylesheetを一度だけlossless parseしたCSS source文書。
 /// - `containsDynamicKeyframes`: stylesheetに標準またはWebKit keyframesが存在するか。
+/// - `preparedRules`: 原文ごとに共有する略記展開と宣言の検査結果。
 struct OpenGraphiteCSSParsedStylesheetSource: Equatable {
-    var stylesheet: OpenGraphiteCSSStylesheetSource
-    var document: OpenGraphiteCSSSourceDocument
-    var containsDynamicKeyframes: Bool
+    let stylesheet: OpenGraphiteCSSStylesheetSource
+    let document: OpenGraphiteCSSSourceDocument
+    let containsDynamicKeyframes: Bool
+    fileprivate let preparedRules: [PreparedRule]
+
+    /// 論理名（日本語）: 解析済み CSS の初期化関数
+    /// 処理概要: 参照元の異なる同じ CSS で、原文のみに依存する宣言の展開結果を共有します。
+    ///
+    /// - Parameters:
+    ///   - stylesheet: 参照元固有の情報。
+    ///   - document: 解析済みの CSS。
+    ///   - containsDynamicKeyframes: キーフレームの有無。
+    ///   - preparedRules: 同一の原文からすでに展開した規則。
+    init(
+        stylesheet: OpenGraphiteCSSStylesheetSource,
+        document: OpenGraphiteCSSSourceDocument,
+        containsDynamicKeyframes: Bool,
+        preparedRules: [PreparedRule]? = nil
+    ) {
+        self.stylesheet = stylesheet
+        self.document = document
+        self.containsDynamicKeyframes = containsDynamicKeyframes
+        self.preparedRules = preparedRules ?? document.rules.map(PreparedRule.init)
+    }
+
+    /// 論理名（日本語）: 展開済みのスタイル規則
+    /// 概要: 判定条件や出典を付ける前の宣言を保持し、メディア条件と Shadow DOM の適用範囲は参照ごとに決定します。
+    struct PreparedRule: Equatable {
+        /// 論理名（日本語）: 展開後の宣言
+        /// 概要: 略記の展開先と、対応する値・原文位置を組にして保持します。
+        struct Entry: Equatable {
+            let property: String
+            let declaration: OpenGraphiteCSSSourceDeclaration
+        }
+
+        let rule: OpenGraphiteCSSSourceRule
+        let declarations: [Entry]
+        let incomplete: Set<String>
+
+        /// 論理名（日本語）: スタイル規則の展開関数
+        /// 処理概要: 適用候補のプロパティ名と値、および値の検証が完了しないプロパティ名を取得します。
+        /// - Parameter rule: 原文のスタイル規則。
+        init(_ rule: OpenGraphiteCSSSourceRule) {
+            self.rule = rule
+            var expanded: [Entry] = []
+            var incomplete = Set<String>()
+            for declaration in rule.declarations {
+                incomplete.formUnion(OpenGraphiteCSSSourceDocument.incompleteProperties(for: declaration))
+                for (property, value) in OpenGraphiteCSSSourceDocument.expandedProperties(for: declaration) {
+                    var copy = declaration
+                    copy.value = value
+                    expanded.append(Entry(property: property, declaration: copy))
+                }
+            }
+            self.declarations = expanded
+            self.incomplete = incomplete
+        }
+    }
 }
 
 /// 論理名（日本語）: CSS provenance完全性検査結果
@@ -1899,6 +2042,8 @@ struct OpenGraphiteCSSDeclarationProvenance: Equatable {
     var sourceKind: String = "unknown"
     var sourceEditable: Bool = false
     var stylesheetOrder: Int = 0
+    /// 適用先の木に対する CSS の階層。外側の ::part は -1、内側の :host と ::slotted は 1。
+    var encapsulation: Int = 0
     var inherited: Bool = false
 }
 
@@ -2132,6 +2277,79 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
     var source: String
     var rules: [OpenGraphiteCSSSourceRule]
 
+    /// 論理名（日本語）: CSS原文の解析結果
+    /// 概要: ファイルやメディア条件に依存しない解析結果だけを保持し、表示と保存前検証で共有します。
+    private final class Analysis {
+        let document: OpenGraphiteCSSSourceDocument
+        let inspection: OpenGraphiteCSSProvenanceInspection
+        let preparedRules: [OpenGraphiteCSSParsedStylesheetSource.PreparedRule]
+        let hasKeyframes: Bool
+
+        /// 論理名（日本語）: CSS解析結果初期化関数
+        /// 処理概要: ルール、宣言の展開、at-keyword、編集可否の診断を一度だけ抽出します。
+        ///
+        /// - Parameter source: 解析する原文。
+        init(source: String) {
+            document = parse(source)
+            preparedRules = document.rules.map(OpenGraphiteCSSParsedStylesheetSource.PreparedRule.init)
+            let syntax = scanSyntax(source, collectKeywords: true)
+            inspection = inspect(document, balanced: syntax.balanced, keywords: syntax.keywords)
+            hasKeyframes = syntax.keywords.contains("keyframes") || syntax.keywords.contains("-webkit-keyframes")
+        }
+    }
+
+    private static let analysisCache: NSCache<NSData, Analysis> = {
+        let cache = NSCache<NSData, Analysis>()
+        cache.countLimit = 32
+        cache.totalCostLimit = 4 * 1024 * 1024
+        return cache
+    }()
+
+    /// 論理名（日本語）: CSS原文解析関数
+    /// 処理概要: Unicode正規化で同一視される別の原文を区別するため、UTF-8の全バイトをキーにします。
+    ///
+    /// - Parameter source: 現在のCSS原文。
+    /// - Returns: 指定した原文だけに由来する解析結果。
+    private static func analysis(of source: String) -> Analysis {
+        let key = Data(source.utf8) as NSData
+        if let existing = analysisCache.object(forKey: key) { return existing }
+        let result = Analysis(source: source)
+        analysisCache.setObject(result, forKey: key, cost: key.length)
+        return result
+    }
+
+    /// 論理名（日本語）: 読み取り用CSS文書取得関数
+    /// 処理概要: Inspectorやカスケード解析で同じ原文を繰り返し使用する場合に既存の解析結果を参照します。
+    ///
+    /// - Parameter source: 現在の原文。
+    /// - Returns: 原文から解析したCSS文書。
+    static func inspectedDocument(_ source: String) -> OpenGraphiteCSSSourceDocument {
+        analysis(of: source).document
+    }
+
+    /// 論理名（日本語）: 原文の一括置換関数
+    /// 処理概要: 同じ原文で索引化した重複しない宣言値を先頭から一度の走査で置き換えます。
+    ///
+    /// - Parameters:
+    ///   - source: 解析済みの原文。
+    ///   - changes: 文字単位の値の範囲と置換文字列。
+    /// - Returns: 指定範囲以外を保持した原文。
+    static func replacingValues(in source: String, changes: [(Range<Int>, String)]) -> String {
+        var result = ""
+        var offset = 0
+        var cursor = source.startIndex
+        for (range, value) in changes.sorted(by: { $0.0.lowerBound < $1.0.lowerBound }) {
+            guard range.lowerBound >= offset else { return source }
+            let start = source.index(cursor, offsetBy: range.lowerBound - offset)
+            result += source[cursor..<start]
+            result += value
+            cursor = source.index(start, offsetBy: range.count)
+            offset = range.upperBound
+        }
+        result += source[cursor...]
+        return result
+    }
+
     /// 論理名（日本語）: Lossless CSS source解析関数
     /// 処理概要: comment、未知rule、at-ruleを source に保持したまま style rule と declaration 範囲だけを索引化します。
     ///
@@ -2151,10 +2369,12 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
         _ stylesheets: [OpenGraphiteCSSStylesheetSource]
     ) -> [OpenGraphiteCSSParsedStylesheetSource] {
         stylesheets.map { stylesheet in
-            OpenGraphiteCSSParsedStylesheetSource(
+            let result = analysis(of: stylesheet.source)
+            return OpenGraphiteCSSParsedStylesheetSource(
                 stylesheet: stylesheet,
-                document: parse(stylesheet.source),
-                containsDynamicKeyframes: containsDynamicKeyframes(in: stylesheet.source)
+                document: result.document,
+                containsDynamicKeyframes: result.hasKeyframes,
+                preparedRules: result.preparedRules
             )
         }
     }
@@ -2165,9 +2385,24 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
     /// - Parameter source: 検査対象の独立stylesheet source。
     /// - Returns: headless winnerを断定できない理由一覧。空なら既知cascade範囲でcompleteです。
     static func provenanceInspection(_ source: String) -> OpenGraphiteCSSProvenanceInspection {
-        let document = parse(source)
+        analysis(of: source).inspection
+    }
+
+    /// 論理名（日本語）: CSS出典検証関数
+    /// 処理概要: 解析済みルールとat-keywordから、正本の評価を妨げる構文を収集します。
+    ///
+    /// - Parameters:
+    ///   - document: 解析済みのCSS文書。
+    ///   - balanced: 括弧と引用符の整合性。
+    ///   - keywords: コメントと文字列を除いたat-keywordの集合。
+    /// - Returns: 未対応の構文を含む検査結果。
+    private static func inspect(
+        _ document: OpenGraphiteCSSSourceDocument,
+        balanced: Bool,
+        keywords: Set<String>
+    ) -> OpenGraphiteCSSProvenanceInspection {
         var reasons: [String] = []
-        if !hasBalancedSourceTokens(source) {
+        if !balanced {
             reasons.append("malformed-css-source")
         }
         let unsupportedAtRules = Set(
@@ -2185,7 +2420,7 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
         let guardedAtRuleNames = [
             "import", "layer", "property"
         ]
-        for name in guardedAtRuleNames where containsAtKeyword(name, in: source) {
+        for name in guardedAtRuleNames where keywords.contains(name) {
             let reason = "unsupported-at-rule:@\(name)"
             if !reasons.contains(reason) { reasons.append(reason) }
         }
@@ -2202,8 +2437,9 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
     /// - Parameter source: 独立stylesheet source。
     /// - Returns: comment/string外に標準またはWebKit keyframes at-ruleがある場合は`true`。
     static func containsDynamicKeyframes(in source: String) -> Bool {
-        containsAtKeyword("keyframes", in: source)
-            || containsAtKeyword("-webkit-keyframes", in: source)
+        guard source.utf8.contains(0x40) else { return false }
+        let keywords = scanSyntax(source, collectKeywords: true).keywords
+        return keywords.contains("keyframes") || keywords.contains("-webkit-keyframes")
     }
 
     /// 論理名（日本語）: CSS cascade trace生成関数
@@ -2219,30 +2455,17 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
         inheritedValues: [String: String] = [:],
         environment: OpenGraphiteCSSCascadeEnvironment = .base
     ) -> OpenGraphiteCSSCascadeTrace {
-        let extraction = candidateExtraction(for: element, environment: environment)
-        let candidates = extraction.candidates
-        let incompleteProperties = extraction.incompleteProperties
-
-        var winners: [String: OpenGraphiteCSSDeclarationProvenance] = [:]
-        var authoredValues: [String: String] = [:]
-        for (property, propertyCandidates) in candidates {
-            guard let winner = propertyCandidates.max(by: { Self.precedes($0, $1) }) else { continue }
-            winners[property] = winner
-            authoredValues[property] = winner.declaration.value
-        }
-
-        var trace = OpenGraphiteCSSCascadeTrace(
-            candidates: candidates,
-            winners: winners,
-            authoredValues: authoredValues,
-            resolvedValues: [:],
-            incompleteProperties: incompleteProperties
+        let standalone = OpenGraphiteCSSParsedStylesheetSource(
+            stylesheet: OpenGraphiteCSSStylesheetSource(
+                sourceID: "", sourceKind: "unknown", source: source, editable: false
+            ),
+            document: self,
+            containsDynamicKeyframes: Self.containsDynamicKeyframes(in: source)
         )
-        Self.resolveComputedValues(in: &trace, inheritedValues: inheritedValues)
-        if Self.containsDynamicKeyframes(in: source), Self.hasActiveAnimation(in: trace) {
-            trace.incompleteProperties.insert("*")
-        }
-        return trace
+        return Self.cascadeTrace(
+            for: element, parsedStylesheets: [standalone],
+            inheritedValues: inheritedValues, environment: environment
+        )
     }
 
     /// 論理名（日本語）: Multi-stylesheet cascade trace生成関数
@@ -2283,103 +2506,218 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
         inheritedValues: [String: String] = [:],
         environment: OpenGraphiteCSSCascadeEnvironment = .base
     ) -> OpenGraphiteCSSCascadeTrace {
-        var candidates: [String: [OpenGraphiteCSSDeclarationProvenance]] = [:]
-        var incompleteProperties: Set<String> = []
-        for (stylesheetOrder, parsedStylesheet) in parsedStylesheets.enumerated() {
-            let stylesheet = parsedStylesheet.stylesheet
-            guard isActive(stylesheet.atRules, environment: environment) else { continue }
-            let extraction = parsedStylesheet.document.candidateExtraction(
-                for: element,
-                environment: environment
-            )
-            incompleteProperties.formUnion(extraction.incompleteProperties)
-            for (property, localCandidates) in extraction.candidates {
-                candidates[property, default: []].append(contentsOf: localCandidates.map { candidate in
-                    var candidate = candidate
-                    candidate.atRules = stylesheet.atRules + candidate.atRules
-                    candidate.sourceID = stylesheet.sourceID
-                    candidate.sourceKind = stylesheet.sourceKind
-                    candidate.sourceEditable = stylesheet.editable
-                    candidate.stylesheetOrder = stylesheetOrder
-                    return candidate
-                })
-            }
-        }
-        var winners: [String: OpenGraphiteCSSDeclarationProvenance] = [:]
-        var authoredValues: [String: String] = [:]
-        for (property, propertyCandidates) in candidates {
-            guard let winner = propertyCandidates.max(by: precedes) else { continue }
-            winners[property] = winner
-            authoredValues[property] = winner.declaration.value
-        }
-        var trace = OpenGraphiteCSSCascadeTrace(
-            candidates: candidates,
-            winners: winners,
-            authoredValues: authoredValues,
-            resolvedValues: [:],
-            incompleteProperties: incompleteProperties
-        )
-        resolveComputedValues(in: &trace, inheritedValues: inheritedValues)
-        if parsedStylesheets.contains(where: \.containsDynamicKeyframes),
-           hasActiveAnimation(in: trace) {
-            trace.incompleteProperties.insert("*")
-        }
-        return trace
+        PreparedCascade(parsedStylesheets, environment: environment)
+            .trace(for: element, inheritedValues: inheritedValues)
     }
 
-    /// 論理名（日本語）: CSS cascade候補抽出関数
-    /// 処理概要: stylesheet単体ではcomputed解決せず、selector一致candidateと未評価conditional propertyだけを抽出します。
+    /// 論理名（日本語）: 文書内で共有する CSS カスケード
+    /// 概要: CSS 原文に依存するセレクターと展開した宣言を再利用し、参照元とメディア条件を照合します。
+    /// 継承値、変数の解決、インライン宣言は要素ごとに決定します。
     ///
-    /// - Parameters:
-    ///   - element: selector照合対象DOM element。
-    ///   - environment: active media condition集合。
-    /// - Returns: 合成前candidateと構文上のnode単位incomplete property。
-    private func candidateExtraction(
-        for element: OpenGraphiteCSSDOMElement,
-        environment: OpenGraphiteCSSCascadeEnvironment
-    ) -> (
-        candidates: [String: [OpenGraphiteCSSDeclarationProvenance]],
-        incompleteProperties: Set<String>
-    ) {
-        var candidates: [String: [OpenGraphiteCSSDeclarationProvenance]] = [:]
-        var incompleteProperties: Set<String> = []
-        for rule in rules {
-            if !Self.isActive(rule.atRules, environment: environment) {
-                if Self.hasUnsupportedConditionalContext(rule.atRules) {
-                    for selector in rule.selectors
-                    where OpenGraphiteCSSSelector.isSupportedForHeadlessMatching(selector)
-                        && OpenGraphiteCSSSelector.matches(selector, element: element) {
-                        for declaration in rule.declarations {
-                        incompleteProperties.formUnion(Self.provenanceProperties(for: declaration))
-                        }
+    /// プロパティ:
+    /// - `rules`: 正本の記述順で保持する照合条件と宣言。
+    /// - `hasKeyframes`: アニメーションの不確実性判定に使うフラグ。
+    struct PreparedCascade {
+        private typealias Source = OpenGraphiteCSSSourceDocument
+        private typealias Candidate = OpenGraphiteCSSDeclarationProvenance
+
+        /// 論理名（日本語）: セレクター別の宣言
+        /// 概要: 要素が一致したときだけ採用する宣言と未確定プロパティを保持します。
+        private struct Rule {
+            let selector: OpenGraphiteCSSSelector.Compiled
+            let shadowHostIndex: Int?
+            let candidates: [Candidate]
+            let incomplete: Set<String>
+        }
+
+        private var rules: [Rule] = []
+        private var indexedRules: [OpenGraphiteCSSSelector.LookupKey: [Int]] = [:]
+        private var unindexedRules: [Int] = []
+        private let hasKeyframes: Bool
+
+        /// 論理名（日本語）: カスケード準備関数
+        /// 処理概要: 各 stylesheet の境界と条件を保ち、同一ルールの展開を要素間で共有します。
+        ///
+        /// - Parameters:
+        ///   - stylesheets: 文書順に解析済みの CSS。
+        ///   - environment: 対象のメディア条件。
+        init(_ stylesheets: [OpenGraphiteCSSParsedStylesheetSource], environment: OpenGraphiteCSSCascadeEnvironment) {
+            hasKeyframes = stylesheets.contains(where: \.containsDynamicKeyframes)
+            for (order, parsed) in stylesheets.enumerated() {
+                let sheet = parsed.stylesheet
+                guard Source.isActive(sheet.atRules, environment: environment) else { continue }
+                for prepared in parsed.preparedRules {
+                    let rule = prepared.rule
+                    let active = Source.isActive(rule.atRules, environment: environment)
+                    guard active || Source.hasUnsupportedConditionalContext(rule.atRules) else { continue }
+                    let declarations = active ? prepared.declarations : []
+                    let incomplete = active ? prepared.incomplete : rule.declarations.reduce(into: Set<String>()) {
+                        $0.formUnion(Source.provenanceProperties(for: $1))
                     }
-                }
-                continue
-            }
-            for selector in rule.selectors {
-                guard OpenGraphiteCSSSelector.matches(selector, element: element) else { continue }
-                let specificity = OpenGraphiteCSSSelector.specificity(of: selector)
-                for declaration in rule.declarations {
-                    let expandedProperties = Self.expandedProperties(for: declaration)
-                    incompleteProperties.formUnion(Self.incompleteProperties(for: declaration))
-                    for (property, value) in expandedProperties {
-                        var expanded = declaration
-                        expanded.value = value
-                        candidates[property, default: []].append(
-                            OpenGraphiteCSSDeclarationProvenance(
-                                property: property,
-                                authoredProperty: declaration.name,
+                    for selector in rule.selectors {
+                        let selectorPlan = OpenGraphiteCSSSelector.compiled(selector)
+                        let encapsulation: Int
+                        switch selectorPlan.target {
+                        case .element: encapsulation = 0
+                        case .part: encapsulation = -1
+                        case .host, .slotted:
+                            guard sheet.shadowHostIndex != nil else { continue }
+                            encapsulation = 1
+                        case .generated, nil:
+                            // 生成ボックスには編集可能な HTML 要素がない。未知の構文は別途診断する。
+                            continue
+                        }
+                        let candidates = declarations.map { entry in
+                            Candidate(
+                                property: entry.property,
+                                authoredProperty: entry.declaration.name,
                                 selector: selector,
-                                specificity: specificity,
-                                atRules: rule.atRules,
-                                declaration: expanded
+                                specificity: selectorPlan.specificity,
+                                atRules: sheet.atRules + rule.atRules,
+                                declaration: entry.declaration,
+                                sourceID: sheet.sourceID,
+                                sourceKind: sheet.sourceKind,
+                                sourceEditable: sheet.editable,
+                                stylesheetOrder: order,
+                                encapsulation: encapsulation
                             )
-                        )
+                        }
+                        if let key = selectorPlan.key {
+                            indexedRules[key, default: []].append(rules.count)
+                        } else {
+                            unindexedRules.append(rules.count)
+                        }
+                        rules.append(Rule(
+                            selector: selectorPlan, shadowHostIndex: sheet.shadowHostIndex,
+                            candidates: candidates, incomplete: incomplete
+                        ))
                     }
                 }
             }
         }
-        return (candidates, incompleteProperties)
+
+        /// 論理名（日本語）: 要素別カスケード評価関数
+        /// 処理概要: 一致した候補を元の順で統合し、親の計算値を用いて勝者の値を解決します。
+        ///
+        /// - Parameters:
+        ///   - element: 対象要素。
+        ///   - inheritedValues: 親から受け取った計算値。
+        /// - Returns: 宣言の出所と解決済みの値。
+        func trace(
+            for element: OpenGraphiteCSSDOMElement,
+            inheritedValues: [String: String]
+        ) -> OpenGraphiteCSSCascadeTrace {
+            trace(matching: matchingRules(for: element), inheritedValues: inheritedValues)
+        }
+
+        /// 論理名（日本語）: 投影要素の適用ルール取得関数
+        /// 処理概要: 検証と編集で同じ Shadow DOM の境界と slot の割り当てを使用します。
+        ///
+        /// - Parameters:
+        ///   - node: 評価対象の DOM 要素。
+        ///   - projection: 補完要素と Shadow DOM の対応を含む評価木。
+        /// - Returns: 原文順のルール添字。
+        func matchingRules(
+            for node: OpenGraphiteCSSDOMProjectedNode, in projection: OpenGraphiteCSSDOMProjection
+        ) -> [Int] {
+            matchingRules(
+                for: node.element,
+                host: node.element.shadowHostIndex.flatMap { projection.element(forSourceIndex: $0) },
+                slot: node.assignedSlotIndex.map { projection.nodes[$0].element }
+            )
+        }
+
+        /// 論理名（日本語）: 適用される宣言名の抽出関数
+        /// 処理概要: 同じ宣言名の候補には必ず一つの勝者があるため、名前の検証には値の解決や継承を必要としません。
+        ///
+        /// - Parameter indices: 対象要素に適用されるルール添字。
+        /// - Returns: 略記の展開を含む、継承前の宣言名の集合。
+        func authoredPropertyNames(matching indices: [Int]) -> Set<String> {
+            var names = Set<String>()
+            for index in indices {
+                for candidate in rules[index].candidates { names.insert(candidate.property) }
+            }
+            return names
+        }
+
+        /// 論理名（日本語）: 適用ルール抽出関数
+        /// 処理概要: 評価対象に一致するルールの位置を原文順に返します。
+        ///
+        /// - Parameters:
+        ///   - element: 評価対象の DOM 要素。
+        ///   - host: その要素を内包する Shadow DOM のホスト。
+        ///   - slot: 要素が割り当てられた slot。
+        /// - Returns: 適用されるルールの添字。
+        func matchingRules(
+            for element: OpenGraphiteCSSDOMElement,
+            host: OpenGraphiteCSSDOMElement? = nil,
+            slot: OpenGraphiteCSSDOMElement? = nil
+        ) -> [Int] {
+            func applies(_ index: Int) -> Bool {
+                let rule = rules[index]
+                let selector = rule.selector
+                switch selector.target {
+                case .element:
+                    return rule.shadowHostIndex == element.shadowHostIndex && selector.matches(element)
+                case .host:
+                    return rule.shadowHostIndex == element.hostedShadowIndex && selector.matches(element.asShadowHost)
+                case .part:
+                    guard let host, rule.shadowHostIndex == host.shadowHostIndex else { return false }
+                    return selector.matches(element) && selector.matchesOrigin?(host) == true
+                case .slotted:
+                    guard let slot, rule.shadowHostIndex == slot.shadowHostIndex else { return false }
+                    return selector.matches(element) && selector.matchesOrigin?(slot) == true
+                case .generated, nil:
+                    return false
+                }
+            }
+            var matches = unindexedRules.filter(applies)
+            guard !indexedRules.isEmpty else { return matches }
+            /// 論理名（日本語）: セレクター候補の照合関数
+            /// 処理概要: 右端の必須条件を一つだけ登録した各候補を、祖先や兄弟を含めて照合します。
+            /// - Parameter key: 要素に含まれるタグ、クラス、属性のいずれか。
+            func appendMatches(_ key: OpenGraphiteCSSSelector.LookupKey) {
+                guard let candidates = indexedRules[key] else { return }
+                for index in candidates where applies(index) { matches.append(index) }
+            }
+            appendMatches(.tag(element.tagName))
+            for name in element.classNames { appendMatches(.className(name)) }
+            for (name, value) in element.attributes { appendMatches(.attribute(name, value)) }
+            matches.sort()
+            return matches
+        }
+
+        /// 論理名（日本語）: 適用ルールの評価関数
+        /// 処理概要: 一致ルールと親の計算値から宣言の適用順と計算値を構築します。
+        ///
+        /// - Parameters:
+        ///   - indices: 適用ルールの添字。
+        ///   - inheritedValues: 親要素の計算値。
+        /// - Returns: CSSカスケードの追跡結果。
+        func trace(matching indices: [Int], inheritedValues: [String: String]) -> OpenGraphiteCSSCascadeTrace {
+            var candidates: [String: [Candidate]] = [:]
+            var incomplete: Set<String> = []
+            for index in indices {
+                let rule = rules[index]
+                incomplete.formUnion(rule.incomplete)
+                for candidate in rule.candidates {
+                    candidates[candidate.property, default: []].append(candidate)
+                }
+            }
+            let winners = candidates.compactMapValues { $0.max(by: Source.precedes) }
+            var trace = OpenGraphiteCSSCascadeTrace(
+                candidates: candidates,
+                winners: winners,
+                authoredValues: winners.mapValues { $0.declaration.value },
+                resolvedValues: [:],
+                incompleteProperties: incomplete
+            )
+            Source.resolveComputedValues(in: &trace, inheritedValues: inheritedValues)
+            if hasKeyframes && Source.hasActiveAnimation(in: trace) {
+                trace.incompleteProperties.insert("*")
+            }
+            return trace
+        }
     }
 
     /// 論理名（日本語）: CSS computed値再解決関数
@@ -2395,73 +2733,43 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
         var resolved = inheritedValues.filter { key, _ in
             key.hasPrefix("--") || inheritedProperties.contains(key)
         }
-        var authoredCustomProperties = resolved.filter { $0.key.hasPrefix("--") }
+        // 親から受け取るcustom propertyは計算済み。子要素で再定義したものだけを
+        // 同じ要素の全宣言が揃った状態で解決し、親で確定した参照を子で再評価しない。
+        var localProperties: [String] = []
         for (property, value) in trace.authoredValues where property.hasPrefix("--") {
             switch cssWideKeyword(in: value) {
             case "initial":
-                authoredCustomProperties[property] = nil
+                resolved[property] = nil
             case "inherit", "unset":
-                authoredCustomProperties[property] = inheritedValues[property]
+                continue
             case "revert", "revert-layer":
-                authoredCustomProperties[property] = inheritedValues[property]
                 trace.incompleteProperties.insert(property)
             default:
-                authoredCustomProperties[property] = value
-            }
-        }
-        var customProperties: [String: String] = [:]
-        for (property, value) in authoredCustomProperties {
-            let resolution = resolveCSSValue(
-                value,
-                customProperties: authoredCustomProperties,
-                resolving: [property],
-                depth: 0
-            )
-            if resolution.fullyResolved {
-                customProperties[property] = resolution.value
-                resolved[property] = resolution.value
-            } else {
-                resolved[property] = nil
-            }
-        }
-        for property in trace.winners.keys where !property.hasPrefix("--") {
-            let ordered = (trace.candidates[property] ?? []).sorted(by: precedes)
-            if let winner = ordered.last {
-                let semanticResolution = resolvedCandidateValue(
-                    property: property,
-                    candidate: winner,
-                    customProperties: customProperties
-                )
-                if semanticResolution.fullyResolved {
-                    let keyword = cssWideKeyword(in: semanticResolution.value)
-                    let needsInitial = keyword == "initial"
-                        || (keyword == "unset" && !inheritedProperties.contains(property))
-                        || (keyword == "inherit" && inheritedValues[property] == nil)
-                    if keyword == "revert" || keyword == "revert-layer" {
-                        trace.incompleteProperties.insert(property)
-                    } else if containsEnvironmentDependentFunction(in: semanticResolution.value) {
-                        trace.incompleteProperties.insert(property)
-                    } else if !isValidCSSPropertyValue(semanticResolution.value, for: property) {
-                        trace.incompleteProperties.insert(property)
-                    } else if needsInitial, initialValue(for: property) == nil {
-                        trace.incompleteProperties.insert(property)
-                    }
-                } else {
-                    trace.incompleteProperties.insert(property)
-                }
-            }
-            if let winnerIndex = ordered.indices.last,
-               let value = resolvedCascadeValue(
-                property: property,
-                candidates: ordered,
-                index: winnerIndex,
-                inheritedValues: inheritedValues,
-                customProperties: customProperties
-            ) {
                 resolved[property] = value
-            } else {
-                resolved[property] = nil
+                localProperties.append(property)
             }
+        }
+        if !localProperties.isEmpty {
+            let authored = resolved
+            for property in localProperties {
+                guard let value = authored[property], value.utf8.contains(0x28) else { continue }
+                let resolution = resolveCSSValue(
+                    value,
+                    customProperties: authored,
+                    resolving: [property],
+                    depth: 0
+                )
+                resolved[property] = resolution.fullyResolved ? resolution.value : nil
+            }
+        }
+        for (property, winner) in trace.winners where !property.hasPrefix("--") {
+            let resolution = resolvedCandidateValue(
+                property: property, candidate: winner, customProperties: resolved
+            )
+            resolved[property] = resolvedCascadeValue(
+                property: property, resolution: resolution, inheritedValues: inheritedValues,
+                incomplete: &trace.incompleteProperties
+            )
         }
         trace.resolvedValues = resolved
     }
@@ -2493,26 +2801,37 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
     }
 
     /// CSS-wide keywordをcomputed値へ解決し、origin/layer不明な`revert`系は継承値またはUA fallbackへ委ねます。
+    /// 論理名（日本語）: カスケード勝者の計算値解決関数
+    /// 処理概要: 変数を展開した値を一度検証し、計算値と出典の不確定性を同時に確定します。
+    ///
+    /// - Parameters:
+    ///   - property: 計算するプロパティ。
+    ///   - resolution: 変数と省略記法の展開結果。
+    ///   - inheritedValues: 親要素の計算値。
+    ///   - incomplete: 完全に解決できなかったプロパティ。
+    /// - Returns: 計算値。確定可能な値がない場合はnil。
     private static func resolvedCascadeValue(
         property: String,
-        candidates: [OpenGraphiteCSSDeclarationProvenance],
-        index: Int,
+        resolution: CSSValueResolution,
         inheritedValues: [String: String],
-        customProperties: [String: String]
+        incomplete: inout Set<String>
     ) -> String? {
-        guard candidates.indices.contains(index) else {
+        guard resolution.fullyResolved else {
+            incomplete.insert(property)
             return defaultCascadeValue(for: property, inheritedValues: inheritedValues)
         }
-        let variableResolution = resolvedCandidateValue(
-            property: property,
-            candidate: candidates[index],
-            customProperties: customProperties
-        )
-        guard variableResolution.fullyResolved else {
-            return defaultCascadeValue(for: property, inheritedValues: inheritedValues)
+        let authored = resolution.value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let keyword = cssWideKeyword(in: authored)
+        let environmentDependent = containsEnvironmentDependentFunction(in: resolution.value)
+        let valid = !environmentDependent && isValidCSSPropertyValue(resolution.value, for: property)
+        let needsInitial = keyword == "initial"
+            || (keyword == "unset" && !inheritedProperties.contains(property))
+            || (keyword == "inherit" && inheritedValues[property] == nil)
+        if !valid || keyword == "revert" || keyword == "revert-layer"
+            || (needsInitial && initialValue(for: property) == nil) {
+            incomplete.insert(property)
         }
-        let authored = variableResolution.value.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch cssWideKeyword(in: authored) {
+        switch keyword {
         case "inherit":
             return inheritedValues[property] ?? initialValue(for: property)
         case "initial":
@@ -2526,14 +2845,15 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
                 ? inheritedValues[property] ?? initialValue(for: property)
                 : nil
         default:
-            if containsEnvironmentDependentFunction(in: authored) { return nil }
-            return isValidCSSPropertyValue(authored, for: property)
-                ? authored
-                : defaultCascadeValue(for: property, inheritedValues: inheritedValues)
+            if environmentDependent { return nil }
+            if authored != resolution.value {
+                return isValidCSSPropertyValue(authored, for: property)
+                    ? authored : defaultCascadeValue(for: property, inheritedValues: inheritedValues)
+            }
+            return valid ? authored : defaultCascadeValue(for: property, inheritedValues: inheritedValues)
         }
     }
 
-    /// keyframesがcomputed値を時間依存にするanimation指定かを保守的に判定します。
     private static func hasActiveAnimation(in trace: OpenGraphiteCSSCascadeTrace) -> Bool {
         if let animationName = trace.resolvedValues["animation-name"] {
             let names = splitTopLevel(animationName, delimiter: ",")
@@ -2639,75 +2959,148 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
     ) -> String {
         let normalizedValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if let provenance {
-            if normalizedValue.isEmpty {
-                if let rule = rules.first(where: {
-                    $0.range.lowerBound <= provenance.declaration.range.lowerBound
-                        && provenance.declaration.range.upperBound <= $0.range.upperBound
-                }) {
-                    let beforeDeclaration = source.substring(
-                        offsetRange: rule.bodyRange.lowerBound..<provenance.declaration.range.lowerBound
-                    )
-                    let afterDeclaration = source.substring(
-                        offsetRange: provenance.declaration.range.upperBound..<rule.bodyRange.upperBound
-                    )
-                    if Self.containsOnlyWhitespace(beforeDeclaration + afterDeclaration) {
-                        return source.replacingCharacters(in: rule.range, with: "")
-                    }
-                }
-                return source.replacingCharacters(in: provenance.declaration.range, with: "")
-            }
-            return source.replacingCharacters(in: provenance.declaration.valueRange, with: normalizedValue)
+            return replacingDeclarations([(provenance.declaration, normalizedValue)])
         }
-
-        guard !normalizedValue.isEmpty else { return source }
         let selector = fallbackSelector.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !selector.isEmpty else { return source }
-        let expectedAtRules = fallbackAtRules ?? fallbackScope?.atRules ?? []
-        let serializedValue = normalizedValue + (important ? " !important" : "")
-        if let rule = rules.last(where: { rule in
-            rule.atRules == expectedAtRules && rule.selectors.contains(selector)
-        }) {
-            let insertion = rule.bodyRange.upperBound
-            let prefix = source.substring(offsetRange: rule.bodyRange).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "\n"
-                : (source.character(beforeOffset: insertion) == "\n" ? "" : "\n")
-            return source.inserting("\(prefix)  \(property): \(serializedValue);\n", atOffset: insertion)
+        guard !normalizedValue.isEmpty, !selector.isEmpty else { return source }
+        return addingDeclarations([Addition(
+            selector: selector, atRules: fallbackAtRules ?? fallbackScope?.atRules ?? [],
+            property: property, value: normalizedValue, important: important
+        )], fallbackScope: fallbackScope)
+    }
+
+    /// 論理名（日本語）: 既存宣言の一括書き戻し関数
+    /// 処理概要: 原文上の値または宣言を置換し、削除後に空白だけが残るルールも取り除きます。
+    /// コメントや未認識の構文を含むルールは残します。
+    ///
+    /// - Parameter changes: 保存先を一意に解決した宣言と新しい値の組。空の値は削除。
+    /// - Returns: 対象範囲を一度に置き換えたCSS。
+    func replacingDeclarations(_ changes: [(OpenGraphiteCSSSourceDeclaration, String)]) -> String {
+        guard !changes.isEmpty else { return source }
+        var patches: [(Range<Int>, String)] = []
+        var removals = Set<Range<Int>>()
+        for (declaration, value) in changes {
+            if value.isEmpty { removals.insert(declaration.range) }
+            else { patches.append((declaration.valueRange, value)) }
+        }
+        if !removals.isEmpty {
+            var cursor = source.startIndex
+            var offset = 0
+            for rule in rules where !rule.declarations.isEmpty
+                && rule.declarations.allSatisfy({ removals.contains($0.range) }) {
+                let body = rule.bodyRange
+                cursor = source.index(cursor, offsetBy: body.lowerBound - offset)
+                offset = body.lowerBound
+                var isEmpty = true
+                for declaration in rule.declarations {
+                    let start = source.index(cursor, offsetBy: declaration.range.lowerBound - offset)
+                    if !source[cursor..<start].allSatisfy(\.isWhitespace) { isEmpty = false }
+                    cursor = source.index(start, offsetBy: declaration.range.count)
+                    offset = declaration.range.upperBound
+                }
+                let end = source.index(cursor, offsetBy: body.upperBound - offset)
+                if isEmpty, source[cursor..<end].allSatisfy(\.isWhitespace) {
+                    patches.append((rule.range, ""))
+                    for declaration in rule.declarations { removals.remove(declaration.range) }
+                }
+            }
+            patches += removals.map { ($0, "") }
+        }
+        return Self.replacingValues(in: source, changes: patches)
+    }
+
+    /// 論理名（日本語）: CSS宣言の追加先
+    /// 概要: 同名セレクターでもメディア条件やレイヤーが異なるルールは区別します。
+    private struct RuleKey: Hashable {
+        let selector: String
+        let atRules: [OpenGraphiteCSSAtRuleContext]
+    }
+
+    /// 論理名（日本語）: CSS宣言の追加指定
+    /// 概要: 出典と優先度を確認済みの新しい宣言を入力順に保持します。
+    struct Addition {
+        let selector: String
+        let atRules: [OpenGraphiteCSSAtRuleContext]
+        let property: String
+        let value: String
+        let important: Bool
+
+        var line: String { "  \(property): \(value)\(important ? " !important" : "");\n" }
+    }
+
+    /// 論理名（日本語）: 宣言の一括追記関数
+    /// 処理概要: 条件とセレクターが合う最後のルールごとに宣言を束ねます。
+    /// 新規ルールは最初に現れた順にまとめ、既存ルールの間の原文を保持します。
+    ///
+    /// - Parameters:
+    ///   - additions: 検証した宣言の追加指定。
+    ///   - fallbackScope: 単独の追記時に新しいルールを隣接させる出典。
+    /// - Returns: 追記後のCSS。
+    func addingDeclarations(
+        _ additions: [Addition],
+        fallbackScope: OpenGraphiteCSSDeclarationProvenance? = nil
+    ) -> String {
+        guard !additions.isEmpty else { return source }
+        var lastRule: [RuleKey: Int] = [:]
+        for (index, rule) in rules.enumerated() {
+            for selector in rule.selectors {
+                lastRule[RuleKey(selector: selector, atRules: rule.atRules)] = index
+            }
+        }
+        var insertions: [Int: String] = [:]
+        var newRules: [RuleKey: String] = [:]
+        var newRuleOrder: [RuleKey] = []
+        for addition in additions {
+            let key = RuleKey(selector: addition.selector, atRules: addition.atRules)
+            if let index = lastRule[key] {
+                insertions[index, default: ""] += addition.line
+            } else {
+                if newRules[key] == nil { newRuleOrder.append(key) }
+                newRules[key, default: ""] += addition.line
+            }
         }
 
-        if let fallbackScope,
+        if additions.count == 1, let key = newRuleOrder.first, let fallbackScope,
            let anchorRule = rules.first(where: {
                $0.range.lowerBound <= fallbackScope.declaration.range.lowerBound
                    && fallbackScope.declaration.range.upperBound <= $0.range.upperBound
            }) {
             let indentation = source.lineIndentation(atOffset: anchorRule.range.lowerBound)
-            let rule = "\n\(indentation)\(selector) {\n\(indentation)  \(property): \(serializedValue);\n\(indentation)}"
+            let rule = "\n\(indentation)\(key.selector) {\n\(indentation)\(additions[0].line)\(indentation)}"
             return source.inserting(rule, atOffset: anchorRule.range.upperBound)
         }
 
-        let separator: String
-        if source.isEmpty { separator = "" }
-        else if source.hasSuffix("\n\n") { separator = "" }
-        else if source.hasSuffix("\n") { separator = "\n" }
-        else { separator = "\n\n" }
-        var serializedRule = "\(selector) {\n  \(property): \(serializedValue);\n}"
-        for context in expectedAtRules.reversed() {
-            let prelude = context.prelude.trimmingCharacters(in: .whitespacesAndNewlines)
-            let header = prelude.isEmpty ? "@\(context.name)" : "@\(context.name) \(prelude)"
-            serializedRule = "\(header) {\n" + serializedRule
-                .split(separator: "\n", omittingEmptySubsequences: false)
-                .map { "  \($0)" }
-                .joined(separator: "\n") + "\n}"
+        var cursor = source.startIndex
+        var offset = 0
+        var patches: [(Range<Int>, String)] = []
+        for index in insertions.keys.sorted() {
+            let body = rules[index].bodyRange
+            let start = source.index(cursor, offsetBy: body.lowerBound - offset)
+            cursor = source.index(start, offsetBy: body.count)
+            offset = body.upperBound
+            let content = source[start..<cursor]
+            // 末尾のセミコロンを省略した有効な宣言と、新しい宣言を連結させない。
+            let needsSeparator = rules[index].declarations.last?.range.upperBound == offset && content.last != ";"
+            let prefix = needsSeparator ? ";\n" : (content.last == "\n" && !content.allSatisfy(\.isWhitespace) ? "" : "\n")
+            patches.append((offset..<offset, prefix + (insertions[index] ?? "")))
         }
-        return source + "\(separator)\(serializedRule)\n"
-    }
-
-    /// 論理名（日本語）: CSS空白限定判定関数
-    /// 処理概要: declaration削除後のrule bodyが空白だけかを判定し、commentを失わない空style rule cleanupに使います。
-    ///
-    /// - Parameter source: rule bodyの残存source。
-    /// - Returns: 空白以外を含まない場合は`true`。
-    private static func containsOnlyWhitespace(_ source: String) -> Bool {
-        source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        var result = patches.isEmpty ? source : Self.replacingValues(in: source, changes: patches)
+        for key in newRuleOrder {
+            var rule = "\(key.selector) {\n\(newRules[key] ?? "")}"
+            for context in key.atRules.reversed() {
+                let prelude = context.prelude.trimmingCharacters(in: .whitespacesAndNewlines)
+                let header = prelude.isEmpty ? "@\(context.name)" : "@\(context.name) \(prelude)"
+                rule = "\(header) {\n" + rule
+                    .split(separator: "\n", omittingEmptySubsequences: false)
+                    .map { "  \($0)" }
+                    .joined(separator: "\n") + "\n}"
+            }
+            if !result.isEmpty, !result.hasSuffix("\n\n") {
+                result += result.hasSuffix("\n") ? "\n" : "\n\n"
+            }
+            result += rule + "\n"
+        }
+        return result
     }
 
     private static let inheritedProperties: Set<String> = [
@@ -2762,6 +3155,10 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
         if lhs.declaration.important != rhs.declaration.important {
             return !lhs.declaration.important && rhs.declaration.important
         }
+        if lhs.encapsulation != rhs.encapsulation {
+            return lhs.declaration.important
+                ? lhs.encapsulation < rhs.encapsulation : lhs.encapsulation > rhs.encapsulation
+        }
         if lhs.specificity != rhs.specificity {
             return lhs.specificity < rhs.specificity
         }
@@ -2780,8 +3177,8 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
         for declaration: OpenGraphiteCSSSourceDeclaration
     ) -> [(String, String)] {
         let name = declaration.name
-        if containsVariableFunction(in: declaration.value),
-           let deferredProperties = deferredShorthandProperties[name] {
+        if let deferredProperties = deferredShorthandProperties[name],
+           containsVariableFunction(in: declaration.value) {
             return deferredProperties.map { ($0, declaration.value) }
         }
         guard isValidCSSPropertyValue(declaration.value, for: name) else { return [] }
@@ -3023,6 +3420,38 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
         "inherit", "initial", "unset", "revert", "revert-layer"
     ]
 
+    // 構文検査だけを共有する。カスケードの勝者や変数の値は要素ごとに解決する。
+    private static let propertyValidityCache: NSCache<NSData, NSNumber> = {
+        let cache = NSCache<NSData, NSNumber>()
+        cache.countLimit = 2048
+        cache.totalCostLimit = 256 * 1024
+        return cache
+    }()
+
+    /// 論理名（日本語）: CSS値の構文検査結果取得関数
+    /// 処理概要: 短い値はプロパティ名のバイト数と両方の原文バイトをキーにします。
+    /// ファイルや環境に依存せず同じ字句列で同じ結果になる構文検査だけを再利用します。
+    ///
+    /// - Parameters:
+    ///   - value: 検査する宣言値。
+    ///   - property: CSSプロパティ名。
+    /// - Returns: 値が対象のプロパティの構文を満たしている場合はtrue。
+    static func isValidCSSPropertyValue(_ value: String, for property: String) -> Bool {
+        let length = property.utf8.count
+        guard length <= 255, value.utf8.count <= 512 else {
+            return validateCSSPropertyValue(value, for: property)
+        }
+        var data = Data(capacity: 1 + length + value.utf8.count)
+        data.append(UInt8(length))
+        data.append(contentsOf: property.utf8)
+        data.append(contentsOf: value.utf8)
+        let key = data as NSData
+        if let cached = propertyValidityCache.object(forKey: key) { return cached.boolValue }
+        let valid = validateCSSPropertyValue(value, for: property)
+        propertyValidityCache.setObject(NSNumber(value: valid), forKey: key, cost: data.count)
+        return valid
+    }
+
     /// 論理名（日本語）: CSS property値検証関数
     /// 処理概要: browserがdeclarationを破棄するkeyword、geometry、track、数値grammarを、CSS escapeとfunction blockを保ったsemantic tokenで検証します。
     ///
@@ -3030,7 +3459,7 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
     ///   - value: authored CSS value。
     ///   - property: lowercased CSS property名。
     /// - Returns: 対応grammarで有効、またはheadless検証対象外なら`true`。
-    static func isValidCSSPropertyValue(_ value: String, for property: String) -> Bool {
+    private static func validateCSSPropertyValue(_ value: String, for property: String) -> Bool {
         let normalizedProperty = property.lowercased()
         let trimmed = trimmingCSSWhitespace(value)
         guard !trimmed.isEmpty,
@@ -3583,6 +4012,7 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
 
     /// headless環境だけではcomputed値を断定できないenvironment/layout functionを検出します。
     private static func containsEnvironmentDependentFunction(in source: String) -> Bool {
+        guard source.utf8.contains(0x28) || source.contains("/*") else { return false }
         var cursor = source.startIndex
         while cursor < source.endIndex {
             let character = source[cursor]
@@ -3663,6 +4093,10 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
     /// CSS-wide keywordとして単一identifier tokenをescape復号して返します。
     private static func cssWideKeyword(in value: String) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.utf8.contains(0x5C), !trimmed.contains("/*") {
+            let lower = trimmed.lowercased()
+            return cssWideKeywords.contains(lower) ? lower : nil
+        }
         let tokens = splitWhitespacePreservingFunctions(trimmed)
         guard tokens.count == 1,
               let token = tokens.first,
@@ -3954,7 +4388,7 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
 
     /// authored value内にbalancedな`var()` functionが存在するかを返します。
     private static func containsVariableFunction(in value: String) -> Bool {
-        nextVariableFunction(in: value, from: value.startIndex) != nil
+        value.utf8.contains(0x28) && nextVariableFunction(in: value, from: value.startIndex) != nil
     }
 
     /// balanced `var()`を順に解決し、未解決参照をauthored表現のまま保持します。
@@ -3966,6 +4400,9 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
     ) -> CSSValueResolution {
         guard depth < 32 else {
             return CSSValueResolution(value: value, fullyResolved: false)
+        }
+        if !value.utf8.contains(0x28) {
+            return CSSValueResolution(value: value, fullyResolved: true)
         }
         var output = ""
         var cursor = value.startIndex
@@ -4248,25 +4685,49 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
         return source.index(after: escaped)
     }
 
-    /// comment/string/escapeを除くCSS simple blockが正しく閉じるかを検査します。
+    /// 論理名（日本語）: CSS区切り文字検査関数
+    /// 処理概要: コメント、文字列、エスケープを除いたCSSの括弧を照合します。
+    /// - Parameter source: 検査するCSS値。
+    /// - Returns: 括弧と文字列が閉じている場合はtrue。
     private static func hasBalancedSourceTokens(_ source: String) -> Bool {
+        scanSyntax(source, collectKeywords: false).balanced
+    }
+
+    /// 論理名（日本語）: CSS構文走査関数
+    /// 処理概要: コメントと引用符を同じ規則で処理し、括弧の検査とat-keywordの収集をまとめます。
+    /// 不正な括弧より後にあるat-keywordも診断に含めます。
+    /// - Parameters:
+    ///   - source: CSS原文。
+    ///   - collectKeywords: スタイルシートの診断用にat-keywordも収集するか。
+    /// - Returns: 括弧の整合性と小文字に統一したat-keywordの集合。
+    private static func scanSyntax(
+        _ source: String, collectKeywords: Bool
+    ) -> (balanced: Bool, keywords: Set<String>) {
         var cursor = source.startIndex
         var closers: [Character] = []
+        var balanced = true
+        var keywords = Set<String>()
+        let bytes = source.utf8
         while cursor < source.endIndex {
+            // 通常の文字列は UTF-8 のまま進み、区切り・引用・エスケープだけを原文の文字境界で調べる。
+            switch Unicode.Scalar(bytes[cursor]) {
+            case "\"", "'", "(", ")", "/", "@", "[", "\\", "]", "{", "}":
+                break
+            default:
+                cursor = bytes.index(after: cursor)
+                continue
+            }
             let character = source[cursor]
             let next = source.index(after: cursor)
             if character == "/", next < source.endIndex, source[next] == "*" {
-                guard let close = source[next...].range(of: "*/")?.upperBound else { return false }
+                guard let close = source[next...].range(of: "*/")?.upperBound else { return (false, keywords) }
                 cursor = close
                 continue
             }
             if character == "\"" || character == "'" {
                 let end = quotedStringEnd(in: source, from: cursor)
-                guard end > cursor,
-                      end <= source.endIndex,
-                      source.index(before: end) < source.endIndex,
-                      source[source.index(before: end)] == character
-                else { return false }
+                guard end > cursor, end <= source.endIndex,
+                      source[source.index(before: end)] == character else { return (false, keywords) }
                 cursor = end
                 continue
             }
@@ -4276,49 +4737,21 @@ struct OpenGraphiteCSSSourceDocument: Equatable {
             }
             if let closer = simpleBlockCloser(for: character) {
                 closers.append(closer)
-            } else if [")", "]", "}"].contains(character) {
-                guard closers.last == character else { return false }
-                closers.removeLast()
+            } else if character == ")" || character == "]" || character == "}" {
+                if closers.last == character {
+                    closers.removeLast()
+                } else if collectKeywords {
+                    balanced = false
+                } else {
+                    return (false, keywords)
+                }
+            } else if collectKeywords, character == "@",
+                      let identifier = OpenGraphiteCSSIdentifier.consume(in: source, from: next, upperBound: source.endIndex) {
+                keywords.insert(identifier.value.lowercased())
             }
             cursor = next
         }
-        return closers.isEmpty
-    }
-
-    /// comment/string/escape外の`@keyword` tokenをcase-insensitiveに検出します。
-    private static func containsAtKeyword(_ expectedName: String, in source: String) -> Bool {
-        var cursor = source.startIndex
-        while cursor < source.endIndex {
-            let character = source[cursor]
-            let next = source.index(after: cursor)
-            if character == "/", next < source.endIndex, source[next] == "*" {
-                guard let close = source[next...].range(of: "*/")?.upperBound else { return false }
-                cursor = close
-                continue
-            }
-            if character == "\"" || character == "'" {
-                cursor = quotedStringEnd(in: source, from: cursor)
-                continue
-            }
-            if character == "\\" {
-                cursor = escapeEnd(in: source, at: cursor, upperBound: source.endIndex)
-                continue
-            }
-            guard character == "@" else {
-                cursor = next
-                continue
-            }
-            let nameStart = next
-            if let identifier = OpenGraphiteCSSIdentifier.consume(
-                in: source,
-                from: nameStart,
-                upperBound: source.endIndex
-            ), identifier.value.caseInsensitiveCompare(expectedName) == .orderedSame {
-                return true
-            }
-            cursor = next
-        }
-        return false
+        return (balanced && closers.isEmpty, keywords)
     }
 }
 
@@ -4333,24 +4766,146 @@ enum OpenGraphiteCSSSelector {
     ///   - element: 対象 DOM element。
     /// - Returns: selector が element に一致する場合は `true`。
     static func matches(_ selector: String, element: OpenGraphiteCSSDOMElement) -> Bool {
+        matcher(for: selector)(element)
+    }
+
+    typealias Matcher = (OpenGraphiteCSSDOMElement) -> Bool
+
+    /// 論理名（日本語）: セレクター候補索引キー
+    /// 概要: 右端の要素が必ず満たす標準DOM条件で候補を絞ります。疑似クラス内や祖先の条件は含めません。
+    ///
+    /// 定義内容:
+    /// - `tag`: 小文字化した要素名。
+    /// - `className`: 必須のclass token。
+    /// - `attribute`: IDまたは大文字小文字を区別する属性の完全一致。
+    enum LookupKey: Hashable {
+        case tag(String)
+        case className(String)
+        case attribute(String, String)
+    }
+
+    private static let supportedSimplePseudos: Set<String> = [
+        "root", "scope", "first-child", "last-child", "only-child",
+        "first-of-type", "last-of-type", "only-of-type",
+        "disabled", "enabled", "hover", "focus", "focus-visible", "focus-within",
+        "active", "visited", "link", "checked", "indeterminate", "placeholder-shown",
+        "required", "optional", "valid", "invalid", "in-range", "out-of-range",
+        "read-only", "read-write", "target", "fullscreen", "open", "modal",
+        "popover-open", "defined"
+    ]
+    private static let supportedFunctionalPseudos: Set<String> = [
+        "not", "is", "where", "lang", "nth-child", "nth-last-child",
+        "nth-of-type", "nth-last-of-type"
+    ]
+
+    /// 論理名（日本語）: セレクターの適用先
+    /// 概要: 通常要素、Shadow DOM 境界を越える宣言、実要素を持たない生成ボックスを区別します。
+    enum Target {
+        case element
+        case host
+        case part(origin: String, names: Set<String>)
+        case slotted(origin: String, argument: String)
+        case generated
+    }
+
+    /// 論理名（日本語）: コンパイル済みセレクター
+    /// 概要: 適用先と照合関数を共有し、対象の要素とは別に part の公開元と slot の割当元を照合します。
+    final class Compiled {
+        let specificity: OpenGraphiteCSSSpecificity
+        let matches: Matcher
+        let key: LookupKey?
+        let target: Target?
+        let matchesOrigin: Matcher?
+
+        /// 論理名（日本語）: セレクター照合準備関数
+        /// 処理概要: DOM 検索キーは宣言を受ける要素だけから取得します。
+        ///
+        /// - Parameter selector: カンマで分割済みのセレクター。
+        init(_ selector: String) {
+            var lookup: LookupKey?
+            specificity = OpenGraphiteCSSSelector.specificity(of: selector)
+            target = OpenGraphiteCSSSelector.target(of: selector)
+            switch target {
+            case .part(let origin, let names):
+                matchesOrigin = OpenGraphiteCSSSelector.matcher(for: origin)
+                matches = { element in
+                    guard let part = element.attributes["part"] else { return false }
+                    return names.isSubset(of: part.split(whereSeparator: isHTMLASCIIWhitespace).map(String.init))
+                }
+            case .slotted(let origin, let argument):
+                matchesOrigin = OpenGraphiteCSSSelector.matcher(for: origin)
+                matches = OpenGraphiteCSSSelector.compoundMatcher(argument, key: &lookup)
+            case .generated:
+                matchesOrigin = nil
+                matches = { _ in false }
+            case .element, .host, nil:
+                matchesOrigin = nil
+                matches = OpenGraphiteCSSSelector.matcher(for: selector, key: &lookup)
+            }
+            key = lookup
+        }
+    }
+
+    private static let selectorCache: NSCache<NSData, Compiled> = {
+        let cache = NSCache<NSData, Compiled>()
+        cache.countLimit = 4096
+        cache.totalCostLimit = 256 * 1024
+        return cache
+    }()
+
+    /// 論理名（日本語）: 解析済みセレクター取得関数
+    /// 処理概要: 宣言値だけが変化したときに、原文が完全に一致するセレクターの再解析を省きます。
+    /// - Parameter selector: 対象のセレクター原文。
+    /// - Returns: 詳細度、必須条件、照合処理。
+    static func compiled(_ selector: String) -> Compiled {
+        let key = Data(selector.utf8) as NSData
+        if let cached = selectorCache.object(forKey: key) { return cached }
+        let compiled = Compiled(selector)
+        selectorCache.setObject(compiled, forKey: key, cost: key.length)
+        return compiled
+    }
+
+    /// 論理名（日本語）: セレクター照合処理生成関数
+    /// 処理概要: 結合子、識別子、属性条件を一度だけ解析し、同じ文書内の要素間で共有します。
+    ///
+    /// - Parameter selector: 正本のセレクター。
+    /// - Returns: 右端の条件から評価する照合処理。
+    static func matcher(for selector: String) -> Matcher {
+        var key: LookupKey?
+        return matcher(for: selector, key: &key)
+    }
+
+    /// 論理名（日本語）: 候補索引付きセレクター照合処理生成関数
+    /// 処理概要: 右端の複合セレクターを解析するときだけ、要素から逆引きできる必須条件を取り出します。
+    ///
+    /// - Parameters:
+    ///   - selector: 正本のセレクター。
+    ///   - key: 逆引きできる条件。条件がなければnil。
+    /// - Returns: 結合子を含めたすべての条件を検査する処理。
+    static func matcher(for selector: String, key: inout LookupKey?) -> Matcher {
+        key = nil
         let normalized = selector.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalized.isEmpty else { return false }
-        if let split = rightmostCombinator(in: normalized) {
-            guard matchesCompound(split.right, element: element) else { return false }
-            switch split.combinator {
-            case ">":
-                guard let parent = element.ancestors.first else { return false }
-                return matches(split.left, element: parent)
-            case "+":
-                guard let sibling = element.previousSiblings.first else { return false }
-                return matches(split.left, element: sibling)
+        guard let split = rightmostCombinator(in: normalized) else {
+            return compoundMatcher(normalized, key: &key)
+        }
+        let matchesLeft = matcher(for: split.left)
+        let matchesRight = compoundMatcher(split.right, key: &key)
+        let combinator = split.combinator
+        return { element in
+            guard matchesRight(element) else { return false }
+            switch combinator {
+            case ">": return element.ancestors.first.map(matchesLeft) ?? false
+            case "+": return element.previousSibling.map(matchesLeft) ?? false
             case "~":
-                return element.previousSiblings.contains { matches(split.left, element: $0) }
-            default:
-                return element.ancestors.contains { matches(split.left, element: $0) }
+                var sibling = element.previousSibling
+                while let current = sibling {
+                    if matchesLeft(current) { return true }
+                    sibling = current.previousSibling
+                }
+                return false
+            default: return element.ancestors.contains(where: matchesLeft)
             }
         }
-        return matchesCompound(normalized, element: element)
     }
 
     /// 論理名（日本語）: CSS selector詳細度算出関数
@@ -4379,7 +4934,18 @@ enum OpenGraphiteCSSSelector {
                 let next = selector.index(after: index)
                 if next < selector.endIndex, selector[next] == ":" {
                     result.types += 1
-                    index = consumeIdentifier(in: selector, after: next)
+                    let nameEnd = consumeIdentifier(in: selector, after: next)
+                    index = nameEnd
+                    if nameEnd < selector.endIndex, selector[nameEnd] == "(" {
+                        let end = consumeBalanced(in: selector, from: nameEnd, open: "(", close: ")")
+                        let start = selector.index(after: nameEnd)
+                        let close = selector.index(before: end)
+                        let name = decodedIdentifier(in: selector, range: selector.index(after: next)..<nameEnd)
+                        if name?.lowercased() == "slotted", start < close {
+                            result = result + specificity(of: String(selector[start..<close]))
+                        }
+                        index = end
+                    }
                 } else {
                     let nameEnd = consumeIdentifier(in: selector, after: index)
                     let name = decodedIdentifier(
@@ -4396,6 +4962,7 @@ enum OpenGraphiteCSSSelector {
                             result = result + maximum
                         } else if name != "where" {
                             result.classes += 1
+                            if name == "host" { result = result + specificity(of: argument) }
                         }
                         index = end
                     } else {
@@ -4437,19 +5004,16 @@ enum OpenGraphiteCSSSelector {
     /// - Parameter selector: authored selector list中の単一selector。
     /// - Returns: sibling/structural selectorを含めheadless matcherで意味を失わず評価できる場合は`true`。
     static func isSupportedForHeadlessMatching(_ selector: String) -> Bool {
-        let supportedSimplePseudos: Set<String> = [
-            "root", "scope", "first-child", "last-child", "only-child",
-            "first-of-type", "last-of-type", "only-of-type",
-            "disabled", "enabled", "hover", "focus", "focus-visible", "focus-within",
-            "active", "visited", "link", "checked", "indeterminate", "placeholder-shown",
-            "required", "optional", "valid", "invalid", "in-range", "out-of-range",
-            "read-only", "read-write", "target", "fullscreen", "open", "modal",
-            "popover-open", "defined"
-        ]
-        let supportedFunctionalPseudos: Set<String> = [
-            "not", "is", "where", "lang", "nth-child", "nth-last-child",
-            "nth-of-type", "nth-last-of-type"
-        ]
+        target(of: selector) != nil
+    }
+
+    /// 論理名（日本語）: CSS適用先解析関数
+    /// 処理概要: 引用・エスケープ・入れ子を尊重し、要素に宣言が届く経路を構文から判定します。
+    ///
+    /// - Parameter selector: カンマで分割済みのセレクター。
+    /// - Returns: 対応する適用先。評価できない構文は nil。
+    private static func target(of selector: String) -> Target? {
+        var selectsHost = false
         var cursor = selector.startIndex
         while cursor < selector.endIndex {
             if let commentEnd = commentEnd(in: selector, at: cursor) {
@@ -4475,52 +5039,113 @@ enum OpenGraphiteCSSSelector {
                 }
                 continue
             }
-            if character == "&" { return false }
+            if character == "&" { return nil }
             if character == "|" {
                 let next = selector.index(after: cursor)
-                if next < selector.endIndex, selector[next] == "|" { return false }
+                if next < selector.endIndex, selector[next] == "|" { return nil }
             }
             guard character == ":" else {
                 cursor = selector.index(after: cursor)
                 continue
             }
-            let nameStart = selector.index(after: cursor)
-            guard nameStart < selector.endIndex, selector[nameStart] != ":" else { return false }
+            let next = selector.index(after: cursor)
+            guard next < selector.endIndex else { return nil }
+            let pseudoElement = selector[next] == ":"
+            let nameStart = pseudoElement ? selector.index(after: next) : next
+            guard nameStart < selector.endIndex else { return nil }
             let nameEnd = consumeIdentifierStartingAt(in: selector, index: nameStart)
             guard nameEnd > nameStart,
                   let name = decodedIdentifier(in: selector, range: nameStart..<nameEnd)?.lowercased()
-            else { return false }
+            else { return nil }
+            var argument: String?
+            var end = nameEnd
             if nameEnd < selector.endIndex, selector[nameEnd] == "(" {
-                guard supportedFunctionalPseudos.contains(name) else { return false }
-                let end = consumeBalanced(in: selector, from: nameEnd, open: "(", close: ")")
-                guard end > nameEnd, selector.index(before: end) < selector.endIndex else { return false }
-                let argumentStart = selector.index(after: nameEnd)
-                let argumentEnd = selector.index(before: end)
-                let argument = String(selector[argumentStart..<argumentEnd])
+                end = consumeBalanced(in: selector, from: nameEnd, open: "(", close: ")")
+                let start = selector.index(after: nameEnd)
+                let close = selector.index(before: end)
+                guard start < close, selector[close] == ")" else { return nil }
+                argument = String(selector[start..<close]).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard argument?.isEmpty == false else { return nil }
+            }
+            if pseudoElement {
+                guard nextNonTriviaCharacter(in: selector, from: end) == nil else { return nil }
+                switch name {
+                case "before", "after":
+                    return argument == nil ? .generated : nil
+                case "slotted", "part":
+                    guard let argument else { return nil }
+                    var origin = String(selector[..<cursor])
+                    if origin.last.map({ OpenGraphiteCSSIdentifier.isCSSWhitespace($0) || ">+~".contains($0) }) ?? true {
+                        origin += "*"
+                    }
+                    if name == "slotted" {
+                        guard isSupportedCompound(argument) else { return nil }
+                        return .slotted(origin: origin, argument: argument)
+                    }
+                    var names = Set<String>()
+                    for token in argument.split(whereSeparator: isHTMLASCIIWhitespace) {
+                        let name = String(token)
+                        guard name != "-", name.first?.isNumber == false,
+                              !name.hasPrefix("-") || name.dropFirst().first?.isNumber == false,
+                              let decoded = OpenGraphiteCSSIdentifier.decode(in: name, range: name.startIndex..<name.endIndex)
+                        else { return nil }
+                        names.insert(decoded)
+                    }
+                    return names.isEmpty ? nil : .part(origin: origin, names: names)
+                default:
+                    return nil
+                }
+            }
+            if name == "host" {
+                guard cursor == selector.startIndex, argument.map(isSupportedCompound) ?? true else { return nil }
+                selectsHost = rightmostCombinator(in: selector) == nil
+            } else if let argument {
+                guard supportedFunctionalPseudos.contains(name) else { return nil }
                 if ["not", "is", "where"].contains(name),
-                   !splitSelectorList(argument).allSatisfy({ isSupportedForHeadlessMatching($0) }) {
-                    return false
+                   !splitSelectorList(argument).allSatisfy({
+                       if case .element = target(of: $0) { return true }
+                       return false
+                   }) {
+                    return nil
                 }
                 if ["nth-child", "nth-last-child"].contains(name),
                    argument.range(
                     of: #"\s+of\s+"#,
                     options: [.regularExpression, .caseInsensitive]
                    ) != nil {
-                    return false
+                    return nil
                 }
-                cursor = end
             } else {
-                guard supportedSimplePseudos.contains(name) else { return false }
-                cursor = nameEnd
+                guard supportedSimplePseudos.contains(name) else { return nil }
             }
+            cursor = end
         }
-        return true
+        return selectsHost ? .host : .element
     }
 
-    private static func matchesCompound(_ compound: String, element: OpenGraphiteCSSDOMElement) -> Bool {
+    /// 論理名（日本語）: 単一複合セレクター検証関数
+    /// 処理概要: :host() と ::slotted() の引数にリスト、結合子、未知の疑似要素を許可しません。
+    ///
+    /// - Parameter argument: 関数引数の原文。
+    /// - Returns: 単一の有効な複合セレクターであれば true。
+    private static func isSupportedCompound(_ argument: String) -> Bool {
+        guard !argument.isEmpty, splitSelectorList(argument) == [argument],
+              rightmostCombinator(in: argument) == nil,
+              case .element = target(of: argument) else { return false }
+        var key: LookupKey?
+        return validatedCompoundMatcher(argument, key: &key) != nil
+    }
+
+    private static func compoundMatcher(_ compound: String, key: inout LookupKey?) -> Matcher {
+        validatedCompoundMatcher(compound, key: &key) ?? { _ in false }
+    }
+
+    private static func validatedCompoundMatcher(_ compound: String, key: inout LookupKey?) -> Matcher? {
+        var tests: [Matcher] = []
         var index = compound.startIndex
         var consumedType = false
         var matchedToken = false
+        var usesHost = false
         while index < compound.endIndex {
             let character = compound[index]
             if let commentEnd = commentEnd(in: compound, at: index) {
@@ -4542,8 +5167,9 @@ enum OpenGraphiteCSSSelector {
                 guard let value = decodedIdentifier(
                     in: compound,
                     range: compound.index(after: index)..<end
-                ) else { return false }
-                guard element.id == value else { return false }
+                ) else { return nil }
+                if !value.isEmpty { key = .attribute("id", value) }
+                tests.append { $0.id == value }
                 consumedType = true
                 matchedToken = true
                 index = end
@@ -4554,8 +5180,9 @@ enum OpenGraphiteCSSSelector {
                 guard let value = decodedIdentifier(
                     in: compound,
                     range: compound.index(after: index)..<end
-                ) else { return false }
-                guard element.classNames.contains(value) else { return false }
+                ) else { return nil }
+                key = .className(value)
+                tests.append { $0.classNames.contains(value) }
                 consumedType = true
                 matchedToken = true
                 index = end
@@ -4563,10 +5190,14 @@ enum OpenGraphiteCSSSelector {
             }
             if character == "[" {
                 let end = consumeBalanced(in: compound, from: index, open: "[", close: "]")
-                guard end > index else { return false }
+                guard end > index else { return nil }
                 let start = compound.index(after: index)
                 let close = compound.index(before: end)
-                guard matchesAttribute(String(compound[start..<close]), element: element) else { return false }
+                guard start <= close, let attribute = parsedAttributeSelector(String(compound[start..<close])) else { return nil }
+                if attribute.operation == "=", attribute.modifier != "i", let value = attribute.value {
+                    key = .attribute(attribute.name, value)
+                }
+                tests.append { matchesAttribute(attribute, element: $0) }
                 consumedType = true
                 matchedToken = true
                 index = end
@@ -4574,10 +5205,10 @@ enum OpenGraphiteCSSSelector {
             }
             if character == ":" {
                 let next = compound.index(after: index)
-                if next < compound.endIndex, compound[next] == ":" { return false }
+                if next < compound.endIndex, compound[next] == ":" { return nil }
                 let nameEnd = consumeIdentifier(in: compound, after: index)
                 guard let name = decodedIdentifier(in: compound, range: next..<nameEnd)?.lowercased()
-                else { return false }
+                else { return nil }
                 var argument: String?
                 var end = nameEnd
                 if nameEnd < compound.endIndex, compound[nameEnd] == "(" {
@@ -4586,7 +5217,28 @@ enum OpenGraphiteCSSSelector {
                     let argumentEnd = compound.index(before: end)
                     argument = argumentStart <= argumentEnd ? String(compound[argumentStart..<argumentEnd]) : ""
                 }
-                guard matchesPseudo(name, argument: argument, element: element) else { return false }
+                switch name {
+                case "is", "where", "not":
+                    let alternatives = argument.map { splitSelectorList($0).map(matcher(for:)) } ?? []
+                    tests.append { element in
+                        alternatives.contains { $0(element) } != (name == "not")
+                    }
+                case "host":
+                    let host = argument.map { argument in
+                        var hostKey: LookupKey?
+                        return compoundMatcher(argument, key: &hostKey)
+                    }
+                    usesHost = true
+                    tests.append { element in
+                        guard element.isShadowHost else { return false }
+                        guard let host else { return true }
+                        var subject = element
+                        subject.isShadowHost = false
+                        return host(subject)
+                    }
+                default:
+                    tests.append { [argument] in matchesPseudo(name, argument: argument, element: $0) }
+                }
                 consumedType = true
                 matchedToken = true
                 index = end
@@ -4595,22 +5247,31 @@ enum OpenGraphiteCSSSelector {
             if !consumedType && isIdentifierCharacter(character) {
                 let end = consumeIdentifierStartingAt(in: compound, index: index)
                 guard let name = decodedIdentifier(in: compound, range: index..<end)?.lowercased()
-                else { return false }
-                guard name == element.tagName else { return false }
+                else { return nil }
+                key = .tag(name)
+                tests.append { $0.tagName == name }
                 consumedType = true
                 matchedToken = true
                 index = end
                 continue
             }
-            return false
+            return nil
         }
-        return matchedToken
+        guard matchedToken else { return nil }
+        let match: Matcher = tests.count == 1 ? tests[0] : { element in tests.allSatisfy { $0(element) } }
+        if usesHost { return match }
+        return { !$0.isShadowHost && match($0) }
     }
 
-    private static func matchesAttribute(_ source: String, element: OpenGraphiteCSSDOMElement) -> Bool {
-        guard let selector = parsedAttributeSelector(source),
-              let actual = element.attributes[selector.name]
-        else { return false }
+    /// 論理名（日本語）: 解析済み属性セレクター照合関数
+    /// 処理概要: 属性値と演算子、大小文字の指定を使って照合します。
+    ///
+    /// - Parameters:
+    ///   - selector: 解析済みの属性条件。
+    ///   - element: 照合先の要素。
+    /// - Returns: 条件を満たせば true。
+    private static func matchesAttribute(_ selector: CSSAttributeSelector, element: OpenGraphiteCSSDOMElement) -> Bool {
+        guard let actual = element.attributes[selector.name] else { return false }
         guard let operation = selector.operation,
               let expected = selector.value
         else { return true }
@@ -4827,11 +5488,6 @@ enum OpenGraphiteCSSSelector {
                 .replacingOccurrences(of: "_", with: "-")
                 .lowercased()
             return !requested.isEmpty && (element.language == requested || element.language.hasPrefix(requested + "-"))
-        case "not": return !(argument.map { splitSelectorList($0).contains { matches($0, element: element) } } ?? false)
-        case "is", "where": return argument.map { splitSelectorList($0).contains { matches($0, element: element) } } ?? false
-        case "host":
-            guard element.tagName.contains("-") else { return false }
-            return argument.map { matchesCompound($0, element: element) } ?? true
         case "disabled":
             return element.attributes.keys.contains("disabled") || element.attributes["aria-disabled"] == "true"
         case "enabled":
@@ -5072,6 +5728,19 @@ private struct OpenGraphiteCSSSourceParser {
     let source: String
     var ruleOrder = 0
     var declarationOrder = 0
+    var offsetIndex: String.Index?
+    var characterOffset = 0
+
+    /// 論理名（日本語）: CSS文字位置変換関数
+    /// 処理概要: 解析順に直前の位置からの差を加算し、Unicodeを含む原文の文字単位の位置を返します。
+    ///
+    /// - Parameter index: 解析中の文字列位置。
+    /// - Returns: 原文の先頭からの文字数。
+    private mutating func offset(of index: String.Index) -> Int {
+        characterOffset += source.distance(from: offsetIndex ?? source.startIndex, to: index)
+        offsetIndex = index
+        return characterOffset
+    }
 
     /// 論理名（日本語）: CSS source rule解析関数
     /// 処理概要: stylesheet全体を走査し、lossless source range付きstyle ruleを返します。
@@ -5109,15 +5778,18 @@ private struct OpenGraphiteCSSSourceParser {
                     rules.append(contentsOf: parseRules(in: bodyRange, contexts: contexts + [atRule]))
                 }
             } else if !prelude.isEmpty {
+                let ruleStart = offset(of: cursor)
+                let bodyStartOffset = offset(of: bodyStart)
                 let declarations = parseDeclarations(in: bodyRange)
+                let bodyEnd = offset(of: close)
                 rules.append(
                     OpenGraphiteCSSSourceRule(
                         selectorText: prelude,
                         selectors: OpenGraphiteCSSSelector.splitSelectorList(prelude),
                         declarations: declarations,
                         atRules: contexts,
-                        range: source.offset(of: cursor)..<source.offset(of: source.index(after: close)),
-                        bodyRange: source.offset(of: bodyStart)..<source.offset(of: close),
+                        range: ruleStart..<offset(of: source.index(after: close)),
+                        bodyRange: bodyStartOffset..<bodyEnd,
                         sourceOrder: ruleOrder
                     )
                 )
@@ -5150,13 +5822,16 @@ private struct OpenGraphiteCSSSourceParser {
                     in: valueStart..<valueUpperBound
                 ).upperBound
                 let value = String(source[valueStart..<valueEnd])
+                let declarationStart = offset(of: cursor)
+                let valueStartOffset = offset(of: valueStart)
+                let valueEndOffset = offset(of: valueEnd)
                 declarations.append(
                     OpenGraphiteCSSSourceDeclaration(
                         name: normalizedName,
                         value: value,
                         important: priorityRange != nil,
-                        range: source.offset(of: cursor)..<source.offset(of: semicolonEnd),
-                        valueRange: source.offset(of: valueStart)..<source.offset(of: valueEnd),
+                        range: declarationStart..<offset(of: semicolonEnd),
+                        valueRange: valueStartOffset..<valueEndOffset,
                         sourceOrder: declarationOrder
                     )
                 )
@@ -5226,7 +5901,16 @@ private struct OpenGraphiteCSSSourceParser {
         var depth = 1
         var quote: Character?
         var inComment = false
+        let bytes = source.utf8
         while cursor < upperBound {
+            // 通常の文字列は UTF-8 のまま進み、区切り・引用・エスケープだけを原文の文字境界で調べる。
+            switch Unicode.Scalar(bytes[cursor]) {
+            case "\"", "'", "*", "/", "\\", "{", "}":
+                break
+            default:
+                cursor = bytes.index(after: cursor)
+                continue
+            }
             let character = source[cursor]
             let next = source.index(after: cursor)
             if inComment {
@@ -5517,15 +6201,6 @@ private struct OpenGraphiteCSSSourceParser {
 }
 
 private extension String {
-    /// 論理名（日本語）: 文字列offset変換関数
-    /// 処理概要: 文字列indexを先頭からのoffsetへ変換します。
-    ///
-    /// - Parameter index: 変換する文字列index。
-    /// - Returns: `startIndex`からのoffset。
-    func offset(of index: String.Index) -> Int {
-        distance(from: startIndex, to: index)
-    }
-
     /// 論理名（日本語）: offset範囲部分文字列取得関数
     /// 処理概要: 先頭基準のoffset範囲に対応する部分文字列を返します。
     ///

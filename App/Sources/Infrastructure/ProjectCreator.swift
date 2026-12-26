@@ -28,7 +28,7 @@ enum ProjectCreationError: LocalizedError, Equatable {
 }
 
 /// 論理名（日本語）: プロジェクト作成器
-/// 概要: 新規 `.ogp` を作成し、既存 `public` がない場合だけ初期 HTML/CSS seed も生成します。
+/// 概要: 共有 CSS を補い、既存 `public` がない場合だけ初期 HTML と同名 CSS を生成します。
 ///
 /// プロパティ:
 /// - `cssLibrarySourceURL`: 新規 project へコピーする OpenGraphite.css の provider。
@@ -65,7 +65,7 @@ struct ProjectCreator {
         try createProject(
             at: requestedURL,
             projectRootURL: requestedURL.deletingLastPathComponent(),
-            copyCSSLibraryWhenPublicExists: false
+            copyCSSLibraryWhenPublicExists: true
         )
     }
 
@@ -104,31 +104,44 @@ struct ProjectCreator {
             throw ProjectCreationError.projectAlreadyExists(projectURL)
         }
 
+        guard OpenGraphiteHTMLDocument.isURL(cssURL, containedIn: projectRootURL),
+              OpenGraphiteHTMLDocument.isURL(publicDirectoryURL, containedIn: projectRootURL) else {
+            throw ProjectCreationError.pageCreationFailed("public または CSS がプロジェクト外を参照しています。")
+        }
         let publicAlreadyExists = fileManager.fileExists(atPath: publicDirectoryURL.path)
         let cssAlreadyExists = fileManager.fileExists(atPath: cssURL.path)
         let projectName = Self.projectName(from: projectURL)
         let repositoryRoot = Self.repositoryRoot(from: projectDirectoryURL, to: projectRootURL)
-        let shouldCopyCSSLibrary = !cssAlreadyExists && (!publicAlreadyExists || copyCSSLibraryWhenPublicExists)
+        guard cssAlreadyExists || !publicAlreadyExists || copyCSSLibraryWhenPublicExists else {
+            throw ProjectCreationError.missingCSSLibrarySource(cssURL)
+        }
+        var copiedCSSLibrary = false
 
         do {
             try fileManager.createDirectory(
                 at: projectDirectoryURL,
                 withIntermediateDirectories: true
             )
+            if !cssAlreadyExists {
+                try copyCSSLibrary(to: cssURL)
+                copiedCSSLibrary = true
+            }
             let project: OpenGraphiteProject
             if publicAlreadyExists {
-                if shouldCopyCSSLibrary {
-                    try copyCSSLibrary(to: cssURL)
+                let library = try String(contentsOf: cssURL, encoding: .utf8)
+                let inspection = OpenGraphiteCSSSourceDocument.provenanceInspection(library)
+                guard inspection.isComplete else {
+                    throw ProjectCreationError.pageCreationFailed(
+                        "\(cssURL.path) の CSS を評価できません。\(inspection.reasons.joined(separator: ", "))"
+                    )
                 }
                 project = Self.emptyProject(name: projectName, repositoryRoot: repositoryRoot)
             } else {
-                if shouldCopyCSSLibrary {
-                    try copyCSSLibrary(to: cssURL)
-                }
                 project = try createSeedProject(
                     name: projectName,
                     repositoryRoot: repositoryRoot,
                     projectURL: projectURL,
+                    projectRootURL: projectRootURL,
                     htmlURL: htmlURL,
                     cssURL: cssURL
                 )
@@ -142,7 +155,7 @@ struct ProjectCreator {
                 try? fileManager.removeItem(at: htmlURL)
                 try? fileManager.removeItem(at: companionCSSURL)
             }
-            if shouldCopyCSSLibrary {
+            if copiedCSSLibrary {
                 try? fileManager.removeItem(at: cssURL)
             }
             throw error
@@ -156,6 +169,7 @@ struct ProjectCreator {
     ///   - name: project 表示名。
     ///   - repositoryRoot: `.ogp` から見た project root。
     ///   - projectURL: 作成中 `.ogp` URL。
+    ///   - projectRootURL: HTML と CSS の解決を許可するプロジェクトルート。
     ///   - htmlURL: 初期 HTML の作成先 URL。
     ///   - cssURL: OpenGraphite.css の URL。
     /// - Returns: 初期 page を持つ project manifest。
@@ -163,6 +177,7 @@ struct ProjectCreator {
         name: String,
         repositoryRoot: String?,
         projectURL: URL,
+        projectRootURL: URL,
         htmlURL: URL,
         cssURL: URL
     ) throws -> OpenGraphiteProject {
@@ -184,10 +199,7 @@ struct ProjectCreator {
             at: htmlURL,
             title: name,
             lang: "ja",
-            stylesheetPath: Self.relativePath(
-                from: htmlURL.deletingLastPathComponent(),
-                to: cssURL
-            ),
+            projectStylesheets: .init(rootURL: projectRootURL, libraryURL: cssURL),
             bodyHTML: Self.initialBodyHTML(projectName: name),
             overwrite: false
         )
@@ -246,7 +258,7 @@ struct ProjectCreator {
             at: destinationURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        try fileManager.copyItem(at: sourceURL, to: destinationURL)
+        try fileManager.copyItem(at: sourceURL.resolvingSymlinksInPath(), to: destinationURL)
     }
 
     /// 論理名（日本語）: プロジェクトmanifest保存関数

@@ -31,6 +31,28 @@ struct OpenGraphiteSelectionOverlayFrame: Equatable {
     var rect: CGRect
 }
 
+/// 論理名（日本語）: キャンバス倍率モデル
+/// 概要: 通常表示と Focus で倍率を共有し、ズーム中の通知をキャンバスのみに届けます。
+///
+/// プロパティ:
+/// - `zoom`: 原寸を 1 とした表示倍率。
+@MainActor
+final class CanvasMagnification: ObservableObject {
+    @Published var zoom: Double = 0.72
+}
+
+/// 論理名（日本語）: 選択枠の表示状態
+/// 概要: 操作中の実測値を選択中カードの枠だけに通知し、Inspector や他ページへの再描画を避けます。
+///
+/// プロパティ:
+/// - `frame`: 選択中の要素群の実測矩形。
+/// - `drag`: WebView 内のドラッグ中だけ使う矩形。
+@MainActor
+final class CanvasSelectionGeometry: ObservableObject {
+    @Published fileprivate(set) var frame: OpenGraphiteSelectionOverlayFrame?
+    @Published fileprivate(set) var drag: OpenGraphiteNodeDragPreview?
+}
+
 /// 論理名（日本語）: フォーカスプレビュー対象
 /// 概要: 右クリックで単独表示する HTML object または page 全体と、その表示範囲を通常選択から独立して保持するセッション状態です。
 ///
@@ -225,9 +247,7 @@ private enum OpenGraphiteNodeSourceIndexBuilder {
     /// - Parameter request: project、target、media、参照componentを固定した入力。
     /// - Returns: WebCanvas payloadのsource provenance補完に使う索引。
     static func build(_ request: NodeSourceIndexRequest) -> CurrentSourceNodeIndexes {
-        guard let html = try? String(contentsOf: request.targetHTMLURL, encoding: .utf8) else {
-            return .empty
-        }
+        guard !Task.isCancelled else { return .empty }
         let contract = OpenGraphiteContract.loadDefault(startingAt: request.projectRootURL)
         let core = OpenGraphiteAgentCore(contract: contract)
         var byInternalID = componentNodes(
@@ -235,6 +255,7 @@ private enum OpenGraphiteNodeSourceIndexBuilder {
             contract: contract,
             core: core
         )
+        guard !Task.isCancelled else { return .empty }
         var bySelector: [String: OpenGraphiteAgentNode] = [:]
         var ambiguousSelectors: Set<String> = []
         var byBrowserDOMPath: [String: OpenGraphiteAgentNode] = [:]
@@ -249,6 +270,7 @@ private enum OpenGraphiteNodeSourceIndexBuilder {
            ) {
             currentNodes = graph.nodes
         } else {
+            guard let html = try? String(contentsOf: request.targetHTMLURL, encoding: .utf8) else { return .empty }
             let companionCSS = try? OpenGraphiteCompanionCSSDocument.existing(forHTMLURL: request.targetHTMLURL)
             currentNodes = OpenGraphiteHTMLDocument(html: html).nodes(
                 companionCSS: companionCSS,
@@ -258,11 +280,14 @@ private enum OpenGraphiteNodeSourceIndexBuilder {
             )
         }
 
-        let internalIDCounts = Dictionary(
-            grouping: currentNodes.filter { !$0.internalID.isEmpty },
-            by: \.internalID
-        ).mapValues(\.count)
-        currentNodes.forEach { node in
+        guard !Task.isCancelled else { return .empty }
+        var internalIDCounts: [String: Int] = [:]
+        for node in currentNodes where !node.internalID.isEmpty {
+            internalIDCounts[node.internalID, default: 0] += 1
+        }
+        let browserPaths = browserDOMPathsBySourceDOMPath(for: currentNodes)
+        currentNodes.forEach { source in
+            let node = indexedNode(source)
             if !node.internalID.isEmpty, internalIDCounts[node.internalID] == 1 {
                 byInternalID[node.internalID] = node
             } else if !node.internalID.isEmpty {
@@ -276,9 +301,6 @@ private enum OpenGraphiteNodeSourceIndexBuilder {
                     ambiguousKeys: &ambiguousSelectors
                 )
             }
-        }
-        let browserPaths = browserDOMPathsBySourceDOMPath(for: currentNodes)
-        currentNodes.forEach { node in
             guard let browserPath = browserPaths[node.locator.domPath] else { return }
             insertUnique(
                 node,
@@ -305,6 +327,7 @@ private enum OpenGraphiteNodeSourceIndexBuilder {
         else { return [:] }
         var result: [String: OpenGraphiteAgentNode] = [:]
         for component in request.components where component.htmlURL.standardizedFileURL != request.targetHTMLURL.standardizedFileURL {
+            guard !Task.isCancelled else { return [:] }
             guard let html = try? String(contentsOf: component.htmlURL, encoding: .utf8) else { continue }
             let isReferenced = request.key.referencedComponentIDs.contains { html.contains($0) }
                 || request.key.referencedSourceNodeIDs.contains { html.contains($0) }
@@ -327,10 +350,21 @@ private enum OpenGraphiteNodeSourceIndexBuilder {
             }
             nodes.forEach { node in
                 guard !node.internalID.isEmpty, node.referenceStability == .stable else { return }
-                result[node.internalID] = node
+                result[node.internalID] = indexedNode(node)
             }
         }
         return result
+    }
+
+    /// 論理名（日本語）: 表示用ノードの軽量化関数
+    /// 処理概要: 正本解析用の宣言履歴と解決値を表示用索引の寿命まで保持せず、表示と競合確認に必要な宣言は残します。
+    /// - Parameter source: 正本解析が返したノード。
+    /// - Returns: 表示用索引に格納するノード。
+    private static func indexedNode(_ source: OpenGraphiteAgentNode) -> OpenGraphiteAgentNode {
+        var node = source
+        node.cssSourceTrace = [:]
+        node.cssResolvedValues = [:]
+        return node
     }
 
     /// source DOM pathをbrowserのimplicit container込みpathへ投影します。
@@ -560,7 +594,7 @@ struct OpenGraphiteProjectMigrationPreview: Equatable, Identifiable {
 /// - `nodes`: WebView から抽出された編集ノード一覧。
 /// - `selectedNodeID`: 選択中ノードのWebCanvas selection key。annotation済みID、session reference、placement clone用合成IDを区別します。
 /// - `selectedNodeIDs`: Sidebar Layers 上で同時選択されている node ID 一覧。
-/// - `zoom`: キャンバス表示倍率。
+/// - `magnification`: キャンバス表示倍率の共有モデル。
 /// - `activeTool`: キャンバス上の選択ツール。
 /// - `previewDisplayMode`: 中央キャンバスの通常/フロー表示モード。
 /// - `focusedPreviewTarget`: 右クリックで単独表示している object のセッション状態。
@@ -609,6 +643,8 @@ final class EditorStore: ObservableObject {
     @Published private(set) var nodes: [OpenGraphiteNode] = [] {
         didSet {
             if nodes.isEmpty {
+                nodeIndexByID = [:]
+                layerPayloadIndexByID = [:]
                 cssVariableBaselinesByInternalID = [:]
                 selectionOverlayFrame = nil
                 nodeSourceIndexTask?.cancel()
@@ -623,6 +659,7 @@ final class EditorStore: ObservableObject {
     @Published var selectedNodeID: String? {
         didSet {
             guard oldValue != selectedNodeID else { return }
+            pendingFontSelection = nil
             if selectedNodeID != nil {
                 selectedCanvasAnnotationID = nil
             }
@@ -634,14 +671,21 @@ final class EditorStore: ObservableObject {
         }
     }
     @Published private(set) var selectedNodeIDs: Set<String> = []
-    @Published var zoom: Double = 0.72
+    let magnification = CanvasMagnification()
     @Published var statusMessage = "HTMLを正本として開きます。"
     @Published var lastError: String?
     @Published var activeTool: CanvasTool = .select
     @Published var previewDisplayMode: OpenGraphitePreviewDisplayMode = .normal
     @Published private(set) var focusedPreviewTarget: OpenGraphiteFocusedPreviewTarget?
-    @Published private(set) var selectionOverlayFrame: OpenGraphiteSelectionOverlayFrame?
-    @Published private(set) var nodeDragPreview: OpenGraphiteNodeDragPreview?
+    let selectionGeometry = CanvasSelectionGeometry()
+    private(set) var selectionOverlayFrame: OpenGraphiteSelectionOverlayFrame? {
+        get { selectionGeometry.frame }
+        set { if selectionGeometry.frame != newValue { selectionGeometry.frame = newValue } }
+    }
+    private(set) var nodeDragPreview: OpenGraphiteNodeDragPreview? {
+        get { selectionGeometry.drag }
+        set { if selectionGeometry.drag != newValue { selectionGeometry.drag = newValue } }
+    }
     @Published private(set) var hoveredStaticFlowSource: OpenGraphiteStaticFlowSourceHover?
     @Published private(set) var cssMutation: CSSVariableMutation?
     @Published private(set) var cssVariablesMutation: CSSVariablesMutation?
@@ -667,11 +711,16 @@ final class EditorStore: ObservableObject {
     private var nodeSourceIndexTaskKey: NodeSourceIndexCacheKey?
     private var latestNodeSourceIndexKey: NodeSourceIndexCacheKey?
     private var latestLayerNodePayload: [[String: Any]] = []
+    // ID と順序は Layers 一覧の受信時だけ変わり、詳細や入力中の値は同じ位置へ上書きされる。
+    private var nodeIndexByID: [String: Int] = [:]
+    private var layerPayloadIndexByID: [String: Int] = [:]
     private var nodeDetailPayloadsByID: [String: [String: Any]] = [:]
     private(set) var nodeSourceIndexBuildCount = 0
 
     private let loader: ProjectLoader
     private let projectCreator: ProjectCreator
+    private let loadFontStylesheet: (URL) async throws -> String
+    private var pendingFontSelection: UUID?
     private let sampleProjectLocator: SampleProjectLocator
     private let currentProjectStore: OpenGraphiteCurrentProjectStore?
     private var mutationSequence = 0
@@ -689,9 +738,17 @@ final class EditorStore: ObservableObject {
     private var selectedNodeSelectionAnchorID: String?
     private var isApplyingNodeRangeSelection = false
     private var isApplyingCanvasAnnotationMultiSelection = false
+    private let monitorsExternalChanges: Bool
+    private var dependencyIndex: DependencyIndex?
+    private var pendingExternalChanges: Set<URL> = []
+    private var deferredPageChanges: Set<URL> = []
+    private var deferredReloads: Set<URL> = []
+    private var externalChangeTask: Task<Void, Never>?
     private var pageChangeMonitorsByURL: [URL: OpenGraphiteFileChangeMonitor] = [:]
     private var dependencyChangeMonitorsByURL: [URL: OpenGraphiteFileChangeMonitor] = [:]
-    private let projectChangeMonitor = OpenGraphiteFileChangeMonitor()
+    private var creationWatches: [URL: (monitor: OpenGraphiteFileChangeMonitor, files: Set<URL>)] = [:]
+    private var creationDirectoryByFile: [URL: URL] = [:]
+    private var projectChangeMonitor = OpenGraphiteFileChangeMonitor()
     private var monitoredProjectURL: URL?
     private static let relatedStyleProperties: Set<String> = [
         "object-fit",
@@ -713,19 +770,26 @@ final class EditorStore: ObservableObject {
     ///   - projectCreator: 新規 `.ogp` 作成に使う creator。
     ///   - sampleProjectLocator: Open Sample Project の解決に使う locator。
     ///   - currentProjectStore: 現在開いている `.ogp` の共有状態保存先。
+    ///   - monitorsExternalChanges: ファイル監視の有無。指定しない場合はテスト中のみ無効。
+    ///   - loadFontStylesheet: 利用者が選択した Google Fonts 用 CSS の取得処理。
     init(
         loader: ProjectLoader = ProjectLoader(),
         projectCreator: ProjectCreator = ProjectCreator(),
         sampleProjectLocator: SampleProjectLocator = SampleProjectLocator(),
-        currentProjectStore: OpenGraphiteCurrentProjectStore? = nil
+        currentProjectStore: OpenGraphiteCurrentProjectStore? = nil,
+        monitorsExternalChanges: Bool? = nil,
+        loadFontStylesheet: @escaping (URL) async throws -> String = OpenGraphiteFontStylesheet.fetch
     ) {
+        self.loadFontStylesheet = loadFontStylesheet
         self.loader = loader
         self.projectCreator = projectCreator
         self.sampleProjectLocator = sampleProjectLocator
+        self.monitorsExternalChanges = monitorsExternalChanges ?? !Self.isRunningTests
         self.currentProjectStore = currentProjectStore ?? (Self.isRunningTests ? nil : OpenGraphiteCurrentProjectStore())
     }
 
     deinit {
+        externalChangeTask?.cancel()
         nodeSourceIndexTask?.cancel()
         for monitor in pageChangeMonitorsByURL.values {
             monitor.cancel()
@@ -733,6 +797,7 @@ final class EditorStore: ObservableObject {
         for monitor in dependencyChangeMonitorsByURL.values {
             monitor.cancel()
         }
+        for watch in creationWatches.values { watch.monitor.cancel() }
         projectChangeMonitor.cancel()
     }
 
@@ -773,7 +838,8 @@ final class EditorStore: ObservableObject {
         case .components:
             annotations = selectedComponentCollection?.annotations ?? []
         }
-        guard let projectURL = loadedProject?.fileURL else { return annotations }
+        guard !stagedCanvasAnnotationTextDrafts.isEmpty,
+              let projectURL = loadedProject?.fileURL else { return annotations }
         return annotations.map { annotation in
             let key = canvasAnnotationBaselineKey(
                 projectURL: projectURL,
@@ -982,21 +1048,33 @@ final class EditorStore: ObservableObject {
         loadedProject?.rootURL
     }
 
+    /// 論理名（日本語）: 表示ノード参照関数
+    /// 処理概要: Layers 受信時に作った索引から現在のノードを取り出します。
+    ///
+    /// - Parameter id: セッション内の選択 ID。
+    /// - Returns: 対象のノード。削除済みなら `nil`。
+    func node(id: String) -> OpenGraphiteNode? {
+        nodeIndexByID[id].map { nodes[$0] }
+    }
+
     var selectedNode: OpenGraphiteNode? {
-        guard let selectedNodeID else { return nil }
-        return nodes.first { $0.id == selectedNodeID }
+        selectedNodeID.flatMap { node(id: $0) }
+    }
+
+    private var selectedLayerIndices: [Int] {
+        if selectedNodeIDs.count <= 1 {
+            guard let id = selectedNodeIDs.first ?? selectedNodeID, let index = nodeIndexByID[id] else { return [] }
+            return [index]
+        }
+        return selectedNodeIDs.compactMap { nodeIndexByID[$0] }.sorted()
     }
 
     var selectedLayerNodes: [OpenGraphiteNode] {
-        guard !selectedNodeIDs.isEmpty else {
-            return selectedNode.map { [$0] } ?? []
-        }
-
-        return nodes.filter { selectedNodeIDs.contains($0.id) }
+        selectedLayerIndices.map { nodes[$0] }
     }
 
     var selectedLayerNodeIDsInNodeOrder: [String] {
-        selectedLayerNodes.map(\.id)
+        selectedLayerIndices.map { nodes[$0].id }
     }
 
     var selectedComponentSource: OpenGraphiteComponentSource? {
@@ -1312,10 +1390,6 @@ final class EditorStore: ObservableObject {
             .appendingPathComponent(pagePath)
             .standardizedFileURL
         let companionCSSURL = OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: htmlURL)
-        let stylesheetPath = Self.relativePath(
-            from: htmlURL.deletingLastPathComponent(),
-            to: loadedProject.cssURL
-        )
         let rootNodeInternalID = UUID().uuidString.lowercased()
         let bodyHTML = """
             <main id="\(pageID)-root" data-og-internal-id="\(rootNodeInternalID)" style="display: flex; flex-direction: column;"></main>
@@ -1328,7 +1402,7 @@ final class EditorStore: ObservableObject {
                 at: htmlURL,
                 title: pageFileName,
                 lang: "ja",
-                stylesheetPath: stylesheetPath,
+                projectStylesheets: .init(loadedProject),
                 bodyHTML: bodyHTML,
                 overwrite: false
             )
@@ -1352,7 +1426,7 @@ final class EditorStore: ObservableObject {
                 lastError = nil
                 statusMessage = "\(addedPage?.displayName ?? page.displayName) を追加しました。"
                 restartExternalProjectMonitoring(force: true)
-                restartExternalPageMonitoring(force: true)
+                reconcileProjectFileMonitoring()
             } catch {
                 try? writeProjectManifest(previousProject, to: loadedProject.fileURL)
                 try? FileManager.default.removeItem(at: htmlURL)
@@ -1424,7 +1498,7 @@ final class EditorStore: ObservableObject {
             lastError = nil
             statusMessage = "\(addedPage.displayName) を追加しました。"
             restartExternalProjectMonitoring(force: true)
-            restartExternalPageMonitoring(force: true)
+            reconcileProjectFileMonitoring()
         } catch {
             try? writeProjectManifest(previousProject, to: loadedProject.fileURL)
             lastError = ".ogp の保存に失敗しました: \(error.localizedDescription)"
@@ -1680,6 +1754,7 @@ final class EditorStore: ObservableObject {
 
         guard cssMutation == nil,
               cssVariablesMutation == nil,
+              cssVariablesBatchMutation == nil,
               attributeMutation == nil,
               textMutation == nil,
               documentReplacementRequest == nil
@@ -1688,36 +1763,10 @@ final class EditorStore: ObservableObject {
             return
         }
 
-        let originalPage: OpenGraphitePage
-        let updatePagePath: (String) -> Void
-        switch segment {
-        case .pages:
-            guard let chapterIndex = loadedProject.project.chapters.firstIndex(where: { chapter in
-                chapter.pages.contains { $0.internalID == internalID }
-            }),
-                  let pageIndex = loadedProject.project.chapters[chapterIndex].pages.firstIndex(where: { $0.internalID == internalID })
-            else {
-                return
-            }
-            originalPage = loadedProject.project.chapters[chapterIndex].pages[pageIndex]
-            updatePagePath = { nextPath in
-                loadedProject.project.chapters[chapterIndex].pages[pageIndex].path = nextPath
-                loadedProject.project.chapters[chapterIndex].pages[pageIndex].title = nil
-            }
-        case .components:
-            guard let collectionIndex = loadedProject.project.collections.firstIndex(where: { collection in
-                collection.components.contains { $0.internalID == internalID }
-            }),
-                  let pageIndex = loadedProject.project.collections[collectionIndex].components.firstIndex(where: { $0.internalID == internalID })
-            else {
-                return
-            }
-            originalPage = loadedProject.project.collections[collectionIndex].components[pageIndex]
-            updatePagePath = { nextPath in
-                loadedProject.project.collections[collectionIndex].components[pageIndex].path = nextPath
-                loadedProject.project.collections[collectionIndex].components[pageIndex].title = nil
-            }
-        }
+        let candidates = segment == .pages
+            ? loadedProject.project.chapters.flatMap(\.pages)
+            : loadedProject.project.components
+        guard let originalPage = candidates.first(where: { $0.internalID == internalID }) else { return }
 
         let renamePath = Self.renamedHTMLPath(currentPath: originalPage.path, value: value)
         guard let nextPath = renamePath.path else {
@@ -1745,6 +1794,13 @@ final class EditorStore: ObservableObject {
         let nextCSSURL = OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: nextHTMLURL).standardizedFileURL
         let fileManager = FileManager.default
 
+        guard [currentHTMLURL, nextHTMLURL, currentCSSURL, nextCSSURL].allSatisfy({
+            OpenGraphiteHTMLDocument.isURL($0, containedIn: loadedProject.rootURL)
+                && $0.resolvingSymlinksInPath() != loadedProject.cssURL.standardizedFileURL.resolvingSymlinksInPath()
+        }) else {
+            lastError = "プロジェクト外のファイルや共有 CSS は変更できません。"
+            return
+        }
         guard fileManager.fileExists(atPath: currentHTMLURL.path) else {
             lastError = "変更元の HTML が見つかりません: \(currentHTMLURL.path)"
             return
@@ -1765,14 +1821,30 @@ final class EditorStore: ObservableObject {
         var didMoveHTML = false
         var didMoveCSS = false
 
+        let pageURLs = Set(previousProject.allPages.map { loadedProject.htmlURL(for: $0).standardizedFileURL })
+        func updateLinks(in html: String, at url: URL) -> String {
+            let document = OpenGraphiteHTMLDocument(html: html)
+            return document.rewritingLocalReferences(at: url) { tag, target in
+                if movedCSS, target.path == currentCSSURL.path, document.isCSSStylesheetLinkTag(tag) {
+                    return nextCSSURL
+                }
+                if target.path == currentHTMLURL.path, tag.isComponentLink { return nextHTMLURL }
+                return nil
+            }
+        }
+
         do {
-            if segment == .components {
-                dependencyBackups = try rewriteComponentDependencyReferences(
-                    in: loadedProject,
-                    from: currentHTMLURL,
-                    to: nextHTMLURL,
-                    excludingPageInternalID: originalPage.internalID
-                )
+            // 日本語版と英語版など、同じ実ファイルの登録が複数あっても一度だけ置換する。
+            for url in pageURLs where fileManager.fileExists(atPath: url.path) {
+                guard OpenGraphiteHTMLDocument.isURL(url, containedIn: loadedProject.rootURL) else { continue }
+                let data = try Data(contentsOf: url)
+                guard let html = String(data: data, encoding: .utf8) else {
+                    throw CocoaError(.fileReadInapplicableStringEncoding)
+                }
+                let updated = updateLinks(in: html, at: url)
+                guard updated != html else { continue }
+                dependencyBackups.append(HTMLDependencyRewriteBackup(url: url, data: data))
+                try updated.write(to: url, atomically: true, encoding: .utf8)
             }
             try fileManager.createDirectory(at: nextHTMLURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fileManager.moveItem(at: currentHTMLURL, to: nextHTMLURL)
@@ -1782,10 +1854,30 @@ final class EditorStore: ObservableObject {
                 didMoveCSS = true
             }
 
-            updatePagePath(nextPath)
+            func updatePaths(_ pages: inout [OpenGraphitePage]) {
+                for index in pages.indices where pages[index].path == originalPage.path {
+                    pages[index].path = nextPath
+                    if pages[index].internalID == internalID { pages[index].title = nil }
+                }
+            }
+            for index in loadedProject.project.chapters.indices {
+                updatePaths(&loadedProject.project.chapters[index].pages)
+            }
+            for index in loadedProject.project.collections.indices {
+                updatePaths(&loadedProject.project.collections[index].components)
+            }
             try writeProjectManifest(loadedProject.project, to: loadedProject.fileURL)
             let reloadedProject = try loader.loadProject(at: loadedProject.fileURL)
             self.loadedProject = reloadedProject
+            // マニフェストの更新成功後にのみ履歴と再読込トークンを移行する。
+            for url in pageURLs {
+                if let key = matchingURLKey(in: syncHistories, for: url) {
+                    syncHistories[key]?.rewriteSnapshots { updateLinks(in: $0, at: url) }
+                }
+            }
+            for backup in dependencyBackups where backup.url != currentHTMLURL {
+                incrementReloadToken(for: backup.url)
+            }
             migratePageRuntimeState(from: currentHTMLURL, to: nextHTMLURL)
             seedKnownHTMLForProject(reloadedProject)
             if selectedCanvasSegment == segment {
@@ -2272,7 +2364,7 @@ final class EditorStore: ObservableObject {
     /// - Parameter pageURL: reload token を取得する HTML URL。
     /// - Returns: WebView が比較する reload token。
     func reloadToken(for pageURL: URL) -> Int {
-        pageReloadTokensByURL[pageURL] ?? 0
+        pageReloadTokensByURL[pageURL.standardizedFileURL] ?? 0
     }
 
     /// 論理名（日本語）: パネル経由プロジェクト作成関数
@@ -2365,6 +2457,11 @@ final class EditorStore: ObservableObject {
             editorUndoStack = []
             editorRedoStack = []
             stagedCanvasAnnotationTextDrafts = [:]
+            externalChangeTask?.cancel()
+            externalChangeTask = nil
+            pendingExternalChanges = []
+            deferredPageChanges = []
+            deferredReloads = []
             lastKnownPageHTMLByURL = [:]
             pageReloadTokensByURL = [:]
             staticFlowLinksByPageInternalID = [:]
@@ -2645,12 +2742,14 @@ final class EditorStore: ObservableObject {
     ///
     /// - Parameter id: 選択するノード ID。placement clone 内では表示専用の合成 ID、選択解除時は `nil`。
     func selectNode(id: String?) {
-        if id != nil {
+        if id != nil, selectedProjectResource != nil {
             selectedProjectResource = nil
         }
-        selectedNodeSelectionAnchorID = id
-        selectedNodeIDs = id.map { Set([$0]) } ?? []
-        selectedNodeID = id
+        if selectedNodeID != id {
+            selectedNodeID = id
+        } else if selectedNodeIDs.count > 1 || selectedNodeSelectionAnchorID != id {
+            synchronizeLayerNodeSelectionForPrimarySelection()
+        }
     }
 
     /// 論理名（日本語）: フォーカスプレビュー開始関数
@@ -2791,7 +2890,7 @@ final class EditorStore: ObservableObject {
     /// 処理概要: 単一選択系の更新では Sidebar Layers の同時選択を単一行へ戻し、範囲選択中のみ既存セットを維持します。
     private func synchronizeLayerNodeSelectionForPrimarySelection() {
         guard let selectedNodeID else {
-            selectedNodeIDs = []
+            if !selectedNodeIDs.isEmpty { selectedNodeIDs = [] }
             selectedNodeSelectionAnchorID = nil
             return
         }
@@ -2814,23 +2913,20 @@ final class EditorStore: ObservableObject {
     /// 処理概要: WebView から再取得したノード一覧に存在しない Sidebar Layers の同時選択を破棄します。
     private func synchronizeLayerNodeSelectionWithAvailableNodes() {
         guard let selectedNodeID else {
-            selectedNodeIDs = []
+            if !selectedNodeIDs.isEmpty { selectedNodeIDs = [] }
             selectedNodeSelectionAnchorID = nil
             return
         }
 
-        let availableNodeIDs = Set(nodes.map(\.id))
-        guard availableNodeIDs.contains(selectedNodeID) else {
+        guard nodeIndexByID[selectedNodeID] != nil else {
             self.selectedNodeID = nil
             return
         }
 
-        selectedNodeIDs.formIntersection(availableNodeIDs)
-        selectedNodeIDs.insert(selectedNodeID)
-        if let selectedNodeSelectionAnchorID,
-           !availableNodeIDs.contains(selectedNodeSelectionAnchorID) {
-            self.selectedNodeSelectionAnchorID = selectedNodeID
-        } else if selectedNodeSelectionAnchorID == nil {
+        var remainingIDs = selectedNodeIDs.filter { nodeIndexByID[$0] != nil }
+        remainingIDs.insert(selectedNodeID)
+        if remainingIDs != selectedNodeIDs { selectedNodeIDs = remainingIDs }
+        if selectedNodeSelectionAnchorID.flatMap({ nodeIndexByID[$0] }) == nil {
             selectedNodeSelectionAnchorID = selectedNodeID
         }
     }
@@ -2957,7 +3053,7 @@ final class EditorStore: ObservableObject {
         guard let id = payload["id"] as? String,
               !id.isEmpty,
               id == selectedNodeID,
-              let index = nodes.firstIndex(where: { $0.id == id }),
+              let index = nodeIndexByID[id],
               nodes[index].supports(.editText)
         else {
             return
@@ -2994,7 +3090,7 @@ final class EditorStore: ObservableObject {
     /// - Parameter node: 表示中の選択ノード。
     /// - Returns: 親側の animation / timeline context。該当する祖先がない場合は `nil`。
     private func appliedParentAnimationContext(for node: OpenGraphiteNode) -> OpenGraphiteAppliedAnimationContext? {
-        guard let selectedIndex = nodes.firstIndex(where: { $0.id == node.id }) else {
+        guard let selectedIndex = nodeIndexByID[node.id] else {
             return nil
         }
 
@@ -4729,7 +4825,7 @@ final class EditorStore: ObservableObject {
                 lastError = error.message
                 return
             }
-            refreshProjectDependenciesFromDisk()
+            if result.updated { refreshProjectDependenciesFromDisk() }
             lastError = nil
             statusMessage = result.updated
                 ? "Project の i18n runtime 設定を更新しました。"
@@ -4755,7 +4851,15 @@ final class EditorStore: ObservableObject {
                 lastError = error.message
                 return
             }
-            refreshProjectDependenciesFromDisk()
+            if result.updated {
+                let css = loadedProject.cssURL.standardizedFileURL.resolvingSymlinksInPath()
+                if let monitor = dependencyChangeMonitorsByURL[css] {
+                    monitor.cancel()
+                    dependencyChangeMonitorsByURL[css] = canvasFileMonitor(for: css)
+                    pendingExternalChanges.remove(css)
+                }
+                refreshProjectDependencyFromDiskIfChanged(at: css)
+            }
             lastError = nil
             statusMessage = result.updated
                 ? "\(name.trimmingCharacters(in: .whitespacesAndNewlines)) を Design Tokens に保存しました。"
@@ -4782,9 +4886,12 @@ final class EditorStore: ObservableObject {
     ///   - pageInternalID: payload を収集した page card の内部 ID。
     func ingestStaticFlowLinkPayload(_ payload: [[String: Any]], pageURL: URL, pageInternalID: String? = nil) {
         let links = payload.compactMap(OpenGraphiteStaticFlowLink.init(payload:))
-        staticFlowLinksByPageURL[pageURL.standardizedFileURL] = links
+        let url = pageURL.standardizedFileURL
+        if staticFlowLinksByPageURL[url] != links {
+            staticFlowLinksByPageURL[url] = links
+        }
         let normalizedPageInternalID = pageInternalID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !normalizedPageInternalID.isEmpty {
+        if !normalizedPageInternalID.isEmpty, staticFlowLinksByPageInternalID[normalizedPageInternalID] != links {
             staticFlowLinksByPageInternalID[normalizedPageInternalID] = links
         }
     }
@@ -4803,12 +4910,13 @@ final class EditorStore: ObservableObject {
             return
         }
 
-        hoveredStaticFlowSource = OpenGraphiteStaticFlowSourceHover(
+        let hover = OpenGraphiteStaticFlowSourceHover(
             pageURL: pageURL.standardizedFileURL,
             pageInternalID: pageInternalID?.trimmingCharacters(in: .whitespacesAndNewlines),
             linkID: linkID,
             sourceNodeID: payload["sourceNodeID"] as? String ?? ""
         )
+        if hover != hoveredStaticFlowSource { hoveredStaticFlowSource = hover }
     }
 
     /// 論理名（日本語）: 静的フロー元ホバー解除関数
@@ -4818,6 +4926,7 @@ final class EditorStore: ObservableObject {
     ///   - pageURL: 解除対象を限定する HTML page URL。`nil` の場合は無条件で解除します。
     ///   - pageInternalID: 解除対象を限定する page card 内部 ID。
     func clearStaticFlowSourceHover(pageURL: URL? = nil, pageInternalID: String? = nil) {
+        guard hoveredStaticFlowSource != nil else { return }
         guard let pageURL else {
             hoveredStaticFlowSource = nil
             return
@@ -4849,6 +4958,13 @@ final class EditorStore: ObservableObject {
             activeMediaQueriesByHTMLURL[htmlURL] = activeMediaQueries
         }
         latestLayerNodePayload = payload
+        layerPayloadIndexByID = [:]
+        layerPayloadIndexByID.reserveCapacity(payload.count)
+        for (index, item) in payload.enumerated() {
+            if let id = item["id"] as? String, layerPayloadIndexByID[id] == nil {
+                layerPayloadIndexByID[id] = index
+            }
+        }
         guard let request = nodeSourceIndexRequest(
             payload: payload,
             activeMediaQueries: activeMediaQueries
@@ -4877,19 +4993,27 @@ final class EditorStore: ObservableObject {
     func ingestNodeDetailPayload(_ payload: [String: Any]) {
         guard let id = payload["id"] as? String,
               !id.isEmpty,
-              let index = nodes.firstIndex(where: { $0.id == id })
+              let index = nodeIndexByID[id]
         else { return }
         nodeDetailPayloadsByID[id] = payload
+        if latestNodeSourceIndexKey == nil, !latestLayerNodePayload.isEmpty,
+           let request = nodeSourceIndexRequest(
+               payload: latestLayerNodePayload,
+               activeMediaQueries: Self.stringArray(latestLayerNodePayload.first?["activeMediaQueries"])
+           ) {
+            latestNodeSourceIndexKey = request.key
+            if nodeSourceIndexCache[request.key] == nil { scheduleNodeSourceIndexBuild(request) }
+        }
         if let sourceIndexKey = latestNodeSourceIndexKey,
            nodeSourceIndexCache[sourceIndexKey] == nil {
             return
         }
-        let basePayload = latestLayerNodePayload.first { $0["id"] as? String == id } ?? payload
+        let basePayload = layerPayloadIndexByID[id].map { latestLayerNodePayload[$0] } ?? payload
         let mergedPayload = basePayload.merging(payload) { _, detail in detail }
         let sourceNodes = latestNodeSourceIndexKey.flatMap { nodeSourceIndexCache[$0] } ?? .empty
         let sourceNode = Self.sourceNode(for: mergedPayload, in: sourceNodes)
         guard let node = Self.node(from: mergedPayload, sourceNode: sourceNode) else { return }
-        nodes[index] = node
+        if nodes[index] != node { nodes[index] = node }
         updateCSSVariableBaseline(for: node, sourceNode: sourceNode)
     }
 
@@ -4906,9 +5030,11 @@ final class EditorStore: ObservableObject {
         sourceNodes: CurrentSourceNodeIndexes
     ) {
         var nextCSSVariableBaselines: [String: [String: String]] = [:]
-        nodes = payload.compactMap { dictionary in
+        let nextNodes = payload.compactMap { dictionary in
             let id = dictionary["id"] as? String ?? ""
-            let mergedDictionary = dictionary.merging(nodeDetailPayloadsByID[id] ?? [:]) { _, detail in detail }
+            let mergedDictionary = nodeDetailPayloadsByID[id].map { details in
+                dictionary.merging(details) { _, detail in detail }
+            } ?? dictionary
             let internalID = mergedDictionary["internalID"] as? String ?? ""
             let sourceNode = Self.sourceNode(for: mergedDictionary, in: sourceNodes)
             if !internalID.isEmpty, let sourceNode {
@@ -4922,8 +5048,11 @@ final class EditorStore: ObservableObject {
             }
             return Self.node(from: mergedDictionary, sourceNode: sourceNode)
         }
+        if nodes != nextNodes || nextNodes.isEmpty {
+            nodeIndexByID = Dictionary(nextNodes.indices.map { (nextNodes[$0].id, $0) }, uniquingKeysWith: min)
+            nodes = nextNodes
+        }
         cssVariableBaselinesByInternalID = nextCSSVariableBaselines
-
         synchronizeLayerNodeSelectionWithAvailableNodes()
     }
 
@@ -4948,9 +5077,9 @@ final class EditorStore: ObservableObject {
         in indexes: CurrentSourceNodeIndexes
     ) -> OpenGraphiteAgentNode? {
         let internalID = dictionary["internalID"] as? String ?? ""
+        if !internalID.isEmpty, let node = indexes.byInternalID[internalID] { return node }
         let webLocator = nodeSourceLocator(from: dictionary["locator"])
-        return (!internalID.isEmpty ? indexes.byInternalID[internalID] : nil)
-            ?? webLocator?.selector.flatMap { indexes.bySelector[$0] }
+        return webLocator?.selector.flatMap { indexes.bySelector[$0] }
             ?? webLocator.flatMap { indexes.byBrowserDOMPath[$0.domPath] }
     }
 
@@ -4973,7 +5102,7 @@ final class EditorStore: ObservableObject {
         }).sorted()
         let components: [NodeSourceIndexComponent]
         let componentRevisions: [String]
-        if let loadedProject {
+        if let loadedProject, !referencedComponentIDs.isEmpty || !referencedSourceNodeIDs.isEmpty {
             var nextComponents: [NodeSourceIndexComponent] = []
             var nextRevisions: [String] = []
             for collection in loadedProject.project.collections {
@@ -5025,10 +5154,16 @@ final class EditorStore: ObservableObject {
         nodeSourceIndexTaskKey = request.key
         nodeSourceIndexBuildCount += 1
         nodeSourceIndexTask = Task { [weak self] in
-            let indexes = await Task.detached(priority: .userInitiated) {
+            guard !Task.isCancelled else { return }
+            let build = Task.detached(priority: .userInitiated) {
                 OpenGraphiteNodeSourceIndexBuilder.build(request)
-            }.value
-            guard !Task.isCancelled, let self else { return }
+            }
+            let indexes = await withTaskCancellationHandler {
+                await build.value
+            } onCancel: {
+                build.cancel()
+            }
+            guard !Task.isCancelled, let self, self.nodeSourceIndexTaskKey == request.key else { return }
             self.nodeSourceIndexCache[request.key] = indexes
             if self.nodeSourceIndexCache.count > 16 {
                 self.nodeSourceIndexCache = [request.key: indexes]
@@ -5056,15 +5191,27 @@ final class EditorStore: ObservableObject {
     ///   - value: Inspector から入力された値。前後空白は除去します。
     func updateCSSVariable(key: String, value: String) {
         let normalizedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        if selectedLayerNodes.count <= 1,
+        if normalizedKey == "font-family" { pendingFontSelection = nil }
+        persistCSSVariable(key: normalizedKey, value: value)
+    }
+
+    /// 論理名（日本語）: 選択ノードの CSS 宣言保存関数
+    /// 処理概要: 適用中のフォント取得要求を取り消さず、検査済みの入力を通常の編集経路へ渡します。
+    ///
+    /// - Parameters:
+    ///   - normalizedKey: 前後空白を除去した CSS プロパティ。
+    ///   - value: 設定する宣言値。
+    private func persistCSSVariable(key normalizedKey: String, value: String) {
+        let selection = selectedLayerNodes
+        if selection.count <= 1,
            Self.relatedStyleProperties.contains(normalizedKey),
            selectedNode?.renderTarget(for: normalizedKey) != nil {
             updateRelatedStyleDeclaration(property: normalizedKey, value: value)
             return
         }
-        if selectedLayerNodes.count > 1, !normalizedKey.isEmpty {
+        if selection.count > 1, !normalizedKey.isEmpty {
             let valuesByNodeID = Dictionary(
-                uniqueKeysWithValues: selectedLayerNodes.map { node in
+                uniqueKeysWithValues: selection.map { node in
                     (node.id, [normalizedKey: value])
                 }
             )
@@ -5095,7 +5242,7 @@ final class EditorStore: ObservableObject {
             fallback: selectedOldValue
         )
 
-        if let index = nodes.firstIndex(where: { $0.id == selectedNodeID }) {
+        if let index = nodeIndexByID[selectedNodeID] {
             let currentValue = nodes[index].cssVariables[normalizedKey] ?? ""
             guard currentValue != normalizedValue else { return }
         }
@@ -5112,7 +5259,7 @@ final class EditorStore: ObservableObject {
         let result = applyHTMLObjectEdit(edit)
         guard result.updated else { return }
 
-        if let index = nodes.firstIndex(where: { $0.id == selectedNodeID }) {
+        if let index = nodeIndexByID[selectedNodeID] {
             if normalizedValue.isEmpty {
                 nodes[index].cssVariables.removeValue(forKey: normalizedKey)
             } else {
@@ -5179,7 +5326,7 @@ final class EditorStore: ObservableObject {
         let result = applyHTMLObjectEdit(edit)
         guard result.updated else { return }
 
-        if let index = nodes.firstIndex(where: { $0.id == selectedNodeID }) {
+        if let index = nodeIndexByID[selectedNodeID] {
             nodes[index].updateRenderTargetValue(property: normalizedProperty, value: normalizedValue)
         }
         incrementReloadToken(for: displayTarget.htmlURL)
@@ -5210,9 +5357,10 @@ final class EditorStore: ObservableObject {
     ///
     /// - Parameter values: 更新する CSS property または OpenGraphite 予約 custom property 名と値の組。
     func updateSelectedNodeCSSVariables(values: [String: String]) {
-        if selectedLayerNodes.count > 1 {
+        let selection = selectedLayerNodes
+        if selection.count > 1 {
             let valuesByNodeID = Dictionary(
-                uniqueKeysWithValues: selectedLayerNodes.map { node in
+                uniqueKeysWithValues: selection.map { node in
                     (node.id, values)
                 }
             )
@@ -5242,7 +5390,7 @@ final class EditorStore: ObservableObject {
             result[key] = entry.value.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         guard !normalizedValues.isEmpty,
-              let index = nodes.firstIndex(where: { $0.id == selectedNodeID })
+              let index = nodeIndexByID[selectedNodeID]
         else {
             return
         }
@@ -5270,15 +5418,9 @@ final class EditorStore: ObservableObject {
         let result = applyHTMLObjectEdit(edit)
         guard result.updated else { return }
 
-        for (key, value) in changedValues {
-            if Self.relatedStyleProperties.contains(key) {
-                nodes[index].updateRenderTargetValue(property: key, value: value)
-            } else if value.isEmpty {
-                nodes[index].cssVariables.removeValue(forKey: key)
-            } else {
-                nodes[index].cssVariables[key] = value
-            }
-        }
+        var updatedNode = nodes[index]
+        Self.applyStyleValues(changedValues, to: &updatedNode)
+        nodes[index] = updatedNode
 
         if result.requiresReload {
             incrementReloadToken(for: displayTarget.htmlURL)
@@ -5294,24 +5436,40 @@ final class EditorStore: ObservableObject {
         statusMessage = "\(selectedNode.displayID) のサイズを更新しました。"
     }
 
+    /// 論理名（日本語）: 保存済みCSS宣言反映関数
+    /// 処理概要: 複数の宣言を反映してから表示用ノードを一度だけ更新できるようにします。
+    ///
+    /// - Parameters:
+    ///   - values: 正本へ保存した宣言。
+    ///   - node: 表示用のノード。
+    private static func applyStyleValues(_ values: [String: String], to node: inout OpenGraphiteNode) {
+        for (key, value) in values {
+            if relatedStyleProperties.contains(key) {
+                node.updateRenderTargetValue(property: key, value: value)
+            } else {
+                node.cssVariables[key] = value.isEmpty ? nil : value
+            }
+        }
+    }
+
     /// 論理名（日本語）: 選択レイヤー群CSS宣言更新関数
     /// 処理概要: 同時選択中ノードそれぞれのCSS declarationを保存し、一時inline値を残さずWebViewを一度再読み込みします。
     ///
     /// - Parameter valuesByNodeID: ノード ID ごとの CSS property または OpenGraphite 予約 custom property 名と値の組。
     func updateSelectedLayerNodeCSSVariables(valuesByNodeID: [String: [String: String]]) {
         guard let displayTarget = currentHTMLSyncTarget() else { return }
-        guard selectedLayerNodes.allSatisfy({ $0.supports(.editLayout) }) else {
+        let selection = selectedLayerNodes
+        guard selection.allSatisfy({ $0.supports(.editLayout) }) else {
             lastError = "選択中の標準HTML要素を含むためCSSレイアウトを一括編集できません。"
             return
         }
-        guard !selectedLayerNodes.contains(where: \.hasIncompleteCSSProvenance) else {
+        guard !selection.contains(where: \.hasIncompleteCSSProvenance) else {
             lastError = "一部stylesheetのsourceを読み取れないためCSSを変更できません。読み取り可能なsourceへ移してから再実行してください。"
             return
         }
-        var changedValuesByNodeID: [String: [String: String]] = [:]
-        var requiresReload = false
-
-        for node in selectedLayerNodes {
+        var groups: [HTMLDocumentIdentity: [(index: Int, values: [String: String], edit: HTMLObjectEdit)]] = [:]
+        var order: [HTMLDocumentIdentity] = []
+        for node in selection {
             guard let requestedValues = valuesByNodeID[node.id],
                   !node.internalID.isEmpty,
                   let editTarget = cssEditTarget(for: node)
@@ -5325,7 +5483,7 @@ final class EditorStore: ObservableObject {
                 result[key] = entry.value.trimmingCharacters(in: .whitespacesAndNewlines)
             }
             guard !normalizedValues.isEmpty,
-                  let index = nodes.firstIndex(where: { $0.id == node.id })
+                  let index = nodeIndexByID[node.id]
             else {
                 continue
             }
@@ -5333,9 +5491,9 @@ final class EditorStore: ObservableObject {
             let changedValues = normalizedValues.filter { key, value in
                 Self.authoredCSSValue(for: key, in: nodes[index]) != value
             }
-            guard !changedValues.isEmpty else { continue }
 
-            let expectedOldValues = changedValues.reduce(into: [String: String]()) { result, entry in
+            // 共有セレクタで巻き込まれる値も、同じ文書の保存前に照合する。
+            let expectedOldValues = normalizedValues.reduce(into: [String: String]()) { result, entry in
                 result[entry.key] = expectedOldCSSVariableValue(
                     for: node,
                     key: entry.key,
@@ -5346,27 +5504,30 @@ final class EditorStore: ObservableObject {
                 target: editTarget,
                 operation: .setCSSVariables(
                     nodeInternalID: node.internalID,
-                    values: changedValues,
+                    values: normalizedValues,
                     expectedOldValues: expectedOldValues
                 )
             )
-            let result = applyHTMLObjectEdit(edit)
+            if groups[editTarget.identity] == nil { order.append(editTarget.identity) }
+            groups[editTarget.identity, default: []].append((index, changedValues, edit))
+        }
+
+        var changedValuesByNodeID: [String: [String: String]] = [:]
+        var requiresReload = false
+        var updatedNodes = nodes
+        for identity in order {
+            guard let group = groups[identity], group.contains(where: { !$0.values.isEmpty }) else { continue }
+            let result = applyHTMLObjectEdits(group.map(\.edit))
             guard result.updated else { continue }
             requiresReload = requiresReload || result.requiresReload
-
-            for (key, value) in changedValues {
-                if Self.relatedStyleProperties.contains(key) {
-                    nodes[index].updateRenderTargetValue(property: key, value: value)
-                } else if value.isEmpty {
-                    nodes[index].cssVariables.removeValue(forKey: key)
-                } else {
-                    nodes[index].cssVariables[key] = value
-                }
+            for item in group where !item.values.isEmpty {
+                Self.applyStyleValues(item.values, to: &updatedNodes[item.index])
+                changedValuesByNodeID[updatedNodes[item.index].id] = item.values
             }
-            changedValuesByNodeID[node.id] = changedValues
         }
 
         guard !changedValuesByNodeID.isEmpty else { return }
+        nodes = updatedNodes
         if requiresReload {
             incrementReloadToken(for: displayTarget.htmlURL)
         } else {
@@ -5387,6 +5548,7 @@ final class EditorStore: ObservableObject {
     ///   - locale: defaultでは`nil`、locale overrideではBCP 47 tag。
     ///   - fontFamily: 標準`font-family`値。空の場合は宣言を削除します。
     func updateSelectedLocaleTypography(locale: String?, fontFamily: String) {
+        pendingFontSelection = nil
         _ = persistSelectedLocaleTypography(locale: locale, fontFamily: fontFamily)
     }
 
@@ -5394,17 +5556,17 @@ final class EditorStore: ObservableObject {
     /// 処理概要: 選択中ノードへ `font-family` を保存し、必要な stylesheet link を HTML 正本へ追加します。
     ///
     /// - Parameter candidate: フォントブラウザで選択された候補。
-    func applyFontCandidate(_ candidate: OpenGraphiteFontCandidate) {
-        guard selectedNode?.internalID.isEmpty == false,
-              selectedNode?.hasIncompleteCSSProvenance == false,
+    func applyFontCandidate(_ candidate: OpenGraphiteFontCandidate) async {
+        guard let node = selectedNode, !node.internalID.isEmpty, !node.hasIncompleteCSSProvenance,
               let target = currentHTMLSyncTarget()
-        else {
-            return
+        else { return }
+        await applyFontSelection(candidate, target: target) { family in
+            guard self.selectedNode?.internalID == node.internalID,
+                  self.selectedNode?.hasIncompleteCSSProvenance == false else { return false }
+            self.lastError = nil
+            self.persistCSSVariable(key: "font-family", value: family)
+            return self.lastError == nil
         }
-        let normalizedCSSFamily = candidate.cssFamily.trimmingCharacters(in: .whitespacesAndNewlines)
-        updateCSSVariable(key: "font-family", value: normalizedCSSFamily)
-
-        ensureFontStylesheet(for: candidate, target: target)
     }
 
     /// 論理名（日本語）: 選択HTML localeフォント候補適用関数
@@ -5413,11 +5575,11 @@ final class EditorStore: ObservableObject {
     /// - Parameters:
     ///   - locale: defaultでは`nil`、locale overrideではBCP 47 tag。
     ///   - candidate: フォントブラウザで選択された候補。
-    func applySelectedLocaleFontCandidate(locale: String?, candidate: OpenGraphiteFontCandidate) {
+    func applySelectedLocaleFontCandidate(locale: String?, candidate: OpenGraphiteFontCandidate) async {
         guard let target = currentHTMLSyncTarget() else { return }
-        let normalizedCSSFamily = candidate.cssFamily.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard persistSelectedLocaleTypography(locale: locale, fontFamily: normalizedCSSFamily) else { return }
-        ensureFontStylesheet(for: candidate, target: target)
+        await applyFontSelection(candidate, target: target) { family in
+            self.persistSelectedLocaleTypography(locale: locale, fontFamily: family)
+        }
     }
 
     /// 論理名（日本語）: 選択HTML locale typography保存関数
@@ -5464,8 +5626,8 @@ final class EditorStore: ObservableObject {
                         )
                     )
                 }
+                synchronizeLocalWrite(at: target.htmlURL, htmlChanged: false, cssChanged: true)
                 incrementReloadToken(for: target.htmlURL)
-                restartExternalPageMonitoring(force: true)
             }
 
             lastError = nil
@@ -5479,36 +5641,127 @@ final class EditorStore: ObservableObject {
         }
     }
 
-    /// 論理名（日本語）: フォントstylesheet保証関数
-    /// 処理概要: 外部フォント候補が要求する stylesheet link を HTML `<head>` へ重複なく保存します。
+    /// 論理名（日本語）: フォント定義の事前検査と適用関数
+    /// 処理概要: Google Fonts の定義をプロジェクト内で再利用し、解決できる link だけを追加します。
+    /// 通信中に選択や対象ページが変わった場合は、後から届いた結果を破棄します。
     ///
     /// - Parameters:
-    ///   - candidate: stylesheet URL を持つ可能性があるフォント候補。
-    ///   - target: 保存対象 HTML。
-    private func ensureFontStylesheet(for candidate: OpenGraphiteFontCandidate, target: HTMLSyncTarget) {
-        guard let stylesheetHref = candidate.stylesheetHref?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !stylesheetHref.isEmpty
+    ///   - candidate: 選択した書体。
+    ///   - target: 選択時の表示ドキュメント。
+    ///   - applyFamily: ノードまたは言語ごとの font-family 保存処理。
+    private func applyFontSelection(
+        _ candidate: OpenGraphiteFontCandidate,
+        target: HTMLSyncTarget,
+        applyFamily: (String) -> Bool
+    ) async {
+        let family = candidate.cssFamily.trimmingCharacters(in: .whitespacesAndNewlines)
+        let request = UUID()
+        pendingFontSelection = request
+        let progress = "\(candidate.familyName) のフォント定義を取得しています。"
+        let previousStatus = statusMessage
+        defer {
+            if pendingFontSelection == request { pendingFontSelection = nil }
+            if pendingFontSelection == nil, statusMessage == progress { statusMessage = previousStatus }
+        }
+        guard var href = candidate.stylesheetHref?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !href.isEmpty, let project = loadedProject else {
+            _ = applyFamily(family)
+            return
+        }
+        let selection = selectedNodeIDs
+        func isCurrent() -> Bool {
+            pendingFontSelection == request && !Task.isCancelled && selectedNodeIDs == selection
+                && currentHTMLSyncTarget() == target && loadedProject?.rootURL == project.rootURL
+                && loadedProject?.cssURL == project.cssURL
+        }
+        guard let html = readHTMLFromDisk(at: target.htmlURL),
+              DocumentSyncHistory.sameSource(html, lastKnownPageHTMLByURL[target.htmlURL] ?? html)
         else {
+            reportHTMLObjectEditConflict()
             return
         }
-        guard let diskHTML = readHTMLFromDisk(at: target.htmlURL) else {
-            lastError = "HTMLを読み込めませんでした。ページを再読み込みしてからもう一度設定してください。"
-            return
+        let originalCSS = companionCSSHistorySnapshot(for: target.htmlURL)
+        let document = OpenGraphiteHTMLDocument(html: html)
+        var created: (url: URL, bytes: Data)?
+        defer {
+            if let created, (try? Data(contentsOf: created.url)) == created.bytes {
+                try? FileManager.default.removeItem(at: created.url)
+            }
         }
-
-        let contract = OpenGraphiteContract.loadDefault(startingAt: projectRootURL ?? target.htmlURL)
-        let mutation = OpenGraphiteHTMLDocument(html: diskHTML)
-            .ensuringStylesheetLink(href: stylesheetHref, contract: contract)
-        guard mutation.diagnostics.filter({ $0.severity == .error }).isEmpty else {
-            lastError = mutation.diagnostics.first(where: { $0.severity == .error })?.message
-                ?? "font stylesheet の保存に失敗しました。"
-            return
+        do {
+            if let providerURL = OpenGraphiteFontStylesheet.googleFontsURL(href) {
+                let key = OpenGraphiteHTMLDocument.contentHash(providerURL.absoluteString)
+                let publicRoot = project.rootURL.appendingPathComponent(project.project.htmlRoot, isDirectory: true)
+                let cssURL = publicRoot.appendingPathComponent("assets/fonts/google-\(key).css").standardizedFileURL
+                guard OpenGraphiteHTMLDocument.isURL(cssURL, containedIn: project.rootURL),
+                      OpenGraphiteHTMLDocument.isURL(cssURL, containedIn: publicRoot)
+                else { throw OpenGraphiteFontStylesheet.Failure.invalidDestination }
+                let exists = FileManager.default.fileExists(atPath: cssURL.path)
+                let source: String
+                if exists {
+                    source = try String(contentsOf: cssURL, encoding: .utf8)
+                } else {
+                    statusMessage = progress
+                    source = try await loadFontStylesheet(providerURL)
+                    guard isCurrent() else { return }
+                }
+                // 日本語フォントは数百個の unicode-range を含む。全件検査中もキャンバスを操作可能にする。
+                let bytes = try await Task.detached(priority: .userInitiated) {
+                    Data(try OpenGraphiteFontStylesheet.fontFaceCSS(from: source, requestedBy: providerURL).utf8)
+                }.value
+                guard isCurrent() else { return }
+                // 待機中に変わった原文は保護し、フォント用ディレクトリも作成しない。
+                guard DocumentSyncHistory.sameSource(html, readHTMLFromDisk(at: target.htmlURL)),
+                      DocumentSyncHistory.sameSource(originalCSS, companionCSSHistorySnapshot(for: target.htmlURL))
+                else {
+                    reportHTMLObjectEditConflict()
+                    return
+                }
+                guard OpenGraphiteHTMLDocument.isURL(cssURL, containedIn: publicRoot),
+                      OpenGraphiteHTMLDocument.isURL(cssURL, containedIn: project.rootURL)
+                else { throw OpenGraphiteFontStylesheet.Failure.invalidDestination }
+                if exists {
+                    guard bytes == Data(source.utf8), try Data(contentsOf: cssURL) == bytes
+                    else { throw OpenGraphiteFontStylesheet.Failure.invalidDestination }
+                } else {
+                    try FileManager.default.createDirectory(
+                        at: cssURL.deletingLastPathComponent(), withIntermediateDirectories: true
+                    )
+                    try bytes.write(to: cssURL, options: .withoutOverwriting)
+                    created = (cssURL, bytes)
+                }
+                href = OpenGraphiteHTMLDocument.relativeHref(from: document.resourceBaseURL(at: target.htmlURL), to: cssURL)
+            }
+            let contract = OpenGraphiteContract.loadDefault(startingAt: project.fileURL)
+            let mutation = document.ensuringStylesheetLink(href: href, contract: contract)
+            let stylesheets = OpenGraphiteAgentCore.ProjectStylesheets(project)
+            let resolution = OpenGraphiteHTMLDocument(html: mutation.html).stylesheetResolution(
+                documentURL: target.htmlURL, allowedRootURL: stylesheets.rootURL,
+                projectCSSURL: stylesheets.libraryURL, projectCSS: stylesheets.library,
+                companionCSS: originalCSS.map { OpenGraphiteCompanionCSSDocument(css: $0) }
+            )
+            if let error = mutation.diagnostics.first ?? resolution.diagnostics.first {
+                throw OpenGraphiteFontStylesheet.Failure.unresolved(error.message)
+            }
+            guard isCurrent(), applyFamily(family) else { return }
+            // inline の font-family が HTML 側に保存された場合も最新の本文に link を追加する。
+            guard let current = readHTMLFromDisk(at: target.htmlURL) else {
+                throw OpenGraphiteFontStylesheet.Failure.unresolved("HTML を再読込できません。")
+            }
+            let updated = DocumentSyncHistory.sameSource(current, html) ? mutation : OpenGraphiteHTMLDocument(html: current)
+                .ensuringStylesheetLink(href: href, contract: contract)
+            if !DocumentSyncHistory.sameSource(updated.html, current) {
+                guard syncHTML(updated.html, target: target) else { return }
+                incrementReloadToken(for: target.htmlURL)
+            }
+            created = nil
+            lastError = nil
+            statusMessage = "\(candidate.familyName) を適用しました。"
+        } catch {
+            guard isCurrent() else { return }
+            lastError = "フォントの読み込みに失敗しました。\(error.localizedDescription)"
+            statusMessage = "フォントの適用を中止しました。"
         }
-        guard mutation.html != diskHTML else { return }
-        guard syncHTML(mutation.html, target: target) else { return }
-        incrementReloadToken(for: target.htmlURL)
-        lastError = nil
-        statusMessage = "\(candidate.familyName) の font stylesheet を追加しました。"
     }
 
     /// 論理名（日本語）: ノード属性更新関数
@@ -5537,7 +5790,7 @@ final class EditorStore: ObservableObject {
         let persistedValue = normalizedName.hasPrefix("data-og-")
             ? value.trimmingCharacters(in: .whitespacesAndNewlines)
             : value
-        let currentNode = nodes.first(where: { $0.id == selectedNodeID }) ?? selectedNode
+        let currentNode = selectedNode
         let authoredAttribute = currentNode.attributes.first {
             $0.key.caseInsensitiveCompare(normalizedName) == .orderedSame
         }
@@ -5560,7 +5813,7 @@ final class EditorStore: ObservableObject {
         let editResult = applyHTMLObjectEdit(edit)
         guard editResult.updated else { return }
 
-        if let index = nodes.firstIndex(where: { $0.id == selectedNodeID }) {
+        if let index = nodeIndexByID[selectedNodeID] {
             let existingName = nodes[index].attributes.keys.first {
                 $0.caseInsensitiveCompare(normalizedName) == .orderedSame
             }
@@ -5616,7 +5869,7 @@ final class EditorStore: ObservableObject {
             return
         }
         let normalizedName = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let currentNode = nodes.first(where: { $0.id == selectedNodeID }) ?? selectedNode
+        let currentNode = selectedNode
         let authoredAttribute = currentNode.attributes.first {
             $0.key.caseInsensitiveCompare(normalizedName) == .orderedSame
         }
@@ -5637,7 +5890,7 @@ final class EditorStore: ObservableObject {
         let editResult = applyHTMLObjectEdit(edit)
         guard editResult.updated else { return }
 
-        if let index = nodes.firstIndex(where: { $0.id == selectedNodeID }) {
+        if let index = nodeIndexByID[selectedNodeID] {
             if let existingName = nodes[index].attributes.keys.first(where: {
                 $0.caseInsensitiveCompare(normalizedName) == .orderedSame
             }) {
@@ -5730,7 +5983,7 @@ final class EditorStore: ObservableObject {
         if let expectedPageURL {
             guard target.htmlURL.standardizedFileURL == expectedPageURL.standardizedFileURL else { return false }
         }
-        guard let index = nodes.firstIndex(where: { $0.id == selectedNodeID }) else {
+        guard let index = nodeIndexByID[selectedNodeID] else {
             return false
         }
 
@@ -5800,7 +6053,7 @@ final class EditorStore: ObservableObject {
         )
         guard applyHTMLObjectEdit(edit).updated else { return false }
 
-        if let index = nodes.firstIndex(where: { $0.id == selectedNodeID }) {
+        if let index = nodeIndexByID[selectedNodeID] {
             let previousActiveValue = nodes[index].textContent ?? ""
             let previousFallbackValue = selectedNodeTextFallbackValue(nodes[index])
             nodes[index].fallbackTextContent = value
@@ -5926,7 +6179,7 @@ final class EditorStore: ObservableObject {
             lastError = nil
             return true
         }
-        guard let index = nodes.firstIndex(where: { $0.id == selectedNodeID }) else {
+        guard let index = nodeIndexByID[selectedNodeID] else {
             return false
         }
         guard nodes[index].textContent != value else {
@@ -6001,7 +6254,7 @@ final class EditorStore: ObservableObject {
             }
 
             if isActiveResolvedLocale(resolvedLocale),
-               let index = nodes.firstIndex(where: { $0.id == selectedNodeID }) {
+               let index = nodeIndexByID[selectedNodeID] {
                 nodes[index].textContent = value
                 publishTextMutation(
                     pageURL: target.htmlURL,
@@ -6072,7 +6325,7 @@ final class EditorStore: ObservableObject {
         let result = applyHTMLObjectEdit(edit)
         guard result.updated else { return }
 
-        if let index = nodes.firstIndex(where: { $0.id == selectedNodeID }) {
+        if let index = nodeIndexByID[selectedNodeID] {
             nodes[index].iconLibrary = normalizedLibrary
             nodes[index].iconName = normalizedName
             nodes[index].iconSource = normalizedSource
@@ -6091,6 +6344,7 @@ final class EditorStore: ObservableObject {
     func markMutationApplied(sequence: Int) {
         guard cssMutation?.sequence == sequence else { return }
         cssMutation = nil
+        resumeDeferredPageChanges()
     }
 
     /// 論理名（日本語）: 複数CSS宣言mutation適用完了関数
@@ -6100,6 +6354,7 @@ final class EditorStore: ObservableObject {
     func markVariablesMutationApplied(sequence: Int) {
         guard cssVariablesMutation?.sequence == sequence else { return }
         cssVariablesMutation = nil
+        resumeDeferredPageChanges()
     }
 
     /// 論理名（日本語）: 複数ノードCSS宣言mutation適用完了関数
@@ -6109,6 +6364,7 @@ final class EditorStore: ObservableObject {
     func markVariablesBatchMutationApplied(sequence: Int) {
         guard cssVariablesBatchMutation?.sequence == sequence else { return }
         cssVariablesBatchMutation = nil
+        resumeDeferredPageChanges()
     }
 
     /// 論理名（日本語）: 属性mutation適用完了関数
@@ -6118,6 +6374,7 @@ final class EditorStore: ObservableObject {
     func markAttributeMutationApplied(sequence: Int) {
         guard attributeMutation?.sequence == sequence else { return }
         attributeMutation = nil
+        resumeDeferredPageChanges()
     }
 
     /// 論理名（日本語）: テキストmutation適用完了関数
@@ -6127,6 +6384,7 @@ final class EditorStore: ObservableObject {
     func markTextMutationApplied(sequence: Int) {
         guard textMutation?.sequence == sequence else { return }
         textMutation = nil
+        resumeDeferredPageChanges()
     }
 
     /// 論理名（日本語）: 現在HTML同期関数
@@ -6148,14 +6406,21 @@ final class EditorStore: ObservableObject {
     @discardableResult
     func syncHTML(_ html: String, target: HTMLSyncTarget) -> Bool {
         guard validateHTMLSyncTarget(target) != nil else { return false }
-        guard diskHTMLMatchesKnownBaseline(at: target.htmlURL) else {
+        let diskHTML = readHTMLFromDisk(at: target.htmlURL)
+        if let baseline = lastKnownPageHTMLByURL[target.htmlURL],
+           !DocumentSyncHistory.sameSource(diskHTML, baseline) {
             reportHTMLObjectEditConflict()
             return false
         }
-        var history = historyForPage(at: target.htmlURL, fallbackHTML: html)
+        if let diskHTML, DocumentSyncHistory.sameSource(diskHTML, html) {
+            lastKnownPageHTMLByURL[target.htmlURL] = diskHTML
+            return true
+        }
+        var history = historyForPage(at: target.htmlURL, fallbackHTML: diskHTML ?? html)
 
         do {
             try html.write(to: target.htmlURL, atomically: true, encoding: .utf8)
+            synchronizeLocalWrite(at: target.htmlURL, htmlChanged: true, cssChanged: false)
             lastKnownPageHTMLByURL[target.htmlURL] = html
             let didRecordHistory = history.recordSync(html: html)
             syncHistories[target.htmlURL] = history
@@ -6232,6 +6497,7 @@ final class EditorStore: ObservableObject {
     func markDocumentReplacementApplied(sequence: Int) {
         guard documentReplacementRequest?.sequence == sequence else { return }
         documentReplacementRequest = nil
+        resumeDeferredPageChanges()
     }
 
     /// 論理名（日本語）: 外部HTML変更同期関数
@@ -6246,30 +6512,91 @@ final class EditorStore: ObservableObject {
     ///
     /// - Parameter pageURL: 外部変更を確認する HTML URL。
     func refreshPageFromDiskIfChanged(at pageURL: URL) {
-        guard let diskHTML = readHTMLFromDisk(at: pageURL) else { return }
+        synchronizeExternalPages([pageURL], reloading: [])
+    }
 
-        defer {
-            restartExternalPageMonitoring(force: true)
+    /// 保存済みの編集をWebViewに適用中のページ。非表示になったカードは適用完了通知を返さないことがあります。
+    private var pendingPreviewURLs: Set<URL> {
+        let urls = [
+            cssMutation?.pageURL, cssVariablesMutation?.pageURL, cssVariablesBatchMutation?.pageURL,
+            attributeMutation?.pageURL, textMutation?.pageURL, documentReplacementRequest?.pageURL
+        ]
+        return Set(urls.compactMap { $0?.standardizedFileURL })
+    }
+
+    /// 論理名（日本語）: 保留中のHTML変更再開関数
+    /// 処理概要: 表示への適用が完了した時点で、競合中に届いた外部変更を最新の原文から反映します。
+    private func resumeDeferredPageChanges() {
+        guard !deferredPageChanges.isEmpty || !deferredReloads.isEmpty else { return }
+        let pending = pendingPreviewURLs
+        let pages = deferredPageChanges.filter { !pending.contains($0.standardizedFileURL) }
+        let reloads = deferredReloads.subtracting(pending)
+        deferredPageChanges.subtract(pages)
+        deferredReloads.subtract(reloads)
+        synchronizeExternalPages(pages, reloading: reloads)
+    }
+
+    /// 論理名（日本語）: 外部変更の表示更新集約関数
+    /// 処理概要: 同時に変わったHTMLと依存ファイルを一つの再読込にまとめ、未適用の編集があるページだけを保留します。
+    /// - Parameters:
+    ///   - pages: 外部変更があったHTMLの集合。
+    ///   - reloads: 依存ファイルの変更でディスクから再読込が必要なページ。
+    private func synchronizeExternalPages(_ pages: Set<URL>, reloading reloads: Set<URL>) {
+        guard !pages.isEmpty || !reloads.isEmpty else { return }
+        let selected = selectedPageURL
+        var affected = reloads
+        for page in pages where page != selected {
+            affected.formUnion(synchronizePageFromDisk(at: page))
         }
+        if let selected, pages.contains(selected) {
+            // 選択ページのHTML置換だけでは同じURLのCSSやscriptをWebKitが再利用する。
+            let reload = affected.contains(selected.standardizedFileURL)
+            affected.formUnion(synchronizePageFromDisk(at: selected, reloading: reload))
+        }
+        let pending = pendingPreviewURLs.intersection(affected)
+        deferredReloads.formUnion(pending)
+        affected.subtract(pending)
+        incrementReloadTokens(for: affected)
+    }
 
+    /// 論理名（日本語）: HTML変更読み込み関数
+    /// 処理概要: 変更されたHTMLを表示と履歴へ反映し、置換要求以外に再読み込みが必要なページを返します。
+    ///
+    /// - Parameters:
+    ///   - pageURL: 変更されたHTML。
+    ///   - reloading: 依存ファイルの更新に伴いHTMLもディスクから再取得するか。
+    /// - Returns: 再読み込みトークンの更新が必要なページ。
+    private func synchronizePageFromDisk(at pageURL: URL, reloading: Bool = false) -> Set<URL> {
+        if monitorsExternalChanges, let previous = pageChangeMonitorsByURL[pageURL] {
+            previous.cancel()
+            pageChangeMonitorsByURL[pageURL] = canvasFileMonitor(for: pageURL)
+        }
+        guard let diskHTML = readHTMLFromDisk(at: pageURL) else { return [] }
         let lastKnownHTML = lastKnownPageHTMLByURL[pageURL]
-        guard lastKnownHTML != diskHTML else { return }
+        guard !DocumentSyncHistory.sameSource(lastKnownHTML, diskHTML) else { return [] }
 
         if pageURL != selectedPageURL {
+            if let history = syncHistories[pageURL], !DocumentSyncHistory.sameSource(history.currentHTML, diskHTML) {
+                // 別ページの外部保存を Undo に追加せず、このページだけ次の編集の基準を更新する。
+                syncHistories[pageURL] = DocumentSyncHistory(initialHTML: diskHTML)
+                let target = pageURL.standardizedFileURL
+                let isStale: (EditorHistoryRecord) -> Bool = { record in
+                    guard case let .document(entry) = record.entry else { return false }
+                    return entry.pageURL == target
+                }
+                editorUndoStack.removeAll(where: isStale)
+                editorRedoStack.removeAll(where: isStale)
+                updateHistoryAvailability()
+            }
             lastKnownPageHTMLByURL[pageURL] = diskHTML
-            incrementReloadToken(for: pageURL)
             statusMessage = "\(pageURL.lastPathComponent) の外部変更を表示へ同期しました。"
-            return
+            return dependencyIndex == nil ? [pageURL] : affectedPagesAfterChanges([pageURL])
         }
 
-        guard cssMutation == nil,
-              cssVariablesMutation == nil,
-              attributeMutation == nil,
-              textMutation == nil,
-              documentReplacementRequest == nil
-        else {
+        guard !pendingPreviewURLs.contains(pageURL.standardizedFileURL) else {
+            deferredPageChanges.insert(pageURL)
             statusMessage = "\(pageURL.lastPathComponent) の外部変更を検出しました。未適用の編集があるため自動同期を保留しています。"
-            return
+            return []
         }
 
         var history = historyForPage(at: pageURL, fallbackHTML: diskHTML)
@@ -6278,16 +6605,21 @@ final class EditorStore: ObservableObject {
         if didRecordHistory, let projectURL = loadedProject?.fileURL {
             recordDocumentHistory(projectURL: projectURL, pageURL: pageURL)
         }
+        invalidateSourceIndexes(for: [pageURL.standardizedFileURL])
         lastKnownPageHTMLByURL[pageURL] = diskHTML
-        documentReplacementSequence += 1
-        documentReplacementRequest = DocumentReplacementRequest(
-            sequence: documentReplacementSequence,
-            pageURL: pageURL,
-            html: diskHTML,
-            selectedNodeID: selectedNodeID
-        )
+        if !reloading {
+            documentReplacementSequence += 1
+            documentReplacementRequest = DocumentReplacementRequest(
+                sequence: documentReplacementSequence,
+                pageURL: pageURL,
+                html: diskHTML,
+                selectedNodeID: selectedNodeID
+            )
+        }
         updateHistoryAvailability()
         statusMessage = "\(pageURL.lastPathComponent) の外部変更を同期しました。"
+        guard dependencyIndex != nil else { return [] }
+        return affectedPagesAfterChanges([pageURL]).subtracting([pageURL.standardizedFileURL])
     }
 
     /// 論理名（日本語）: 外部プロジェクト変更同期関数
@@ -6316,7 +6648,7 @@ final class EditorStore: ObservableObject {
             let previousSelectedCanvasAnnotationIDs = selectedCanvasAnnotationIDs
             let previousSelectedPageURL = selectedPageURL
             loadedProject = reloadedProject
-            seedKnownHTMLForProject(reloadedProject)
+            seedKnownHTMLForProject(reloadedProject, preservingKnown: true)
 
             if let chapter = reloadedProject.project.chapters.first(where: {
                 $0.internalID == previousSelectedChapterInternalID && !$0.isSidebarHidden
@@ -6401,8 +6733,12 @@ final class EditorStore: ObservableObject {
                 prepareHistoryForSelectedPage()
             }
 
-            restartExternalPageMonitoring(force: true)
-            restartExternalDependencyMonitoring(force: true)
+            let rootChanged = currentProject.rootURL != reloadedProject.rootURL
+                || currentProject.cssURL != reloadedProject.cssURL
+            reconcileProjectFileMonitoring(resetDependencies: rootChanged)
+            if rootChanged {
+                incrementReloadTokens(for: Set(reloadedProject.project.allPages.map { reloadedProject.htmlURL(for: $0) }))
+            }
             statusMessage = "\(reloadedProject.project.name) の .ogp 外部変更を同期しました。"
         } catch {
             lastError = ".ogp の再読み込みに失敗しました: \(error.localizedDescription)"
@@ -6414,9 +6750,7 @@ final class EditorStore: ObservableObject {
     func refreshProjectDependenciesFromDisk() {
         guard let loadedProject else { return }
 
-        for page in loadedProject.project.allPages {
-            incrementReloadToken(for: loadedProject.htmlURL(for: page))
-        }
+        incrementReloadTokens(for: Set(loadedProject.project.allPages.map { loadedProject.htmlURL(for: $0) }))
         restartExternalDependencyMonitoring(force: true)
         statusMessage = "CSS / Components の外部変更を表示へ同期しました。"
     }
@@ -6426,19 +6760,10 @@ final class EditorStore: ObservableObject {
     ///
     /// - Parameter url: 外部変更を検出したlocal resource URL。
     func refreshProjectDependencyFromDiskIfChanged(at url: URL) {
-        guard let loadedProject else { return }
-        let dependencyURLs = projectDependencyURLs(for: loadedProject)
-        let standardizedURL = url.standardizedFileURL
-        let resolvedURL = standardizedURL.resolvingSymlinksInPath()
-        let wasMonitored = dependencyChangeMonitorsByURL.keys.contains(standardizedURL)
-            || dependencyChangeMonitorsByURL.keys.contains(resolvedURL)
-        guard wasMonitored
-                || dependencyURLs.contains(standardizedURL)
-                || dependencyURLs.contains(resolvedURL)
-        else {
-            return
-        }
-        refreshProjectDependenciesFromDisk()
+        let affected = affectedPagesAfterChanges([url])
+        guard !affected.isEmpty else { return }
+        synchronizeExternalPages([], reloading: affected)
+        if deferredReloads.isEmpty { statusMessage = "CSS / Components の外部変更を表示へ同期しました。" }
     }
 
     /// 論理名（日本語）: WebViewエラー報告関数
@@ -6656,6 +6981,21 @@ final class EditorStore: ObservableObject {
     /// 論理名（日本語）: 選択ページ履歴準備関数
     /// 処理概要: 選択ページの HTML をディスクから読み込み、未登録であれば履歴の初期値にします。
     private func prepareHistoryForSelectedPage() {
+        let current = selectedPageURL?.standardizedFileURL
+        let inactive = pendingPreviewURLs.filter { $0 != current }
+        if !inactive.isEmpty {
+            // 正本には保存済み。非選択のWebViewは個別のDOM適用を待たず、次の描画で正本を読む。
+            if let url = cssMutation?.pageURL, inactive.contains(url.standardizedFileURL) { cssMutation = nil }
+            if let url = cssVariablesMutation?.pageURL, inactive.contains(url.standardizedFileURL) { cssVariablesMutation = nil }
+            if let url = cssVariablesBatchMutation?.pageURL, inactive.contains(url.standardizedFileURL) { cssVariablesBatchMutation = nil }
+            if let url = attributeMutation?.pageURL, inactive.contains(url.standardizedFileURL) { attributeMutation = nil }
+            if let url = textMutation?.pageURL, inactive.contains(url.standardizedFileURL) { textMutation = nil }
+            if let url = documentReplacementRequest?.pageURL, inactive.contains(url.standardizedFileURL) {
+                documentReplacementRequest = nil
+            }
+            deferredReloads.formUnion(inactive)
+            resumeDeferredPageChanges()
+        }
         guard let selectedPageURL else {
             updateHistoryAvailability()
             return
@@ -6670,19 +7010,18 @@ final class EditorStore: ObservableObject {
     }
 
     /// 論理名（日本語）: ページ履歴取得関数
-    /// 処理概要: 指定ページの同期履歴を返し、未登録の場合はディスク上の HTML または fallback で初期化します。
+    /// 処理概要: 指定ページの同期履歴を返し、未登録の場合は読み取り済みの編集前HTMLで初期化します。
     ///
     /// - Parameters:
     ///   - pageURL: 履歴を取得するページ URL。
-    ///   - fallbackHTML: ディスク読み込みに失敗した場合の初期 HTML。
+    ///   - fallbackHTML: 編集前に読み取った初期HTML。
     /// - Returns: 指定ページの同期履歴。
     private func historyForPage(at pageURL: URL, fallbackHTML: String) -> DocumentSyncHistory {
         if let history = syncHistories[pageURL] {
             return history
         }
 
-        let initialHTML = readHTMLFromDisk(at: pageURL) ?? fallbackHTML
-        let history = DocumentSyncHistory(initialHTML: initialHTML)
+        let history = DocumentSyncHistory(initialHTML: fallbackHTML)
         syncHistories[pageURL] = history
         return history
     }
@@ -6785,17 +7124,6 @@ final class EditorStore: ObservableObject {
         }
     }
 
-    /// 論理名（日本語）: 既知HTML基準一致判定関数
-    /// 処理概要: ディスク上の HTML が最後に把握した内容から変わっていないかを確認します。
-    ///
-    /// - Parameter pageURL: 確認する HTML URL。
-    /// - Returns: 既知基準と一致する場合は `true`。
-    private func diskHTMLMatchesKnownBaseline(at pageURL: URL) -> Bool {
-        guard let baselineHTML = lastKnownPageHTMLByURL[pageURL] else { return true }
-        guard let diskHTML = readHTMLFromDisk(at: pageURL) else { return false }
-        return baselineHTML == diskHTML
-    }
-
     /// 論理名（日本語）: HTMLオブジェクト編集適用関数
     /// 処理概要: 最新ディスク HTML に node 単位 mutation を適用し、同一 object の競合があれば上書きせず中止します。
     ///
@@ -6803,8 +7131,24 @@ final class EditorStore: ObservableObject {
     /// - Returns: 保存結果。
     @discardableResult
     private func applyHTMLObjectEdit(_ edit: HTMLObjectEdit) -> HTMLObjectEditResult {
-        guard validateHTMLSyncTarget(edit.target) != nil else { return .failed }
-        guard !cssMutationHasIncompleteProvenance(edit.operation) else {
+        applyHTMLObjectEdits([edit])
+    }
+
+    /// 論理名（日本語）: 同一正本オブジェクト編集適用関数
+    /// 処理概要: 単一のオブジェクト編集、または同一文書への複数のCSS操作を一つの履歴として保存します。
+    ///
+    /// - Parameter edits: 単一の操作または同じ正本を対象にしたCSS編集の一覧。
+    /// - Returns: 保存結果と再読み込みの要否。
+    private func applyHTMLObjectEdits(_ edits: [HTMLObjectEdit]) -> HTMLObjectEditResult {
+        guard let edit = edits.first, validateHTMLSyncTarget(edit.target) != nil,
+              edits.allSatisfy({ $0.target == edit.target }) else { return .failed }
+        let styleEdits = edits.flatMap { $0.operation.styleEdits }
+        guard edits.count == 1 || edits.allSatisfy({ !$0.operation.styleEdits.isEmpty }) else { return .failed }
+        let styleIDs = Set(styleEdits.map(\.nodeID))
+        guard styleIDs.isEmpty || !nodes.contains(where: { node in
+            node.hasIncompleteCSSProvenance && (styleIDs.contains(node.internalID)
+                || node.sourceNodeInternalID.map { styleIDs.contains($0) } == true)
+        }) else {
             lastError = "一部stylesheetのsourceを読み取れないためCSSを変更できません。読み取り可能なsourceへ移してから再実行してください。"
             return .failed
         }
@@ -6814,21 +7158,18 @@ final class EditorStore: ObservableObject {
         }
 
         let contract = OpenGraphiteContract.loadDefault(startingAt: projectRootURL ?? edit.target.htmlURL)
-        let companionCSS = try? OpenGraphiteCompanionCSSDocument.existing(forHTMLURL: edit.target.htmlURL)
         let document = OpenGraphiteHTMLDocument(html: diskHTML)
-        guard objectEditBaselineMatches(
-            edit.operation,
-            in: document,
-            companionCSS: companionCSS,
-            contract: contract,
-            activeMediaQueries: activeMediaQueries(for: edit.target.htmlURL),
-            target: edit.target
-        ) else {
+        guard objectEditBaselineMatches(edit.operation, in: document) else {
             reportHTMLObjectEditConflict()
             return .failed
         }
 
-        if let cssResult = applyCompanionCSSObjectEditIfNeeded(edit, diskHTML: diskHTML, contract: contract) {
+        if let cssResult = applyCompanionCSSObjectEditIfNeeded(
+            edit, styleEdits: styleEdits, diskHTML: diskHTML, contract: contract
+        ) {
+            if cssResult.updated {
+                for change in edits { recordCSSVariableBaselineUpdate(for: change.operation) }
+            }
             return cssResult
         }
 
@@ -6837,7 +7178,7 @@ final class EditorStore: ObservableObject {
             lastError = "HTMLの保存に失敗しました。ページを再読み込みしてからもう一度設定してください。"
             return .failed
         }
-        if mutation.html == diskHTML {
+        if DocumentSyncHistory.sameSource(mutation.html, diskHTML) {
             return .noChange
         }
 
@@ -6849,9 +7190,9 @@ final class EditorStore: ObservableObject {
             )
             let previousCompanionCSS = companionCSSHistorySnapshot(for: edit.target.htmlURL)
             let companionCSSChanged = persisted.companionCSS.map {
-                $0.css != (previousCompanionCSS ?? "")
+                !DocumentSyncHistory.sameSource($0.css, previousCompanionCSS ?? "")
             } ?? false
-            if persisted.html == diskHTML && !companionCSSChanged {
+            if DocumentSyncHistory.sameSource(persisted.html, diskHTML) && !companionCSSChanged {
                 return .noChange
             }
 
@@ -6859,6 +7200,7 @@ final class EditorStore: ObservableObject {
             if companionCSSChanged, let companionCSS = persisted.companionCSS {
                 try companionCSS.write(forHTMLURL: edit.target.htmlURL)
             }
+            synchronizeLocalWrite(at: edit.target.htmlURL, htmlChanged: true, cssChanged: companionCSSChanged)
             lastKnownPageHTMLByURL[edit.target.htmlURL] = persisted.html
             var history = historyForPage(at: edit.target.htmlURL, fallbackHTML: diskHTML)
             let didRecordHistory = history.recordSync(html: persisted.html)
@@ -6885,26 +7227,6 @@ final class EditorStore: ObservableObject {
         } catch {
             lastError = "HTMLの同期に失敗しました: \(error.localizedDescription)"
             return .failed
-        }
-    }
-
-    /// 論理名（日本語）: CSS source provenance不足編集拒否判定関数
-    /// 処理概要: WebKitまたはShared source graphが読み取り不能stylesheetを報告したnodeへのCSS保存を拒否し、computed inspectionだけを許可します。
-    ///
-    /// - Parameter operation: 保存予定のHTML object edit操作。
-    /// - Returns: 対象CSS mutationを安全にsourceへrebaseできない場合は`true`。
-    private func cssMutationHasIncompleteProvenance(_ operation: HTMLObjectEditOperation) -> Bool {
-        let nodeInternalID: String
-        switch operation {
-        case let .setCSSVariable(candidate, _, _, _),
-             let .setCSSVariables(candidate, _, _):
-            nodeInternalID = candidate
-        default:
-            return false
-        }
-        return nodes.contains { node in
-            node.hasIncompleteCSSProvenance
-                && (node.internalID == nodeInternalID || node.sourceNodeInternalID == nodeInternalID)
         }
     }
 
@@ -6974,11 +7296,9 @@ final class EditorStore: ObservableObject {
                 return nil
             }
             let expectedOldValue = cssVariableBaselineValues(
-                for: nodeInternalID,
-                keys: [key],
-                target: target,
+                for: nodeInternalID, keys: [key], target: target,
                 fallback: [key: payload["previousValue"] as? String ?? ""]
-            )[key] ?? ""
+            )[key]
             return HTMLObjectEdit(
                 target: target,
                 operation: .setCSSVariable(
@@ -6995,9 +7315,7 @@ final class EditorStore: ObservableObject {
                 return nil
             }
             let expectedOldValues = cssVariableBaselineValues(
-                for: nodeInternalID,
-                keys: Array(values.keys),
-                target: target,
+                for: nodeInternalID, keys: Array(values.keys), target: target,
                 fallback: payload["previousValues"] as? [String: String] ?? [:]
             )
             return HTMLObjectEdit(
@@ -7131,41 +7449,26 @@ final class EditorStore: ObservableObject {
         }
     }
 
-    /// 論理名（日本語）: CSS宣言baseline値取得関数
-    /// 処理概要: DOM payload の inline style 旧値ではなく、ディスク上 HTML と companion CSS の正本値を編集基準にします。
+    /// 論理名（日本語）: キャンバス編集前のCSS宣言取得関数
+    /// 処理概要: 正本から取得済みの宣言を優先し、解析前はWebViewが把握していた非空の宣言だけを競合判定に渡します。
     ///
     /// - Parameters:
-    ///   - nodeInternalID: 対象 node の `data-og-internal-id`。
-    ///   - keys: 取得する CSS property または OpenGraphite 予約 custom property 名。
-    ///   - target: 保存対象 HTML。
-    ///   - fallback: 正本から読めない場合に使う payload 由来の旧値。
-    /// - Returns: CSS property または OpenGraphite 予約 custom property 名ごとの baseline 値。
+    ///   - nodeInternalID: ノードの内部ID。
+    ///   - keys: 変更する宣言名。
+    ///   - target: 編集対象の文書。
+    ///   - fallback: WebViewが保持していた値。空の場合は外部CSSの有無を判断できません。
+    /// - Returns: 編集前に把握していた正本値。未定義の宣言は空文字。
     private func cssVariableBaselineValues(
         for nodeInternalID: String,
         keys: [String],
         target: HTMLSyncTarget,
         fallback: [String: String]
     ) -> [String: String] {
-        guard let html = readHTMLFromDisk(at: target.htmlURL) else { return fallback }
-        let contract = OpenGraphiteContract.loadDefault(startingAt: projectRootURL ?? target.htmlURL)
-        let companionCSS = try? OpenGraphiteCompanionCSSDocument.existing(forHTMLURL: target.htmlURL)
-        let sourceNode = sourceNodeForCSSBaseline(
-            nodeInternalID: nodeInternalID,
-            target: target,
-            document: OpenGraphiteHTMLDocument(html: html),
-            companionCSS: companionCSS,
-            activeMediaQueries: activeMediaQueries(for: target.htmlURL),
-            contract: contract
-        )
-        return keys.reduce(into: [String: String]()) { result, key in
-            if Self.relatedStyleProperties.contains(key) {
-                result[key] = sourceNode?.renderingTargets.lazy
-                    .compactMap { $0.authoredValues[key] }
-                    .first ?? fallback[key] ?? ""
-                return
-            }
-            result[key] = sourceNode?.cssVariables[key] ?? fallback[key] ?? ""
+        guard currentHTMLSyncTarget() == target,
+              let baseline = cssVariableBaselinesByInternalID[nodeInternalID] else {
+            return fallback.filter { !$0.value.isEmpty }
         }
+        return keys.reduce(into: [:]) { $0[$1] = baseline[$1] ?? "" }
     }
 
     /// 論理名（日本語）: CSS宣言期待旧値取得関数
@@ -7226,8 +7529,7 @@ final class EditorStore: ObservableObject {
     ///   - key: CSS property または OpenGraphite 予約 custom property 名。
     ///   - value: 保存後の値。空文字列の場合は declaration 削除として扱います。
     private func recordCSSVariableBaseline(nodeInternalID: String, key: String, value: String) {
-        guard !nodeInternalID.isEmpty else { return }
-        var baseline = cssVariableBaselinesByInternalID[nodeInternalID] ?? [:]
+        guard !nodeInternalID.isEmpty, var baseline = cssVariableBaselinesByInternalID[nodeInternalID] else { return }
         if value.isEmpty {
             baseline.removeValue(forKey: key)
         } else {
@@ -7252,85 +7554,43 @@ final class EditorStore: ObservableObject {
     }
 
     /// 論理名（日本語）: オブジェクト編集基準一致判定関数
-    /// 処理概要: 対象 node の旧値または subtree hash が最新ディスク HTML と一致するか確認します。
+    /// 処理概要: 対象ノードの旧値または部分木のハッシュを照合します。CSSは保存先の解析時に照合します。
     ///
     /// - Parameters:
     ///   - operation: 検証する編集操作。
-    ///   - document: 最新ディスク HTML document。
-    ///   - activeMediaQueries: WebKitで現在match中のauthored `@media` condition。
-    ///   - target: project CSSを含むpage graphの解決対象。
-    /// - Returns: 競合がない場合は `true`。
+    ///   - document: 最新のHTML文書。
+    /// - Returns: 競合がない場合はtrue。
     private func objectEditBaselineMatches(
         _ operation: HTMLObjectEditOperation,
-        in document: OpenGraphiteHTMLDocument,
-        companionCSS: OpenGraphiteCompanionCSSDocument?,
-        contract: OpenGraphiteContract,
-        activeMediaQueries: [String],
-        target: HTMLSyncTarget
+        in document: OpenGraphiteHTMLDocument
     ) -> Bool {
         switch operation {
-        case let .setCSSVariable(nodeInternalID, key, _, expectedOldValue):
-            guard let node = sourceNodeForCSSBaseline(
-                nodeInternalID: nodeInternalID,
-                target: target,
-                document: document,
-                companionCSS: companionCSS,
-                activeMediaQueries: activeMediaQueries,
-                contract: contract
-            ) else { return false }
-            if Self.relatedStyleProperties.contains(key) {
-                let authoredValue = node.renderingTargets.lazy
-                    .compactMap { $0.authoredValues[key] }
-                    .first ?? ""
-                return authoredValue == expectedOldValue
-            }
-            return (node.cssVariables[key] ?? "") == expectedOldValue
-        case let .setCSSVariables(nodeInternalID, _, expectedOldValues):
-            guard let node = sourceNodeForCSSBaseline(
-                nodeInternalID: nodeInternalID,
-                target: target,
-                document: document,
-                companionCSS: companionCSS,
-                activeMediaQueries: activeMediaQueries,
-                contract: contract
-            ) else { return false }
-            return expectedOldValues.allSatisfy { key, value in
-                if Self.relatedStyleProperties.contains(key) {
-                    let authoredValue = node.renderingTargets.lazy
-                        .compactMap { $0.authoredValues[key] }
-                        .first ?? ""
-                    return authoredValue == value
-                }
-                return (node.cssVariables[key] ?? "") == value
-            }
+        case .setCSSVariable, .setCSSVariables:
+            return true
         case let .setAttribute(nodeInternalID, name, _, expectedOldValue, expectedOldPresence):
-            guard let node = document.nodes().first(where: { $0.internalID == nodeInternalID }) else { return false }
-            let authoredAttribute = node.attributes.first { attributeName, _ in
-                attributeName.caseInsensitiveCompare(name) == .orderedSame
-            }
+            guard let tag = document.authoredTag(forInternalID: nodeInternalID) else { return false }
+            let authoredAttribute = tag.attributeValue(named: name)
             if let expectedOldPresence {
                 guard (authoredAttribute != nil) == expectedOldPresence else { return false }
-                return !expectedOldPresence || authoredAttribute?.value == expectedOldValue
+                return !expectedOldPresence || authoredAttribute == expectedOldValue
             }
-            return (authoredAttribute?.value ?? "") == expectedOldValue
+            return (authoredAttribute ?? "") == expectedOldValue
         case let .removeAttribute(nodeInternalID, name, expectedOldValue, expectedOldPresence):
-            guard let node = document.nodes().first(where: { $0.internalID == nodeInternalID }) else { return false }
-            let authoredAttribute = node.attributes.first { attributeName, _ in
-                attributeName.caseInsensitiveCompare(name) == .orderedSame
-            }
+            guard let tag = document.authoredTag(forInternalID: nodeInternalID) else { return false }
+            let authoredAttribute = tag.attributeValue(named: name)
             return (authoredAttribute != nil) == expectedOldPresence
-                && (authoredAttribute?.value ?? "") == expectedOldValue
+                && (authoredAttribute ?? "") == expectedOldValue
         case let .renameNodeID(nodeInternalID, _, expectedOldValue):
-            guard let node = document.nodes().first(where: { $0.internalID == nodeInternalID }) else { return false }
-            return node.id == expectedOldValue
+            guard let tag = document.authoredTag(forInternalID: nodeInternalID) else { return false }
+            return (tag.emptyNilAttribute(named: "data-og-id") ?? "") == expectedOldValue
         case let .setIcon(nodeInternalID, _, _, _, expectedOldValues):
-            guard let node = document.nodes().first(where: { $0.internalID == nodeInternalID }) else { return false }
+            guard let tag = document.authoredTag(forInternalID: nodeInternalID) else { return false }
             return expectedOldValues.allSatisfy { key, value in
-                (node.attributes[key] ?? "") == value
+                (tag.attributeValue(named: key) ?? "") == value
             }
         case let .setTextContent(nodeInternalID, _, expectedOldValue):
-            guard let node = document.nodes().first(where: { $0.internalID == nodeInternalID }) else { return false }
-            return (node.textContent ?? "") == expectedOldValue
+            guard let tag = document.authoredTag(forInternalID: nodeInternalID) else { return false }
+            return (document.textContent(for: tag) ?? "") == expectedOldValue
         case let .insertHTML(anchorInternalID, _, _, baselineNodeHash):
             return nodeHashMatches(baselineNodeHash, nodeInternalID: anchorInternalID, in: document)
         case let .replaceNodeHTML(nodeInternalID, _, baselineNodeHash):
@@ -7343,141 +7603,39 @@ final class EditorStore: ObservableObject {
         }
     }
 
-    /// 論理名（日本語）: Project-aware CSS baselineノード取得関数
-    /// 処理概要: project CSS、companion CSS、active mediaを含むpage graphを優先し、standalone時だけHTML source graphへfallbackします。
-    ///
-    /// - Parameters:
-    ///   - nodeInternalID: 対象nodeのinternal ID。
-    ///   - target: project内HTML同期対象。
-    ///   - document: fallback用HTML document。
-    ///   - companionCSS: fallback用companion CSS。
-    ///   - activeMediaQueries: WebKitでmatch中のauthored media condition。
-    ///   - contract: CSS契約。
-    /// - Returns: project-wide cascadeを反映した対象node。未解決時は`nil`。
-    private func sourceNodeForCSSBaseline(
-        nodeInternalID: String,
-        target: HTMLSyncTarget,
-        document: OpenGraphiteHTMLDocument,
-        companionCSS: OpenGraphiteCompanionCSSDocument?,
-        activeMediaQueries: [String],
-        contract: OpenGraphiteContract
-    ) -> OpenGraphiteAgentNode? {
-        if let pageID = pageReferenceID(for: target),
-           let graph = try? OpenGraphiteAgentCore(contract: contract).pageGraph(
-               projectURL: target.identity.projectURL,
-               pageID: pageID,
-               activeMediaQueries: activeMediaQueries
-           ),
-           let node = graph.nodes.first(where: { $0.internalID == nodeInternalID }) {
-            return node
-        }
-        return document.nodes(
-            companionCSS: companionCSS,
-            activeMediaQueries: activeMediaQueries,
-            contract: contract
-        ).first { $0.internalID == nodeInternalID }
-    }
-
     /// 論理名（日本語）: Agent coreオブジェクト編集適用関数
     /// 処理概要: CSS declaration や icon 更新を Editor 専用 HTML mutation ではなく AgentCore の正本保存経路へ通します。
     ///
     /// - Parameters:
     ///   - edit: 適用する object edit。
+    ///   - styleEdits: 同じ正本に保存するCSS宣言の変更要求。
     ///   - diskHTML: 編集前の最新ディスク HTML。
     ///   - contract: 検証に使う OpenGraphite 契約。
     /// - Returns: CSS 編集として処理した場合は保存結果。それ以外は `nil`。
     private func applyCompanionCSSObjectEditIfNeeded(
         _ edit: HTMLObjectEdit,
+        styleEdits: [OpenGraphiteAgentCore.StyleEdit],
         diskHTML: String,
         contract: OpenGraphiteContract
     ) -> HTMLObjectEditResult? {
+        switch edit.operation {
+        case .setCSSVariable, .setCSSVariables, .setIcon: break
+        default: return nil
+        }
         do {
             let core = OpenGraphiteAgentCore(contract: contract)
             let previousCompanionCSS = companionCSSHistorySnapshot(for: edit.target.htmlURL)
-            var lastResult: OpenGraphiteEditResult?
+            let lastResult: OpenGraphiteEditResult
             switch edit.operation {
-            case let .setCSSVariable(nodeInternalID, key, value, _):
-                if Self.relatedStyleProperties.contains(key) {
-                    if let pageID = pageReferenceID(for: edit.target) {
-                        lastResult = try core.setRelatedStyleDeclaration(
-                            key,
-                            value: value,
-                            wrapperNodeID: nodeInternalID,
-                            projectURL: edit.target.identity.projectURL,
-                            pageID: pageID,
-                            activeMediaQueries: activeMediaQueries(for: edit.target.htmlURL)
-                        )
-                    } else {
-                        lastResult = try core.setRelatedStyleDeclaration(
-                            key,
-                            value: value,
-                            wrapperNodeID: nodeInternalID,
-                            htmlURL: edit.target.htmlURL,
-                            activeMediaQueries: activeMediaQueries(for: edit.target.htmlURL)
-                        )
-                    }
-                } else {
-                    if let pageID = pageReferenceID(for: edit.target) {
-                        lastResult = try core.setCSSVariable(
-                            key,
-                            value: value,
-                            nodeID: nodeInternalID,
-                            projectURL: edit.target.identity.projectURL,
-                            pageID: pageID,
-                            activeMediaQueries: activeMediaQueries(for: edit.target.htmlURL)
-                        )
-                    } else {
-                        lastResult = try core.setCSSVariable(
-                            key,
-                            value: value,
-                            nodeID: nodeInternalID,
-                            htmlURL: edit.target.htmlURL,
-                            activeMediaQueries: activeMediaQueries(for: edit.target.htmlURL)
-                        )
-                    }
-                }
-            case let .setCSSVariables(nodeInternalID, values, _):
-                for key in values.keys.sorted() {
-                    if Self.relatedStyleProperties.contains(key) {
-                        if let pageID = pageReferenceID(for: edit.target) {
-                            lastResult = try core.setRelatedStyleDeclaration(
-                                key,
-                                value: values[key] ?? "",
-                                wrapperNodeID: nodeInternalID,
-                                projectURL: edit.target.identity.projectURL,
-                                pageID: pageID,
-                                activeMediaQueries: activeMediaQueries(for: edit.target.htmlURL)
-                            )
-                        } else {
-                            lastResult = try core.setRelatedStyleDeclaration(
-                                key,
-                                value: values[key] ?? "",
-                                wrapperNodeID: nodeInternalID,
-                                htmlURL: edit.target.htmlURL,
-                                activeMediaQueries: activeMediaQueries(for: edit.target.htmlURL)
-                            )
-                        }
-                    } else {
-                        if let pageID = pageReferenceID(for: edit.target) {
-                            lastResult = try core.setCSSVariable(
-                                key,
-                                value: values[key] ?? "",
-                                nodeID: nodeInternalID,
-                                projectURL: edit.target.identity.projectURL,
-                                pageID: pageID,
-                                activeMediaQueries: activeMediaQueries(for: edit.target.htmlURL)
-                            )
-                        } else {
-                            lastResult = try core.setCSSVariable(
-                                key,
-                                value: values[key] ?? "",
-                                nodeID: nodeInternalID,
-                                htmlURL: edit.target.htmlURL,
-                                activeMediaQueries: activeMediaQueries(for: edit.target.htmlURL)
-                            )
-                        }
-                    }
-                }
+            case .setCSSVariable, .setCSSVariables:
+                lastResult = try core.setStyleDeclarations(
+                    styleEdits, htmlURL: edit.target.htmlURL,
+                    projectURL: edit.target.identity.projectURL,
+                    pageID: pageReferenceID(for: edit.target),
+                    activeMediaQueries: activeMediaQueries(for: edit.target.htmlURL),
+                    expectedHTML: diskHTML,
+                    expectedCSS: previousCompanionCSS
+                )
             case let .setIcon(nodeInternalID, library, name, source, _):
                 lastResult = try core.setIcon(
                     library: library,
@@ -7490,7 +7648,11 @@ final class EditorStore: ObservableObject {
                 return nil
             }
 
-            if lastResult?.diagnostics.contains(where: { $0.severity == .error }) == true {
+            if lastResult.diagnostics.contains(where: { $0.code == "style-edit-conflict" }) {
+                reportHTMLObjectEditConflict()
+                return .failed
+            }
+            if lastResult.diagnostics.contains(where: { $0.severity == .error }) {
                 lastError = "変更の保存に失敗しました。ページを再読み込みしてからもう一度設定してください。"
                 return .failed
             }
@@ -7498,11 +7660,17 @@ final class EditorStore: ObservableObject {
             let nextHTML = readHTMLFromDisk(at: edit.target.htmlURL)
             let nextCompanionCSS = companionCSSHistorySnapshot(for: edit.target.htmlURL)
             if let nextHTML {
+                synchronizeLocalWrite(
+                    at: edit.target.htmlURL,
+                    htmlChanged: !DocumentSyncHistory.sameSource(diskHTML, nextHTML),
+                    cssChanged: !DocumentSyncHistory.sameSource(previousCompanionCSS, nextCompanionCSS),
+                    displayURL: selectedPageURL
+                )
                 lastKnownPageHTMLByURL[edit.target.htmlURL] = nextHTML
                 var history = historyForPage(at: edit.target.htmlURL, fallbackHTML: diskHTML)
                 let didRecordHistory = history.recordSync(html: nextHTML)
                 syncHistories[edit.target.htmlURL] = history
-                let companionCSSChange = previousCompanionCSS != nextCompanionCSS
+                let companionCSSChange = !DocumentSyncHistory.sameSource(previousCompanionCSS, nextCompanionCSS)
                     ? CompanionCSSHistoryChange(
                         previousCSS: previousCompanionCSS,
                         nextCSS: nextCompanionCSS
@@ -7523,14 +7691,11 @@ final class EditorStore: ObservableObject {
 
             statusMessage = "\(OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: edit.target.htmlURL).lastPathComponent) と同期しました。"
             let result = HTMLObjectEditResult(
-                updated: (lastResult?.updated ?? false)
-                    || previousCompanionCSS != nextCompanionCSS
-                    || diskHTML != nextHTML,
+                updated: lastResult.updated
+                    || !DocumentSyncHistory.sameSource(previousCompanionCSS, nextCompanionCSS)
+                    || !DocumentSyncHistory.sameSource(diskHTML, nextHTML),
                 requiresReload: edit.operation.requiresWebViewReload
             )
-            if result.updated {
-                recordCSSVariableBaselineUpdate(for: edit.operation)
-            }
             return result
         } catch {
             lastError = "CSSの同期に失敗しました: \(error.localizedDescription)"
@@ -8075,31 +8240,6 @@ final class EditorStore: ObservableObject {
         return (nextPath, nil)
     }
 
-    /// 論理名（日本語）: 相対path生成関数
-    /// 処理概要: 基準ディレクトリから対象 URL への相対 path を POSIX 区切りで返します。
-    ///
-    /// - Parameters:
-    ///   - directoryURL: 基準ディレクトリ URL。
-    ///   - targetURL: 参照先 URL。
-    /// - Returns: 相対 path。算出できない場合は対象 URL の path。
-    private static func relativePath(from directoryURL: URL, to targetURL: URL) -> String {
-        let baseComponents = directoryURL.standardizedFileURL.pathComponents
-        let targetComponents = targetURL.standardizedFileURL.pathComponents
-        var sharedCount = 0
-        while sharedCount < baseComponents.count,
-              sharedCount < targetComponents.count,
-              baseComponents[sharedCount] == targetComponents[sharedCount] {
-            sharedCount += 1
-        }
-        guard sharedCount > 0 else {
-            return targetURL.path
-        }
-        let up = Array(repeating: "..", count: baseComponents.count - sharedCount)
-        let down = Array(targetComponents.dropFirst(sharedCount))
-        let path = (up + down).joined(separator: "/")
-        return path.isEmpty ? "." : path
-    }
-
     /// 論理名（日本語）: キャンバス配置名正規化関数
     /// 処理概要: Inspector 入力の前後空白を除去し、空白のみの名前を空文字に変換します。
     ///
@@ -8259,13 +8399,16 @@ final class EditorStore: ObservableObject {
     /// 論理名（日本語）: プロジェクトHTML既知状態初期化関数
     /// 処理概要: project 内の全 Chapter の HTML を読み、外部変更検出の比較基準として保存します。
     ///
-    /// - Parameter project: 比較基準を初期化する読み込み済み project。
-    private func seedKnownHTMLForProject(_ project: LoadedOpenGraphiteProject) {
-        for page in project.project.allPages {
-            let pageURL = project.htmlURL(for: page)
-            if let html = readHTMLFromDisk(at: pageURL) {
-                lastKnownPageHTMLByURL[pageURL] = html
-            }
+    /// - Parameters:
+    ///   - project: 比較基準を初期化する読み込み済みproject。
+    ///   - preservingKnown: マニフェストと同時に変更されたHTMLの比較基準を保持するかどうか。
+    private func seedKnownHTMLForProject(_ project: LoadedOpenGraphiteProject, preservingKnown: Bool = false) {
+        let urls = Set(project.project.allPages.map { project.htmlURL(for: $0) })
+        if preservingKnown {
+            lastKnownPageHTMLByURL = lastKnownPageHTMLByURL.filter { urls.contains($0.key) }
+        }
+        for pageURL in urls where !preservingKnown || lastKnownPageHTMLByURL[pageURL] == nil {
+            if let html = readHTMLFromDisk(at: pageURL) { lastKnownPageHTMLByURL[pageURL] = html }
         }
     }
 
@@ -8306,6 +8449,7 @@ final class EditorStore: ObservableObject {
         if let key = matchingURLKey(in: pageChangeMonitorsByURL, for: currentURL) {
             pageChangeMonitorsByURL[key]?.cancel()
             pageChangeMonitorsByURL.removeValue(forKey: key)
+            stopWatchingForCreation(of: key)
         }
     }
 
@@ -8332,6 +8476,7 @@ final class EditorStore: ObservableObject {
         if let key = matchingURLKey(in: pageChangeMonitorsByURL, for: standardizedURL) {
             pageChangeMonitorsByURL[key]?.cancel()
             pageChangeMonitorsByURL.removeValue(forKey: key)
+            stopWatchingForCreation(of: key)
         }
         staticFlowLinksByPageInternalID.removeValue(forKey: pageInternalID)
         editorUndoStack.removeAll()
@@ -8358,26 +8503,67 @@ final class EditorStore: ObservableObject {
     ///
     /// - Parameter pageURL: reload token を進める HTML URL。
     private func incrementReloadToken(for pageURL: URL) {
-        let standardizedPageURL = pageURL.standardizedFileURL
-        canvasReferenceResolutionCache = canvasReferenceResolutionCache.filter { key, _ in
-            key.pageURL.standardizedFileURL != standardizedPageURL
-        }
+        incrementReloadTokens(for: [pageURL])
+    }
+
+    /// 論理名（日本語）: ページ再読み込みの一括通知関数
+    /// 処理概要: 同じHTMLの複数配置と重複した変更をまとめ、表示更新を一度だけ発行します。
+    ///
+    /// - Parameter pageURLs: 変更の影響を受けるページとコンポーネント。
+    private func incrementReloadTokens(for pageURLs: Set<URL>) {
+        guard !pageURLs.isEmpty else { return }
+        let changed = Set(pageURLs.map(\.standardizedFileURL))
+        invalidateSourceIndexes(for: changed)
         var tokens = pageReloadTokensByURL
-        tokens[pageURL, default: 0] += 1
+        for url in changed { tokens[url, default: 0] += 1 }
         pageReloadTokensByURL = tokens
+    }
+
+    /// 論理名（日本語）: 変更済み正本の索引無効化関数
+    /// 処理概要: 再読み込みを伴わないDOM編集や履歴復元でも、変更前の索引と処理中の補完結果を破棄します。
+    ///
+    /// - Parameter urls: 正本が変わった標準化済みHTMLのURL。
+    private func invalidateSourceIndexes(for urls: Set<URL>) {
+        let componentChanged = loadedProject.map { project in
+            project.project.components.contains { urls.contains(project.htmlURL(for: $0).standardizedFileURL) }
+        } ?? false
+        /// 論理名（日本語）: 変更の影響判定関数
+        /// 処理概要: 対象原文か参照中のコンポーネントに変更があった索引を選びます。
+        /// - Parameter key: 索引の識別子。
+        /// - Returns: 破棄が必要な場合はtrue。
+        func affected(_ key: NodeSourceIndexCacheKey) -> Bool {
+            urls.contains(key.targetURL) || (componentChanged && !key.componentRevisions.isEmpty)
+        }
+        nodeSourceIndexCache = nodeSourceIndexCache.filter { !affected($0.key) }
+        if let key = nodeSourceIndexTaskKey, affected(key) {
+            nodeSourceIndexTask?.cancel()
+            nodeSourceIndexTask = nil
+            nodeSourceIndexTaskKey = nil
+        }
+        if let key = latestNodeSourceIndexKey, affected(key) {
+            latestNodeSourceIndexKey = nil
+            nodeDetailPayloadsByID = [:]
+        }
+        if canvasReferenceResolutionCache.keys.contains(where: { urls.contains($0.pageURL.standardizedFileURL) }) {
+            canvasReferenceResolutionCache = canvasReferenceResolutionCache.filter {
+                !urls.contains($0.key.pageURL.standardizedFileURL)
+            }
+        }
     }
 
     /// 論理名（日本語）: 履歴可用性更新関数
     /// 処理概要: 現在開いている project の統合 undo/redo 時系列をメニュー表示用 Published 値へ反映します。
     private func updateHistoryAvailability() {
         guard let currentProjectURL = loadedProject?.fileURL.standardizedFileURL else {
-            canUndo = false
-            canRedo = false
-            historyItems = []
+            if canUndo { canUndo = false }
+            if canRedo { canRedo = false }
+            if !historyItems.isEmpty { historyItems = [] }
             return
         }
-        canUndo = editorUndoStack.last?.projectURL.standardizedFileURL == currentProjectURL
-        canRedo = editorRedoStack.last?.projectURL.standardizedFileURL == currentProjectURL
+        let undoAvailable = editorUndoStack.last?.projectURL.standardizedFileURL == currentProjectURL
+        let redoAvailable = editorRedoStack.last?.projectURL.standardizedFileURL == currentProjectURL
+        if canUndo != undoAvailable { canUndo = undoAvailable }
+        if canRedo != redoAvailable { canRedo = redoAvailable }
         let undoItems = editorUndoStack
             .filter { $0.projectURL.standardizedFileURL == currentProjectURL }
             .reversed()
@@ -8386,7 +8572,8 @@ final class EditorStore: ObservableObject {
             .filter { $0.projectURL.standardizedFileURL == currentProjectURL }
             .reversed()
             .map { $0.listItem(state: .redoable) }
-        historyItems = undoItems + redoItems
+        let items = undoItems + redoItems
+        if historyItems != items { historyItems = items }
     }
 
     /// 論理名（日本語）: HTML履歴記録関数
@@ -8800,7 +8987,7 @@ final class EditorStore: ObservableObject {
             return false
         }
         let diskHTML = readHTMLFromDisk(at: entry.pageURL)
-        guard diskHTML == history.currentHTML else {
+        guard DocumentSyncHistory.sameSource(diskHTML, history.currentHTML) else {
             invalidateDocumentHistoryAfterConflict(
                 entry: entry,
                 diskHTML: diskHTML
@@ -8813,7 +9000,7 @@ final class EditorStore: ObservableObject {
             let expectedCompanionCSS = direction == .undo
                 ? companionCSSChange.nextCSS
                 : companionCSSChange.previousCSS
-            guard diskCompanionCSS == expectedCompanionCSS else {
+            guard DocumentSyncHistory.sameSource(diskCompanionCSS, expectedCompanionCSS) else {
                 invalidateDocumentHistoryAfterConflict(
                     entry: entry,
                     diskHTML: diskHTML,
@@ -8838,7 +9025,7 @@ final class EditorStore: ObservableObject {
         guard let html else { return false }
 
         do {
-            if html != diskHTML {
+            if !DocumentSyncHistory.sameSource(html, diskHTML) {
                 try html.write(to: entry.pageURL, atomically: true, encoding: .utf8)
             }
             if let companionCSSChange = entry.companionCSSChange {
@@ -8847,16 +9034,25 @@ final class EditorStore: ObservableObject {
                     : companionCSSChange.nextCSS
                 try writeCompanionCSSHistorySnapshot(replacementCompanionCSS, for: entry.pageURL)
             }
+            synchronizeLocalWrite(
+                at: entry.pageURL, htmlChanged: !DocumentSyncHistory.sameSource(diskHTML, html),
+                cssChanged: entry.companionCSSChange != nil
+            )
             lastKnownPageHTMLByURL[entry.pageURL] = html
             syncHistories[entry.pageURL] = history
-            cssVariableBaselinesByInternalID = [:]
-            documentReplacementSequence += 1
-            documentReplacementRequest = DocumentReplacementRequest(
-                sequence: documentReplacementSequence,
-                pageURL: entry.pageURL,
-                html: html,
-                selectedNodeID: entry.pageURL == selectedPageURL ? selectedNodeID : nil
-            )
+            let isSelected = entry.pageURL == selectedPageURL
+            if isSelected { cssVariableBaselinesByInternalID = [:] }
+            if isSelected && entry.companionCSSChange == nil {
+                documentReplacementSequence += 1
+                documentReplacementRequest = DocumentReplacementRequest(
+                    sequence: documentReplacementSequence, pageURL: entry.pageURL,
+                    html: html, selectedNodeID: selectedNodeID
+                )
+            } else {
+                // 同じURLのlinkをDOMへ戻すとWebKitが以前のCSSを使う。CSS変更と非選択文書はoriginから再表示する。
+                if documentReplacementRequest?.pageURL == entry.pageURL { documentReplacementRequest = nil }
+                incrementReloadToken(for: entry.pageURL)
+            }
             lastError = nil
             statusMessage = historyStatusMessage(for: direction, pageURL: entry.pageURL)
             return true
@@ -8908,6 +9104,7 @@ final class EditorStore: ObservableObject {
         } ?? false
 
         if remainsRegistered, let diskHTML {
+            invalidateSourceIndexes(for: [entry.pageURL.standardizedFileURL])
             lastKnownPageHTMLByURL[entry.pageURL] = diskHTML
             syncHistories[entry.pageURL] = DocumentSyncHistory(initialHTML: diskHTML)
             if selectedPageURL?.standardizedFileURL == entry.pageURL.standardizedFileURL {
@@ -9306,12 +9503,214 @@ final class EditorStore: ObservableObject {
         applyCanvasAnnotationSelection(ids: survivingIDs, primaryID: primaryID)
     }
 
+    /// 論理名（日本語）: アプリ内保存後の表示同期関数
+    /// 処理概要: atomic保存の監視を張り直し、編集中の表示に同じ通知を返さず別の参照元だけ再読み込みします。
+    ///
+    /// - Parameters:
+    ///   - pageURL: 保存したページまたはコンポーネント。
+    ///   - htmlChanged: HTMLを置き換えたかどうか。
+    ///   - cssChanged: 同名CSSを置き換えたかどうか。
+    ///   - displayURL: 呼び出し元で更新する表示中ページ。
+    private func synchronizeLocalWrite(
+        at pageURL: URL,
+        htmlChanged: Bool,
+        cssChanged: Bool,
+        displayURL: URL? = nil
+    ) {
+        guard htmlChanged || cssChanged else { return }
+        let page = pageURL.standardizedFileURL
+        invalidateSourceIndexes(for: [page])
+        guard let index = dependencyIndex else { return }
+        var changed: Set<URL> = []
+        if htmlChanged {
+            changed.insert(page)
+            if let old = pageChangeMonitorsByURL[pageURL] {
+                old.cancel()
+                pageChangeMonitorsByURL[pageURL] = canvasFileMonitor(for: pageURL)
+            }
+        }
+        if cssChanged {
+            let css = OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: page)
+                .standardizedFileURL.resolvingSymlinksInPath()
+            changed.insert(css)
+            if let old = dependencyChangeMonitorsByURL[css] {
+                old.cancel()
+                dependencyChangeMonitorsByURL[css] = canvasFileMonitor(for: css)
+            }
+            // 同名CSSの新規作成・Undoによる削除は、HTML側の依存集合も変える。
+            if index.incoming[css] == nil || !FileManager.default.fileExists(atPath: css.path) {
+                changed.insert(page)
+            }
+        }
+        pendingExternalChanges.subtract(changed)
+        var affected = affectedPagesAfterChanges(changed)
+        affected.remove(page)
+        if let displayURL { affected.remove(displayURL.standardizedFileURL) }
+        incrementReloadTokens(for: affected)
+    }
+
+    /// 論理名（日本語）: キャンバス用ファイル監視生成関数
+    /// 処理概要: 置き換え済みの監視から届く古い通知を除外し、現在の変更だけを一括処理に渡します。
+    ///
+    /// - Parameter url: 監視対象のHTMLまたは依存ファイル。
+    /// - Returns: 監視を開始したオブジェクト。
+    private func canvasFileMonitor(for url: URL) -> OpenGraphiteFileChangeMonitor {
+        let monitor = OpenGraphiteFileChangeMonitor()
+        monitor.start(url: url) { [weak self, weak monitor] replaced in
+            Task { @MainActor [weak self, weak monitor] in
+                guard let self, let monitor,
+                      self.pageChangeMonitorsByURL[url] === monitor
+                        || self.dependencyChangeMonitorsByURL[url] === monitor
+                        || (self.monitoredProjectURL == url && self.projectChangeMonitor === monitor)
+                else { return }
+                self.enqueueExternalChange(url, waitForWrite: !replaced)
+            }
+        }
+        if monitor.isMissing {
+            watchForCreation(of: url)
+        } else {
+            stopWatchingForCreation(of: url)
+        }
+        return monitor
+    }
+
+    /// 論理名（日本語）: 参照ファイルの作成監視関数
+    /// 処理概要: ファイルが存在しない間は、最も近い既存の親ディレクトリの監視を共有します。
+    /// 開いている .ogp が Web 資源の外にある場合は、その親フォルダで同じファイルの再作成だけを待ちます。
+    /// - Parameter url: 未作成または削除された正本のURL。
+    private func watchForCreation(of url: URL) {
+        guard let project = loadedProject else { return }
+        var ancestor = url.deletingLastPathComponent()
+        while !FileManager.default.fileExists(atPath: ancestor.path) {
+            let parent = ancestor.deletingLastPathComponent()
+            guard parent != ancestor else { return }
+            ancestor = parent
+        }
+        let directory = ancestor
+        let isManifestParent = url == monitoredProjectURL && directory == url.deletingLastPathComponent()
+        guard isManifestParent || OpenGraphiteHTMLDocument.isURL(directory, containedIn: project.rootURL) else {
+            stopWatchingForCreation(of: url)
+            return
+        }
+        if creationDirectoryByFile[url] != directory {
+            stopWatchingForCreation(of: url)
+            creationDirectoryByFile[url] = directory
+        }
+        if creationWatches[directory] == nil {
+            let monitor = OpenGraphiteFileChangeMonitor()
+            monitor.start(url: directory) { [weak self, weak monitor] replaced in
+                Task { @MainActor [weak self, weak monitor] in
+                    guard let self, let monitor, let watch = self.creationWatches[directory],
+                          watch.monitor === monitor else { return }
+                    if replaced {
+                        for file in watch.files { self.stopWatchingForCreation(of: file) }
+                        for file in watch.files { self.watchForCreation(of: file) }
+                        return
+                    }
+                    // フォルダ内の無関係な保存で、別ファイルの置換通知を待たせない。
+                    self.enqueueExternalChange(directory, waitForWrite: false)
+                }
+            }
+            creationWatches[directory] = (monitor, [])
+        }
+        creationWatches[directory]?.files.insert(url)
+        // ファイルを開けなかった直後、ディレクトリ監視開始前に再生成された場合も拾う。
+        if FileManager.default.fileExists(atPath: url.path) { enqueueExternalChange(url, waitForWrite: true) }
+    }
+
+    /// 論理名（日本語）: 作成監視の解除関数
+    /// 処理概要: 直接監視へ戻ったファイルや参照が外れたファイルを除外し、最後の一件なら監視を停止します。
+    /// - Parameter url: 作成待ちを終える正本のURL。
+    private func stopWatchingForCreation(of url: URL) {
+        guard let directory = creationDirectoryByFile.removeValue(forKey: url) else { return }
+        creationWatches[directory]?.files.remove(url)
+        if creationWatches[directory]?.files.isEmpty == true {
+            creationWatches.removeValue(forKey: directory)?.monitor.cancel()
+        }
+    }
+
+    /// 論理名（日本語）: 外部ファイル変更受付関数
+    /// 処理概要: 置換保存は短いまとめ時間で反映します。直接書き込みは連続する途中の内容を
+    /// 読み込まないように、最後の書き込み通知から一定時間待ちます。
+    ///
+    /// - Parameters:
+    ///   - url: 監視対象のファイルまたは作成待ちのディレクトリ。
+    ///   - waitForWrite: ファイルの直接書き込みが落ち着くまで待つかどうか。
+    private func enqueueExternalChange(_ url: URL, waitForWrite: Bool) {
+        pendingExternalChanges.insert(url)
+        if waitForWrite {
+            externalChangeTask?.cancel()
+        } else if externalChangeTask != nil {
+            return
+        }
+        externalChangeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(waitForWrite ? 100 : 24))
+            guard let self, !Task.isCancelled else { return }
+            self.externalChangeTask = nil
+            let urls = self.pendingExternalChanges
+            self.pendingExternalChanges.removeAll()
+            self.applyExternalChanges(urls)
+        }
+    }
+
+    /// 論理名（日本語）: 外部変更一括反映関数
+    /// 処理概要: atomic置換後の監視を対象ファイルだけに張り直し、HTMLと依存変更が重なったページも一度だけ更新します。
+    ///
+    /// - Parameter urls: 同じ期間に変更されたURLの集合。
+    private func applyExternalChanges(_ urls: Set<URL>) {
+        for directory in urls {
+            guard let watch = creationWatches[directory] else { continue }
+            for file in watch.files where !urls.contains(file) {
+                if FileManager.default.fileExists(atPath: file.path) {
+                    // 新規作成時は書き込みの完了がまだ分からないので、直接書き込みと同じ期間待つ。
+                    enqueueExternalChange(file, waitForWrite: true)
+                } else if file.deletingLastPathComponent() != directory {
+                    watchForCreation(of: file)
+                }
+            }
+        }
+        if let manifest = monitoredProjectURL, urls.contains(manifest) {
+            if FileManager.default.fileExists(atPath: manifest.path) {
+                refreshProjectManifestFromDiskIfChanged()
+            } else {
+                restartExternalProjectMonitoring(force: true)
+            }
+        }
+        let pages = urls.filter { pageChangeMonitorsByURL[$0] != nil }
+        let dependencies = urls.filter { dependencyChangeMonitorsByURL[$0] != nil }
+        for url in dependencies {
+            dependencyChangeMonitorsByURL[url]?.cancel()
+            dependencyChangeMonitorsByURL[url] = canvasFileMonitor(for: url)
+        }
+        let affected = dependencies.isEmpty ? Set<URL>() : affectedPagesAfterChanges(dependencies)
+        synchronizeExternalPages(pages, reloading: affected)
+        if !affected.isEmpty, deferredReloads.isEmpty {
+            statusMessage = "CSS / Components の外部変更を表示へ同期しました。"
+        }
+    }
+
+    /// 論理名（日本語）: プロジェクト監視対象差分更新関数
+    /// 処理概要: ページ追加や外部での配置変更時、残ったファイルの監視と既知の参照先を維持します。
+    ///
+    /// - Parameter resetDependencies: プロジェクトルートまたは共通CSSの変更に伴いすべての依存先を解決し直すか。
+    private func reconcileProjectFileMonitoring(resetDependencies: Bool = false) {
+        restartExternalPageMonitoring()
+        if resetDependencies {
+            dependencyIndex = nil
+        } else if let loadedProject, let index = dependencyIndex {
+            let pages = Set(loadedProject.project.allPages.map { loadedProject.htmlURL(for: $0).standardizedFileURL })
+            if pages == index.pageURLs { return }
+            dependencyIndex = makeDependencyIndex(loadedProject, reusing: index.outgoing)
+        }
+        restartExternalDependencyMonitoring()
+    }
+
     /// 論理名（日本語）: 外部ページ監視再起動関数
     /// 処理概要: project 内の全 HTML ファイルを監視し、外部変更時にページ単位の同期を試みます。
     ///
     /// - Parameter force: 同じ URL でも監視を作り直す場合は `true`。
     private func restartExternalPageMonitoring(force: Bool = false) {
-        guard !Self.isRunningTests else {
+        guard monitorsExternalChanges else {
             cancelPageChangeMonitors()
             return
         }
@@ -9325,19 +9724,12 @@ final class EditorStore: ObservableObject {
         for monitoredURL in Array(pageChangeMonitorsByURL.keys) where !pageURLs.contains(monitoredURL) {
             pageChangeMonitorsByURL[monitoredURL]?.cancel()
             pageChangeMonitorsByURL.removeValue(forKey: monitoredURL)
+            stopWatchingForCreation(of: monitoredURL)
         }
 
         for pageURL in pageURLs where force || pageChangeMonitorsByURL[pageURL] == nil {
             pageChangeMonitorsByURL[pageURL]?.cancel()
-            let monitor = OpenGraphiteFileChangeMonitor()
-            monitor.start(url: pageURL) { [weak self] in
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    Task { @MainActor [weak self] in
-                        self?.refreshPageFromDiskIfChanged(at: pageURL)
-                    }
-                }
-            }
-            pageChangeMonitorsByURL[pageURL] = monitor
+            pageChangeMonitorsByURL[pageURL] = canvasFileMonitor(for: pageURL)
         }
     }
 
@@ -9346,7 +9738,8 @@ final class EditorStore: ObservableObject {
     ///
     /// - Parameter force: 同じ URL でも監視を作り直す場合は `true`。
     private func restartExternalDependencyMonitoring(force: Bool = false) {
-        guard !Self.isRunningTests else {
+        if force { dependencyIndex = nil }
+        guard monitorsExternalChanges else {
             cancelDependencyChangeMonitors()
             return
         }
@@ -9356,23 +9749,18 @@ final class EditorStore: ObservableObject {
             return
         }
 
-        let dependencyURLs = projectDependencyURLs(for: loadedProject)
+        if dependencyIndex == nil { dependencyIndex = makeDependencyIndex(loadedProject) }
+        guard let index = dependencyIndex else { return }
+        let dependencyURLs = Set(index.incoming.keys).subtracting(index.pageURLs)
         for monitoredURL in Array(dependencyChangeMonitorsByURL.keys) where !dependencyURLs.contains(monitoredURL) {
             dependencyChangeMonitorsByURL[monitoredURL]?.cancel()
             dependencyChangeMonitorsByURL.removeValue(forKey: monitoredURL)
+            stopWatchingForCreation(of: monitoredURL)
         }
 
         for dependencyURL in dependencyURLs where force || dependencyChangeMonitorsByURL[dependencyURL] == nil {
             dependencyChangeMonitorsByURL[dependencyURL]?.cancel()
-            let monitor = OpenGraphiteFileChangeMonitor()
-            monitor.start(url: dependencyURL) { [weak self] in
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    Task { @MainActor [weak self] in
-                        self?.refreshProjectDependencyFromDiskIfChanged(at: dependencyURL)
-                    }
-                }
-            }
-            dependencyChangeMonitorsByURL[dependencyURL] = monitor
+            dependencyChangeMonitorsByURL[dependencyURL] = canvasFileMonitor(for: dependencyURL)
         }
     }
 
@@ -9382,6 +9770,7 @@ final class EditorStore: ObservableObject {
         for monitor in pageChangeMonitorsByURL.values {
             monitor.cancel()
         }
+        for url in pageChangeMonitorsByURL.keys { stopWatchingForCreation(of: url) }
         pageChangeMonitorsByURL = [:]
     }
 
@@ -9391,6 +9780,7 @@ final class EditorStore: ObservableObject {
         for monitor in dependencyChangeMonitorsByURL.values {
             monitor.cancel()
         }
+        for url in dependencyChangeMonitorsByURL.keys { stopWatchingForCreation(of: url) }
         dependencyChangeMonitorsByURL = [:]
     }
 
@@ -9399,113 +9789,162 @@ final class EditorStore: ObservableObject {
     ///
     /// - Parameter force: 同じ URL でも監視を作り直す場合は `true`。
     private func restartExternalProjectMonitoring(force: Bool = false) {
-        guard !Self.isRunningTests else {
-            projectChangeMonitor.cancel()
-            monitoredProjectURL = nil
-            return
-        }
+        let url = monitorsExternalChanges ? loadedProject?.fileURL : nil
+        guard force || monitoredProjectURL != url else { return }
+        if let previous = monitoredProjectURL { stopWatchingForCreation(of: previous) }
+        projectChangeMonitor.cancel()
+        monitoredProjectURL = url
+        if let url { projectChangeMonitor = canvasFileMonitor(for: url) }
+    }
 
-        guard let projectURL = loadedProject?.fileURL else {
-            projectChangeMonitor.cancel()
-            monitoredProjectURL = nil
-            return
-        }
+    /// 論理名（日本語）: キャンバス依存関係索引
+    /// 概要: HTMLとCSSごとに直接の参照先を記録し、変更されたファイルから参照元のページを逆引きします。
+    private struct DependencyIndex {
+        var pageURLs: Set<URL> = []
+        var outgoing: [URL: Set<URL>] = [:]
+        var incoming: [URL: Set<URL>] = [:]
 
-        guard force || monitoredProjectURL != projectURL else { return }
-        monitoredProjectURL = projectURL
-        projectChangeMonitor.start(url: projectURL) { [weak self] in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                Task { @MainActor [weak self] in
-                    self?.refreshProjectManifestFromDiskIfChanged()
-                }
+        /// 論理名（日本語）: 参照元ページ検索関数
+        /// 処理概要: 循環したimportや共通の参照先を一度ずつ訪問し、コンポーネント利用元までたどります。
+        ///
+        /// - Parameter changed: 変更されたファイル。
+        /// - Returns: 変更されたページ自身とその参照元。
+        func affectedPages(_ changed: Set<URL>) -> Set<URL> {
+            var pending = Array(changed)
+            var visited: Set<URL> = []
+            while let url = pending.popLast() {
+                guard visited.insert(url).inserted else { continue }
+                if let parents = incoming[url] { pending.append(contentsOf: parents) }
             }
+            return visited.intersection(pageURLs)
         }
     }
 
-    /// 論理名（日本語）: project依存URL抽出関数
-    /// 処理概要: project の HTML から local stylesheet、component link、runtime script の URL を収集します。
-    private func projectDependencyURLs(for loadedProject: LoadedOpenGraphiteProject) -> Set<URL> {
-        var urls: Set<URL> = []
-        let fileManager = FileManager.default
+    /// 論理名（日本語）: 依存先パス解決情報
+    /// 概要: 同じ更新で複数のページが参照する共有ファイルの実体パスを一度だけ解決します。
+    private struct DependencyPaths {
+        let root: URL
+        private var resolved: [URL: URL] = [:]
 
-        let cssURL = loadedProject.cssURL.standardizedFileURL
-        if fileManager.fileExists(atPath: cssURL.path) {
-            urls.insert(cssURL)
+        init(_ project: LoadedOpenGraphiteProject) {
+            root = project.rootURL.standardizedFileURL.resolvingSymlinksInPath()
         }
 
-        for component in loadedProject.project.components {
-            let componentURL = loadedProject.htmlURL(for: component).standardizedFileURL
-            if fileManager.fileExists(atPath: componentURL.path) {
-                urls.insert(componentURL)
-            }
+        /// 論理名（日本語）: ローカル依存先の正規化関数
+        /// 処理概要: 更新中に一度解決したパスを再利用し、次の変更通知ではリンクを再確認します。
+        /// - Parameter candidate: HTMLまたはCSSが参照するURL。
+        /// - Returns: シンボリックリンクを解決した標準パス。外部URLやディレクトリは除外します。
+        mutating func file(_ candidate: URL) -> URL? {
+            guard candidate.isFileURL, !candidate.hasDirectoryPath else { return nil }
+            if let known = resolved[candidate] { return known }
+            let file = candidate.standardizedFileURL.resolvingSymlinksInPath()
+            resolved[candidate] = file
+            return file
         }
-
-        for page in loadedProject.project.allPages {
-            let pageURL = loadedProject.htmlURL(for: page).standardizedFileURL
-            guard let html = readHTMLFromDisk(at: pageURL) else { continue }
-            for href in dependencyHrefs(in: html) {
-                let dependencyURL = resolveDependencyURL(href, relativeTo: pageURL).standardizedFileURL
-                if dependencyURL.isFileURL, fileManager.fileExists(atPath: dependencyURL.path) {
-                    urls.insert(dependencyURL)
-                }
-            }
-        }
-
-        urls.formUnion(
-            localCSSImportDependencyURLs(
-                startingAt: Set(urls.filter { $0.pathExtension.caseInsensitiveCompare("css") == .orderedSame }),
-                allowedRootURL: loadedProject.rootURL
-            )
-        )
-
-        let pageURLs = Set(loadedProject.project.chapters.flatMap(\.pages).map { loadedProject.htmlURL(for: $0).standardizedFileURL })
-        return urls.subtracting(pageURLs)
     }
 
-    /// 論理名（日本語）: Local CSS import依存URL展開関数
-    /// 処理概要: HTML/projectから到達したCSSの`@import`をcycle-safeに辿り、project root内の実在fileだけを監視集合へ追加します。
+    /// 論理名（日本語）: キャンバス依存関係索引生成関数
+    /// 処理概要: 各正本を一度ずつ読み、共有CSS・コンポーネント・スクリプト・CSS importの逆引きを構築します。
     ///
     /// - Parameters:
-    ///   - startingURLs: HTMLまたはproject manifestから直接参照されたCSS URL。
-    ///   - allowedRootURL: importが越えてはならないproject root URL。
-    /// - Returns: 起点を含むlocal CSS依存URL集合。
-    private func localCSSImportDependencyURLs(
-        startingAt startingURLs: Set<URL>,
-        allowedRootURL: URL
-    ) -> Set<URL> {
-        let fileManager = FileManager.default
-        let allowedRoot = allowedRootURL.standardizedFileURL.resolvingSymlinksInPath()
-        var pending = Array(startingURLs)
-        var visited: Set<URL> = []
-
-        while let candidate = pending.popLast() {
-            let cssURL = candidate.standardizedFileURL.resolvingSymlinksInPath()
-            guard cssURL.isFileURL,
-                  Self.isDependencyURL(cssURL, containedIn: allowedRoot),
-                  cssURL.pathExtension.caseInsensitiveCompare("css") == .orderedSame,
-                  !visited.contains(cssURL),
-                  fileManager.fileExists(atPath: cssURL.path)
-            else {
-                continue
-            }
-            visited.insert(cssURL)
-            guard let css = try? String(contentsOf: cssURL, encoding: .utf8) else { continue }
-            for href in cssImportHrefs(in: css) {
-                let importedURL = resolveDependencyURL(href, relativeTo: cssURL)
-                    .standardizedFileURL
-                    .resolvingSymlinksInPath()
-                guard importedURL.isFileURL,
-                      Self.isDependencyURL(importedURL, containedIn: allowedRoot),
-                      importedURL.pathExtension.caseInsensitiveCompare("css") == .orderedSame,
-                      fileManager.fileExists(atPath: importedURL.path)
-                else {
-                    continue
-                }
-                pending.append(importedURL)
+    ///   - project: 読み込み済みプロジェクト。
+    ///   - known: 変更のない文書または今回すでに確認した文書からの参照。
+    /// - Returns: 登録ページから到達可能なファイルだけを含む索引。
+    private func makeDependencyIndex(
+        _ project: LoadedOpenGraphiteProject,
+        reusing known: [URL: Set<URL>] = [:]
+    ) -> DependencyIndex {
+        var index = DependencyIndex()
+        var paths = DependencyPaths(project)
+        index.pageURLs = Set(project.project.allPages.map { project.htmlURL(for: $0).standardizedFileURL })
+        var pending = Array(index.pageURLs)
+        while let url = pending.popLast() {
+            guard index.outgoing[url] == nil else { continue }
+            let dependencies = known[url] ?? directDependencies(
+                of: url, isPage: index.pageURLs.contains(url), in: project, paths: &paths
+            )
+            index.outgoing[url] = dependencies
+            for dependency in dependencies {
+                index.incoming[dependency, default: []].insert(url)
+                if dependency.pathExtension.lowercased() == "css" { pending.append(dependency) }
             }
         }
-        return visited
+        return index
     }
+
+    /// 論理名（日本語）: 直接参照URL抽出関数
+    /// 処理概要: HTMLのローカル依存、またはプロジェクト内CSSが読み込むimportを収集します。
+    ///
+    /// - Parameters:
+    ///   - url: 参照元のURL。
+    ///   - isPage: 登録されたHTMLかどうか。
+    ///   - project: 共通CSSと参照可能な範囲を持つプロジェクト。
+    ///   - paths: 同じ索引更新で使用するパスの解決結果。
+    /// - Returns: このファイルから直接到達する依存ファイル。
+    private func directDependencies(
+        of url: URL,
+        isPage: Bool,
+        in project: LoadedOpenGraphiteProject,
+        paths: inout DependencyPaths
+    ) -> Set<URL> {
+        let root = paths.root
+        if isPage {
+            let html = readHTMLFromDisk(at: url) ?? ""
+            var candidates = dependencyURLs(in: html, at: url)
+            candidates.append(project.cssURL)
+            candidates.append(OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: url))
+            return Set(candidates.compactMap { candidate in
+                guard let file = paths.file(candidate) else { return nil }
+                guard Self.isDependencyURL(file, containedIn: root) || FileManager.default.fileExists(atPath: file.path)
+                else { return nil }
+                return file
+            })
+        }
+        guard url.pathExtension.lowercased() == "css", Self.isDependencyURL(url, containedIn: root),
+              let css = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        return Set(cssImportHrefs(in: css).compactMap { href in
+            guard let imported = paths.file(resolveDependencyURL(href, relativeTo: url)),
+                  imported.pathExtension.lowercased() == "css",
+                  Self.isDependencyURL(imported, containedIn: root) else { return nil }
+            return imported
+        })
+    }
+
+    /// 論理名（日本語）: 変更ファイル依存関係更新関数
+    /// 処理概要: 参照先の追加・削除時だけ索引を再構築し、変更前後の影響範囲を統合します。
+    ///
+    /// - Parameter urls: 通知されたファイルのURL。
+    /// - Returns: 変更前または変更後に参照しているページのURL。
+    private func affectedPagesAfterChanges(_ urls: Set<URL>) -> Set<URL> {
+        guard let project = loadedProject else { return [] }
+        if dependencyIndex == nil { dependencyIndex = makeDependencyIndex(project) }
+        guard let index = dependencyIndex else { return [] }
+        let changed = Set(urls.flatMap { [$0.standardizedFileURL, $0.standardizedFileURL.resolvingSymlinksInPath()] })
+        var affected = index.affectedPages(changed)
+        var outgoing = index.outgoing
+        var paths = DependencyPaths(project)
+        var needsRebuild = false
+        for url in changed {
+            guard let previous = index.outgoing[url] else { continue }
+            let current = directDependencies(
+                of: url, isPage: index.pageURLs.contains(url), in: project, paths: &paths
+            )
+            if current != previous {
+                outgoing[url] = current
+                needsRebuild = true
+            }
+        }
+        if needsRebuild {
+            let next = makeDependencyIndex(project, reusing: outgoing)
+            dependencyIndex = next
+            affected.formUnion(next.affectedPages(changed))
+            restartExternalDependencyMonitoring()
+        }
+        return affected
+    }
+
+    // 大小文字・エスケープを含む import の先頭候補だけを探す。構文の判定は従来の字句解析で行う。
+    private static let cssImportCandidatePattern = try? NSRegularExpression(pattern: #"@[iI\\]"#)
 
     /// 論理名（日本語）: CSS import href抽出関数
     /// 処理概要: comment/string内の見かけ上の`@import`を除外し、quotedまたは`url()`形式の標準import URLをlossless sourceから意味値へ復号します。
@@ -9513,6 +9952,10 @@ final class EditorStore: ObservableObject {
     /// - Parameter css: 調査するCSS source。
     /// - Returns: source順のimport href一覧。
     private func cssImportHrefs(in css: String) -> [String] {
+        if let pattern = Self.cssImportCandidatePattern,
+           pattern.firstMatch(in: css, range: NSRange(css.startIndex..., in: css)) == nil {
+            return []
+        }
         let characters = Array(css)
         var hrefs: [String] = []
         var index = 0
@@ -9737,180 +10180,50 @@ final class EditorStore: ObservableObject {
         return candidate.path == root.path || candidate.path.hasPrefix(rootPath)
     }
 
-    /// 論理名（日本語）: Component依存参照書き換え関数
-    /// 処理概要: Component HTML ファイル名変更時に、参照元 HTML の component link と同名 CSS link を新しい相対 path へ更新します。
-    ///
+    // 依存タグの候補がある最後の位置を求める。属性値・コメント・script本文の判定はHTML解析に任せる。
+    private static let dependencyTagPattern = try? NSRegularExpression(
+        pattern: #"<(?:base|link|script)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>"#, options: .caseInsensitive
+    )
+
+    /// 論理名（日本語）: HTML依存先URL抽出関数
+    /// 処理概要: CSS の出典検査と同じ基準 URL から CSS、コンポーネント、script の参照を解決します。
     /// - Parameters:
-    ///   - loadedProject: 変更前の project。
-    ///   - currentHTMLURL: 変更前 component HTML URL。
-    ///   - nextHTMLURL: 変更後 component HTML URL。
-    ///   - excludingPageInternalID: rename 対象自身の page 内部 ID。
-    /// - Returns: 失敗時 rollback に使う変更前 HTML data 一覧。
-    private func rewriteComponentDependencyReferences(
-        in loadedProject: LoadedOpenGraphiteProject,
-        from currentHTMLURL: URL,
-        to nextHTMLURL: URL,
-        excludingPageInternalID: String
-    ) throws -> [HTMLDependencyRewriteBackup] {
-        var backups: [HTMLDependencyRewriteBackup] = []
-        do {
-            for page in loadedProject.project.allPages where page.internalID != excludingPageInternalID {
-                let pageURL = loadedProject.htmlURL(for: page).standardizedFileURL
-                guard let data = try? Data(contentsOf: pageURL),
-                      let html = String(data: data, encoding: .utf8)
-                else {
-                    continue
-                }
-                let rewrittenHTML = rewriteComponentDependencyReferences(
-                    in: html,
-                    pageURL: pageURL,
-                    currentHTMLURL: currentHTMLURL,
-                    nextHTMLURL: nextHTMLURL
-                )
-                guard rewrittenHTML != html else { continue }
-                backups.append(HTMLDependencyRewriteBackup(url: pageURL, data: data))
-                try rewrittenHTML.write(to: pageURL, atomically: true, encoding: .utf8)
-                lastKnownPageHTMLByURL[pageURL] = rewrittenHTML
-                incrementReloadToken(for: pageURL)
+    ///   - html: ページの原文。
+    ///   - pageURL: ページの保存先。
+    /// - Returns: 属性値を復号し、基準 URL を適用した参照先。
+    private func dependencyURLs(in html: String, at pageURL: URL) -> [URL] {
+        var end = html.endIndex
+        if let pattern = Self.dependencyTagPattern {
+            var last: NSRange?
+            pattern.enumerateMatches(in: html, range: NSRange(html.startIndex..., in: html)) { match, _, _ in
+                last = match?.range
             }
-            return backups
-        } catch {
-            for backup in backups {
-                try? backup.data.write(to: backup.url, options: .atomic)
+            guard let last, let range = Range(last, in: html) else { return [] }
+            end = range.upperBound
+        }
+        let prefix = end == html.endIndex ? html : String(html[..<end])
+        let document = OpenGraphiteHTMLDocument(html: prefix)
+        let base = document.resourceBaseURL(at: pageURL)
+        return document.parsedTags().compactMap { tag in
+            let attribute: String
+            switch tag.tagName {
+            case "link":
+                let relations = (tag.attributeValue(named: "rel") ?? "")
+                    .split(whereSeparator: \Character.isWhitespace).map { $0.lowercased() }
+                guard relations.contains("stylesheet") || relations.contains("opengraphite-components") else { return nil }
+                attribute = "href"
+            case "script":
+                attribute = "src"
+            default:
+                return nil
             }
-            throw error
-        }
-    }
-
-    /// 論理名（日本語）: Component依存参照HTML書き換え関数
-    /// 処理概要: HTML 文字列内の `opengraphite-components` と同名 stylesheet 参照を、新しい component ファイル名へ差し替えます。
-    ///
-    /// - Parameters:
-    ///   - html: 書き換え対象 HTML。
-    ///   - pageURL: HTML の URL。
-    ///   - currentHTMLURL: 変更前 component HTML URL。
-    ///   - nextHTMLURL: 変更後 component HTML URL。
-    /// - Returns: 必要な href を置換した HTML。
-    private func rewriteComponentDependencyReferences(
-        in html: String,
-        pageURL: URL,
-        currentHTMLURL: URL,
-        nextHTMLURL: URL
-    ) -> String {
-        let currentComponentURL = currentHTMLURL.standardizedFileURL
-        let nextComponentURL = nextHTMLURL.standardizedFileURL
-        let currentCSSURL = OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: currentHTMLURL).standardizedFileURL
-        let nextCSSURL = OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: nextHTMLURL).standardizedFileURL
-        var result = html
-        for tag in matches(pattern: #"<link\b[^>]*>"#, in: html).reversed() {
-            guard let href = attribute("href", in: tag) else { continue }
-            let rel = attribute("rel", in: tag)?.lowercased() ?? ""
-            let resolvedURL = resolveDependencyURL(href, relativeTo: pageURL).standardizedFileURL
-            let replacementHref: String?
-            if rel == "opengraphite-components", resolvedURL == currentComponentURL {
-                replacementHref = Self.relativePath(from: pageURL.deletingLastPathComponent(), to: nextComponentURL)
-            } else if rel == "stylesheet", resolvedURL == currentCSSURL {
-                replacementHref = Self.relativePath(from: pageURL.deletingLastPathComponent(), to: nextCSSURL)
-            } else {
-                replacementHref = nil
-            }
-            guard let replacementHref,
-                  let rewrittenTag = replacingAttribute("href", in: tag, with: replacementHref),
-                  let range = result.range(of: tag)
-            else {
-                continue
-            }
-            result.replaceSubrange(range, with: rewrittenTag)
-        }
-        return result
-    }
-
-    /// 論理名（日本語）: HTML属性値置換関数
-    /// 処理概要: 開始タグ文字列に含まれる指定属性の値だけを置き換え、引用符や他属性を維持します。
-    ///
-    /// - Parameters:
-    ///   - name: 置換する属性名。
-    ///   - tag: 対象開始タグ文字列。
-    ///   - value: 新しい属性値。
-    /// - Returns: 属性値を置換したタグ。属性が見つからない場合は `nil`。
-    private func replacingAttribute(_ name: String, in tag: String, with value: String) -> String? {
-        let pattern = #"\b\#(NSRegularExpression.escapedPattern(for: name))\s*=\s*(["'])(.*?)\1"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
-              let match = regex.firstMatch(in: tag, options: [], range: NSRange(tag.startIndex..<tag.endIndex, in: tag)),
-              let range = Range(match.range(at: 2), in: tag)
-        else {
-            return nil
-        }
-        var rewrittenTag = tag
-        rewrittenTag.replaceSubrange(range, with: htmlAttributeEscapedValue(value))
-        return rewrittenTag
-    }
-
-    /// 論理名（日本語）: HTML属性値エスケープ関数
-    /// 処理概要: href 属性へ保存する相対 path の最小 HTML entity escape を行います。
-    ///
-    /// - Parameter value: 属性へ保存する値。
-    /// - Returns: HTML 属性値として安全な文字列。
-    private func htmlAttributeEscapedValue(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "'", with: "&#39;")
-    }
-
-    /// 論理名（日本語）: HTML依存href抽出関数
-    /// 処理概要: stylesheet、component link、script src の local 依存候補を HTML から取り出します。
-    private func dependencyHrefs(in html: String) -> [String] {
-        var hrefs: [String] = []
-        for tag in matches(pattern: #"<link\b[^>]*>"#, in: html) {
-            let relations = Set(
-                (attribute("rel", in: tag) ?? "")
-                    .split(whereSeparator: \Character.isWhitespace)
-                    .map { $0.lowercased() }
-            )
-            guard relations.contains("stylesheet") || relations.contains("opengraphite-components") else {
-                continue
-            }
-            if let href = attribute("href", in: tag) {
-                hrefs.append(href)
-            }
-        }
-        for tag in matches(pattern: #"<script\b[^>]*>"#, in: html) {
-            if let src = attribute("src", in: tag) {
-                hrefs.append(src)
-            }
-        }
-        return hrefs
-    }
-
-    /// 論理名（日本語）: HTML属性値抽出関数
-    /// 処理概要: 開始タグ文字列から指定属性の値を単純抽出します。
-    private func attribute(_ name: String, in tag: String) -> String? {
-        let pattern = #"\b\#(NSRegularExpression.escapedPattern(for: name))\s*=\s*(["'])(.*?)\1"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
-              let match = regex.firstMatch(in: tag, options: [], range: NSRange(tag.startIndex..<tag.endIndex, in: tag)),
-              let range = Range(match.range(at: 2), in: tag)
-        else {
-            return nil
-        }
-        return String(tag[range])
-    }
-
-    /// 論理名（日本語）: HTML正規表現一致抽出関数
-    /// 処理概要: 指定 pattern に一致する部分文字列を順序通りに返します。
-    private func matches(pattern: String, in text: String) -> [String] {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators]) else {
-            return []
-        }
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        return regex.matches(in: text, options: [], range: range).compactMap { match in
-            guard let swiftRange = Range(match.range(at: 0), in: text) else { return nil }
-            return String(text[swiftRange])
+            guard let href = tag.emptyNilAttribute(named: attribute) else { return nil }
+            return resolveDependencyURL(href, relativeTo: base)
         }
     }
 
     /// 論理名（日本語）: 依存URL解決関数
-    /// 処理概要: HTML 内の相対 URL を HTML ファイル位置から file URL へ解決します。
+    /// 処理概要: HTML の基準 URL または CSS のファイル位置から監視対象の URL を解決します。
     private func resolveDependencyURL(_ href: String, relativeTo pageURL: URL) -> URL {
         let hrefWithoutFragment = href
             .split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
@@ -9921,13 +10234,8 @@ final class EditorStore: ObservableObject {
             .first
             .map(String.init) ?? hrefWithoutFragment
 
-        if hrefWithoutQuery.hasPrefix("/") {
-            return URL(fileURLWithPath: hrefWithoutQuery)
-        }
-        if hrefWithoutQuery.contains("://") {
-            return URL(string: hrefWithoutQuery) ?? pageURL.deletingLastPathComponent().appendingPathComponent(hrefWithoutQuery)
-        }
-        return pageURL.deletingLastPathComponent().appendingPathComponent(hrefWithoutQuery)
+        return URL(string: hrefWithoutQuery, relativeTo: pageURL)?.absoluteURL
+            ?? pageURL.deletingLastPathComponent().appendingPathComponent(hrefWithoutQuery)
     }
 
     /// 論理名（日本語）: 履歴ステータスメッセージ生成関数

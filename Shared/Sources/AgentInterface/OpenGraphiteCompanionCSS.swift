@@ -215,7 +215,7 @@ struct OpenGraphiteCompanionCSSDocument: Equatable {
     func localeTypography(rootSelector: String) -> [OpenGraphiteLocaleTypographyDeclaration] {
         let normalizedRoot = rootSelector.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedRoot.isEmpty else { return [] }
-        let sourceDocument = OpenGraphiteCSSSourceDocument.parse(css)
+        let sourceDocument = OpenGraphiteCSSSourceDocument.inspectedDocument(css)
         return localeTypographyProvenance(
             in: sourceDocument,
             rootSelector: normalizedRoot
@@ -243,7 +243,7 @@ struct OpenGraphiteCompanionCSSDocument: Equatable {
         for element: OpenGraphiteCSSDOMElement,
         fallbackSelector: String
     ) -> String {
-        let sourceDocument = OpenGraphiteCSSSourceDocument.parse(css)
+        let sourceDocument = OpenGraphiteCSSSourceDocument.inspectedDocument(css)
         let matching = sourceDocument.rules.flatMap { rule in
             rule.selectors.flatMap { selector -> [(selector: String, localeScoped: Bool, atRules: [OpenGraphiteCSSAtRuleContext], declaration: OpenGraphiteCSSSourceDeclaration)] in
                 let selectorParts = Self.localeTypographySelectorParts(selector)

@@ -154,7 +154,7 @@
             "y" : 0,
             "width" : 1180,
             "x" : 0,
-            "name" : "01 · Semantics, Adoption & Source",
+            "name" : "01 · Canvas, Adoption & CSS Sync",
             "height" : 1980
           }
         },
@@ -179,7 +179,7 @@
             "width" : 1180,
             "y" : 0,
             "height" : 1080,
-            "name" : "03 · Absolute"
+            "name" : "03 · Absolute Layout & Drag"
           }
         },
         {
@@ -187,7 +187,7 @@
           "canvas" : {
             "height" : 1080,
             "x" : 0,
-            "name" : "04 · Appearance & Type",
+            "name" : "04 · Appearance, Web Fonts & Undo",
             "y" : 2060,
             "width" : 1180
           },
@@ -222,7 +222,7 @@
           "id" : "tutorial-component-instances",
           "internalID" : "tutpageinstance",
           "canvas" : {
-            "name" : "07 · Component Instances",
+            "name" : "07 · Component Instances & Parts",
             "y" : 3220,
             "width" : 1180,
             "height" : 1160,
@@ -524,7 +524,7 @@
             "y" : 0,
             "height" : 1080,
             "x" : 1260,
-            "name" : "02 · Slots",
+            "name" : "02 · Slots & Assigned Content",
             "width" : 1180
           },
           "internalID" : "tutcompslots001"
@@ -534,7 +534,7 @@
           "path" : "_components\/tutorial-components-states.html",
           "id" : "tutorial-components-states",
           "canvas" : {
-            "name" : "03 · States & Placements",
+            "name" : "03 · Host States & Placements",
             "x" : 2520,
             "width" : 1180,
             "height" : 1280,

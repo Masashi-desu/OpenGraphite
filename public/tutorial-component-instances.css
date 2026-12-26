@@ -148,6 +148,13 @@
   line-height: 1.7;
 }
 
+[data-og-internal-id="tutinslead007"] code {
+  color: #bcf1b0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.94em;
+  overflow-wrap: anywhere;
+}
+
 [data-og-internal-id="tutinsmap007"] {
   display: flex;
   flex-direction: row;
@@ -277,6 +284,7 @@
 }
 
 tutorial-profile-card::part(action) {
+  text-decoration-line: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
 }

@@ -363,7 +363,7 @@ struct InspectorView: View {
                                 ) { value in
                                     store.updateCSSVariable(key: "font-family", value: value)
                                 } onSelectCandidate: { candidate in
-                                    store.applyFontCandidate(candidate)
+                                    Task { await store.applyFontCandidate(candidate) }
                                 }
                                 .id("\(node.id)-font-family")
 
@@ -613,7 +613,7 @@ struct InspectorView: View {
                         store.updateSelectedLocaleTypography(locale: locale, fontFamily: value)
                     },
                     onSelectLocaleFontCandidate: { locale, candidate in
-                        store.applySelectedLocaleFontCandidate(locale: locale, candidate: candidate)
+                        Task { await store.applySelectedLocaleFontCandidate(locale: locale, candidate: candidate) }
                     }
                 ) { x, y, width, height, name, previewContext, htmlDocumentContext in
                     store.updateSelectedHTMLDocumentContext(htmlDocumentContext)

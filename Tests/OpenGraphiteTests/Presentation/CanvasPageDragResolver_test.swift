@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import OpenGraphite
 
@@ -440,6 +441,56 @@ struct CanvasNodeResizeResolverTests {
 /// 概要: page 配置変更時に表示領域を維持しつつ、SwiftUI content だけが更新される ID 分離を検証します。
 @Suite("キャンバスドキュメント識別子解決関連のテストスイート")
 struct CanvasDocumentIdentityResolverTests {
+    /// 論理名（日本語）: キャンバス配置の再利用とフロー接続更新テスト
+    /// 概要: 倍率は配置を共有し、リンクだけの更新とカード位置の変更を独立して反映することを検証します。
+    @Test("ズームで配置を共有し、リンク・配置・参照先の変更を取りこぼさない")
+    func testLayoutCacheTracksGeometryAndLinks() throws {
+        // コンディション：同じ配置名の2ページと、選択に依存しない一つのリンクを用意する（Given）
+        let root = URL(fileURLWithPath: "/tmp/OpenGraphiteLayout", isDirectory: true)
+        var pages = [
+            OpenGraphitePage(id: "a", internalID: "card-a", path: "a.html",
+                             canvas: OpenGraphiteCanvas(name: "desktop", x: -50, y: 10, width: 180, height: 100)),
+            OpenGraphitePage(id: "b", internalID: "card-b", path: "b.html",
+                             canvas: OpenGraphiteCanvas(name: "desktop", x: 200, y: 10, width: 180, height: 100))
+        ]
+        let project = OpenGraphiteProject(version: "1", name: "Layout", repositoryRoot: nil,
+                                          htmlRoot: "public", cssLibrary: "CSS/OpenGraphite.css", pages: pages)
+        var loaded = LoadedOpenGraphiteProject(
+            project: project, fileURL: root.appendingPathComponent("Layout.ogp"), rootURL: root
+        )
+        var link = OpenGraphiteStaticFlowLink(
+            id: "link", sourceNodeID: "node", sourceLabel: "B", targetHref: "b.html", targetURL: "",
+            sourceRect: CGRect(x: 12, y: 15, width: 42, height: 20)
+        )
+        let cache = CanvasProjectLayoutCache()
+        let initial = cache.resolve(project: loaded, segment: .pages, pages: pages, annotations: [], references: [])
+        let first = try #require(initial.flowConnections(pageLinks: ["card-a": [link]], urlLinks: [:]).first)
+
+        // 検証内容：倍率、リンク位置、ページ座標、参照の追加、HTMLルートの順に変更する（When）
+        _ = initial.bounds.documentSize(zoom: 2)
+        let zoomed = cache.resolve(project: loaded, segment: .pages, pages: pages, annotations: [], references: [])
+        link.sourceRect.origin.y += 20
+        let next = try #require(zoomed.flowConnections(pageLinks: ["card-a": [link]], urlLinks: [:]).first)
+        pages[1].canvas.x += 80
+        let moved = cache.resolve(project: loaded, segment: .pages, pages: pages, annotations: [], references: [])
+        let last = try #require(moved.flowConnections(pageLinks: ["card-a": [link]], urlLinks: [:]).first)
+        let references = [OpenGraphiteCanvasReference(internalID: "ref", referenceID: "node", x: -300, y: 5)]
+        let added = cache.resolve(project: loaded, segment: .pages, pages: pages, annotations: [], references: references)
+        loaded.project.htmlRoot = "new"
+        let changed = cache.resolve(project: loaded, segment: .pages, pages: pages, annotations: [], references: references)
+
+        // 期待値：同一配置を再利用し、座標変更で表示範囲と接続だけを更新し、リンクの削除も反映する（Then）
+        #expect(initial === zoomed)
+        #expect(next.sourcePoint.y == first.sourcePoint.y + 20)
+        #expect(moved !== zoomed)
+        #expect(moved.documentID == zoomed.documentID)
+        #expect(moved.contentRevisionID != zoomed.contentRevisionID)
+        #expect(last.targetPoint.x == next.targetPoint.x + 80)
+        #expect(moved.flowConnections(pageLinks: [:], urlLinks: [:]).isEmpty)
+        #expect(added.bounds.minX == moved.bounds.minX - 250)
+        #expect(changed.contentRevisionID != added.contentRevisionID)
+    }
+
     /// 論理名（日本語）: Page Geometry変更時Viewport ID維持テスト
     /// 概要: page の canvas 位置やサイズを変更しても、スクロール位置初期化用 ID が変わらないことを検証します。
     @Test("page配置変更ではviewport IDを変えずcontent revisionだけ変える")
@@ -560,6 +611,29 @@ struct CanvasDocumentIdentityResolverTests {
 /// 概要: page 配置変更時に canvas bounds 原点が表示領域を不要に追従させないことを検証します。
 @Suite("キャンバスプロジェクト境界関連のテストスイート")
 struct CanvasProjectBoundsTests {
+    /// 論理名（日本語）: キャンバス拡大時の文書寸法テスト
+    /// 概要: WebViewを含む階層を再計測せず、ページ名と余白を含む描画寸法を算出できることを確認します。
+    @Test("負座標と操作余白を含むキャンバスで表示倍率を文書寸法に一回だけ適用する")
+    func testDocumentSizeIncludesScaledHeaderAndUnscaledPadding() {
+        // コンディション：負の位置にあるページと操作用の余白を含む境界を用意する（Given）
+        let page = OpenGraphitePage(
+            id: "wide", path: "index.html",
+            canvas: OpenGraphiteCanvas(x: -120, y: -60, width: 1280, height: 960)
+        )
+        let bounds = CanvasProjectBounds(pages: [page], interactionMargin: 120)
+
+        // 検証内容：縮小と拡大の両方でスクロール文書の寸法を求める（When）
+        let small = bounds.documentSize(zoom: 0.5)
+        let large = bounds.documentSize(zoom: 1.25)
+
+        // 期待値：名前欄と操作領域は倍率に追従し、外周の余白は画面上の固定寸法となる（Then）
+        let padding = CanvasMetrics.documentPadding * 2
+        let unscaledHeight = 1200 + CanvasMetrics.pageNameCardOutsideOffset
+        #expect(bounds.origin == CGPoint(x: -240, y: -180))
+        #expect(small == CGSize(width: 760 + padding, height: unscaledHeight * 0.5 + padding))
+        #expect(large == CGSize(width: 1900 + padding, height: unscaledHeight * 1.25 + padding))
+    }
+
     /// 論理名（日本語）: 正方向配置時原点固定テスト
     /// 概要: page が正方向に配置されている場合でも、bounds 原点が page 位置へ追従しないことを検証します。
     @Test("正方向のpage配置ではbounds原点をゼロに保つ")

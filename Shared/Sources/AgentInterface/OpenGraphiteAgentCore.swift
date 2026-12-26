@@ -1108,7 +1108,7 @@ enum OpenGraphiteHTMLInsertionPosition: String, Codable, Equatable {
 /// - `placeProjectComponent(projectURL:id:name:x:y:width:height:previewFieldMocks:previewPlacementMocks:)`: 既存 component entry の canvas 配置と preview mock state を更新する。
 /// - `setProjectPageHTMLDocumentContext(projectURL:id:context:)`: page HTML 正本の document attribute を更新する。
 /// - `setProjectComponentHTMLDocumentContext(projectURL:id:context:)`: component HTML 正本の document attribute を更新する。
-/// - `createPage(at:title:lang:stylesheetPath:bodyHTML:overwrite:)`: HTML page file を作成する。
+/// - `createPage(at:title:lang:stylesheetPath:projectStylesheets:bodyHTML:overwrite:)`: HTML page file を作成する。
 /// - `pageGraph(at:)`: HTML から node graph を抽出する。
 /// - `validateHTML(at:)`: HTML を契約に対して検証する。
 /// - `setCSSVariable(_:value:nodeID:htmlURL:)`: node 単位で CSS declaration を更新する。
@@ -1181,12 +1181,13 @@ struct OpenGraphiteAgentCore {
     func inspectProject(at url: URL) throws -> OpenGraphiteProjectSummary {
         let loadedProject = try ProjectLoader().loadProject(at: url)
         var diagnostics: [OpenGraphiteDiagnostic] = []
-        if !FileManager.default.fileExists(atPath: loadedProject.cssURL.path) {
+        if !OpenGraphiteHTMLDocument.isURL(loadedProject.cssURL, containedIn: loadedProject.rootURL)
+            || !FileManager.default.isReadableFile(atPath: loadedProject.cssURL.path) {
             diagnostics.append(
                 OpenGraphiteDiagnostic(
                     severity: .warning,
                     code: "missing-css-library",
-                    message: "CSS library が見つかりません: \(loadedProject.cssURL.path)",
+                    message: "プロジェクト内の CSS library を読み込めません: \(loadedProject.cssURL.path)",
                     path: loadedProject.cssURL.path,
                     nodeID: nil
                 )
@@ -1627,18 +1628,12 @@ struct OpenGraphiteAgentCore {
     ) throws -> OpenGraphitePageGraph {
         let target = try projectPageTarget(projectURL: projectURL, pageID: pageID)
         let html = try String(contentsOf: target.htmlURL, encoding: .utf8)
-        let projectCSS = FileManager.default.fileExists(atPath: target.loadedProject.cssURL.path)
-            ? try String(contentsOf: target.loadedProject.cssURL, encoding: .utf8)
-            : nil
         return enrichStableNodeReferences(
             in: try pageGraph(
                 html: html,
                 at: target.htmlURL,
-                projectCSS: projectCSS,
-                projectCSSURL: target.loadedProject.cssURL,
-                allowedRootURL: target.loadedProject.rootURL,
-                activeMediaQueries: activeMediaQueries,
-                isProjectRegisteredResource: true
+                projectStylesheets: ProjectStylesheets(target.loadedProject),
+                activeMediaQueries: activeMediaQueries
             ),
             target: target
         )
@@ -1680,7 +1675,7 @@ struct OpenGraphiteAgentCore {
                 in: try pageGraph(
                     html: beforeHTML,
                     at: target.htmlURL,
-                    isProjectRegisteredResource: true
+                    projectStylesheets: ProjectStylesheets(target.loadedProject)
                 ),
                 target: target
             )
@@ -1721,7 +1716,7 @@ struct OpenGraphiteAgentCore {
             in: try pageGraph(
                 html: candidateHTML,
                 at: target.htmlURL,
-                isProjectRegisteredResource: true
+                projectStylesheets: ProjectStylesheets(target.loadedProject)
             ),
             target: target
         )
@@ -1928,64 +1923,11 @@ struct OpenGraphiteAgentCore {
         bodyHTML: String,
         overwrite: Bool
     ) throws -> OpenGraphiteProjectPageCreateResult {
-        let loadedProject = try ProjectLoader().loadProject(at: projectURL)
-        try validateProjectPagePath(path)
-        if loadedProject.project.allPages.contains(where: { $0.id == id }) {
-            throw OpenGraphiteAgentCoreError(message: "page id \"\(id)\" は既に存在します。")
-        }
-        if loadedProject.project.allPages.contains(where: { $0.path == path }) {
-            throw OpenGraphiteAgentCoreError(message: "page path \"\(path)\" は既に存在します。")
-        }
-
-        let htmlURL = loadedProject.rootURL
-            .appendingPathComponent(loadedProject.project.htmlRoot)
-            .appendingPathComponent(path)
-            .standardizedFileURL
-        try ensureHTMLURL(htmlURL, staysInside: loadedProject.rootURL.appendingPathComponent(loadedProject.project.htmlRoot))
-
-        let fileManager = FileManager.default
-        let previousData = fileManager.fileExists(atPath: htmlURL.path) ? try Data(contentsOf: htmlURL) : nil
-        let stylesheet = stylesheetPath ?? Self.relativePath(
-            from: htmlURL.deletingLastPathComponent(),
-            to: loadedProject.cssURL
+        try createRegisteredResource(
+            projectURL: projectURL, segment: .pages, collectionID: nil,
+            id: id, path: path, canvas: canvas, title: title, lang: lang,
+            stylesheetPath: stylesheetPath, bodyHTML: bodyHTML, overwrite: overwrite
         )
-        let writeResult = try createPage(
-            at: htmlURL,
-            title: title,
-            lang: lang,
-            stylesheetPath: stylesheet,
-            bodyHTML: bodyHTML,
-            overwrite: overwrite
-        )
-        guard writeResult.created else {
-            return OpenGraphiteProjectPageCreateResult(
-                schemaVersion: Self.schemaVersion,
-                created: false,
-                project: try? inspectProject(at: projectURL),
-                page: nil,
-                htmlPath: htmlURL.path,
-                diagnostics: writeResult.diagnostics
-            )
-        }
-
-        do {
-            let summary = try addProjectPage(projectURL: projectURL, id: id, path: path, canvas: canvas)
-            return OpenGraphiteProjectPageCreateResult(
-                schemaVersion: Self.schemaVersion,
-                created: true,
-                project: summary,
-                page: summary.pages.first { $0.id == id },
-                htmlPath: htmlURL.path,
-                diagnostics: writeResult.diagnostics + summary.diagnostics
-            )
-        } catch {
-            if let previousData {
-                try? previousData.write(to: htmlURL, options: .atomic)
-            } else {
-                try? fileManager.removeItem(at: htmlURL)
-            }
-            throw error
-        }
     }
 
     /// 論理名（日本語）: プロジェクトコンポーネント作成関数
@@ -2015,6 +1957,34 @@ struct OpenGraphiteAgentCore {
         bodyHTML: String,
         overwrite: Bool
     ) throws -> OpenGraphiteProjectPageCreateResult {
+        try createRegisteredResource(
+            projectURL: projectURL, segment: .components, collectionID: collectionID,
+            id: id, path: path, canvas: canvas, title: title, lang: lang,
+            stylesheetPath: stylesheetPath, bodyHTML: bodyHTML, overwrite: overwrite
+        )
+    }
+
+    /// 論理名（日本語）: 登録リソース作成関数
+    /// 処理概要: ページとコンポーネントの生成前検査を共通化し、登録に失敗した場合は HTML と同名 CSS を対で戻します。
+    ///
+    /// - Parameters:
+    ///   - projectURL: 登録するプロジェクト。
+    ///   - segment: ページまたはコンポーネント。
+    ///   - collectionID: コンポーネントの登録先。
+    ///   - id: 登録 ID。
+    ///   - path: htmlRoot からの相対パス。
+    ///   - canvas: キャンバス配置。
+    ///   - title: 文書タイトル。
+    ///   - lang: 文書の言語。
+    ///   - stylesheetPath: 明示する stylesheet href。
+    ///   - bodyHTML: 本文。
+    ///   - overwrite: 既存ファイルの上書き可否。
+    /// - Returns: 作成結果と診断。
+    private func createRegisteredResource(
+        projectURL: URL, segment: OpenGraphiteCanvasSegment, collectionID: String?,
+        id: String, path: String, canvas: OpenGraphiteCanvas, title: String, lang: String,
+        stylesheetPath: String?, bodyHTML: String, overwrite: Bool
+    ) throws -> OpenGraphiteProjectPageCreateResult {
         let loadedProject = try ProjectLoader().loadProject(at: projectURL)
         try validateProjectPagePath(path)
         if loadedProject.project.allPages.contains(where: { $0.id == id }) {
@@ -2031,16 +2001,30 @@ struct OpenGraphiteAgentCore {
         try ensureHTMLURL(htmlURL, staysInside: loadedProject.rootURL.appendingPathComponent(loadedProject.project.htmlRoot))
 
         let fileManager = FileManager.default
-        let previousData = fileManager.fileExists(atPath: htmlURL.path) ? try Data(contentsOf: htmlURL) : nil
-        let stylesheet = stylesheetPath ?? Self.relativePath(
-            from: htmlURL.deletingLastPathComponent(),
-            to: loadedProject.cssURL
-        )
+        let cssURL = OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: htmlURL)
+        guard OpenGraphiteHTMLDocument.isURL(htmlURL, containedIn: loadedProject.rootURL),
+              OpenGraphiteHTMLDocument.isURL(cssURL, containedIn: loadedProject.rootURL)
+        else { throw OpenGraphiteAgentCoreError(message: "HTML / CSS の保存先がプロジェクト外です。") }
+        if overwrite {
+            // 別名を含むパスや大小文字の違いで、登録済みの正本を上書きしない。
+            let destinations = Set([htmlURL, cssURL].map { $0.resolvingSymlinksInPath().path })
+            for resource in loadedProject.project.allPages {
+                let html = loadedProject.htmlURL(for: resource).standardizedFileURL
+                let css = OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: html)
+                if destinations.contains(html.resolvingSymlinksInPath().path)
+                    || destinations.contains(css.resolvingSymlinksInPath().path) {
+                    throw OpenGraphiteAgentCoreError(message: "登録済みの HTML または同名 CSS と保存先が重複しています。\(resource.path)")
+                }
+            }
+        }
+        let previousData = overwrite && fileManager.fileExists(atPath: htmlURL.path) ? try Data(contentsOf: htmlURL) : nil
+        let previousCSS = overwrite && fileManager.fileExists(atPath: cssURL.path) ? try Data(contentsOf: cssURL) : nil
         let writeResult = try createPage(
             at: htmlURL,
             title: title,
             lang: lang,
-            stylesheetPath: stylesheet,
+            stylesheetPath: stylesheetPath,
+            projectStylesheets: ProjectStylesheets(loadedProject),
             bodyHTML: bodyHTML,
             overwrite: overwrite
         )
@@ -2056,12 +2040,20 @@ struct OpenGraphiteAgentCore {
         }
 
         do {
-            let summary = try addProjectComponent(projectURL: projectURL, collectionID: collectionID, id: id, path: path, canvas: canvas)
+            let summary: OpenGraphiteProjectSummary
+            if segment == .pages {
+                summary = try addProjectPage(projectURL: projectURL, id: id, path: path, canvas: canvas)
+            } else {
+                summary = try addProjectComponent(
+                    projectURL: projectURL, collectionID: collectionID, id: id, path: path, canvas: canvas
+                )
+            }
+            let resources = segment == .pages ? summary.pages : summary.components
             return OpenGraphiteProjectPageCreateResult(
                 schemaVersion: Self.schemaVersion,
                 created: true,
                 project: summary,
-                page: summary.components.first { $0.id == id },
+                page: resources.first { $0.id == id },
                 htmlPath: htmlURL.path,
                 diagnostics: writeResult.diagnostics + summary.diagnostics
             )
@@ -2070,6 +2062,11 @@ struct OpenGraphiteAgentCore {
                 try? previousData.write(to: htmlURL, options: .atomic)
             } else {
                 try? fileManager.removeItem(at: htmlURL)
+            }
+            if let previousCSS {
+                try? previousCSS.write(to: cssURL, options: .atomic)
+            } else {
+                try? fileManager.removeItem(at: cssURL)
             }
             throw error
         }
@@ -2197,6 +2194,35 @@ struct OpenGraphiteAgentCore {
         return try inspectProject(at: projectURL)
     }
 
+    /// 論理名（日本語）: プロジェクトのスタイルシート解決情報
+    /// 概要: 登録リソースの生成・検証・照会で同じ読込範囲と共通 CSS のスナップショットを使います。
+    struct ProjectStylesheets {
+        let rootURL: URL
+        let libraryURL: URL
+        let library: String?
+
+        /// 論理名（日本語）: 共通CSS読込関数
+        /// 処理概要: repository root 内の CSS だけを読みます。読めない参照は解決時に診断します。
+        ///
+        /// - Parameters:
+        ///   - rootURL: プロジェクトの repository root。
+        ///   - libraryURL: マニフェストで指定された CSS の URL。
+        init(rootURL: URL, libraryURL: URL) {
+            self.rootURL = rootURL.standardizedFileURL
+            self.libraryURL = libraryURL.standardizedFileURL
+            library = OpenGraphiteHTMLDocument.isURL(libraryURL, containedIn: rootURL)
+                ? try? String(contentsOf: libraryURL, encoding: .utf8) : nil
+        }
+
+        /// 論理名（日本語）: 登録済みプロジェクトのCSS読込関数
+        /// 処理概要: 読み込み済みプロジェクトから参照先を取得します。
+        ///
+        /// - Parameter project: 対象プロジェクト。
+        init(_ project: LoadedOpenGraphiteProject) {
+            self.init(rootURL: project.rootURL, libraryURL: project.cssURL)
+        }
+    }
+
     /// 論理名（日本語）: HTMLページ作成関数
     /// 処理概要: 指定 body HTML を含む standalone HTML を作成し、OpenGraphite contract で検証して保存します。
     ///
@@ -2204,7 +2230,8 @@ struct OpenGraphiteAgentCore {
     ///   - url: 作成する HTML ファイル URL。
     ///   - title: `<title>` のテキスト。
     ///   - lang: HTML lang。
-    ///   - stylesheetPath: OpenGraphite.css への相対または絶対参照。
+    ///   - stylesheetPath: 明示した stylesheet href。省略時はプロジェクトの共通 CSS を使います。
+    ///   - projectStylesheets: 登録先の CSS 解決情報。単独 HTML では親ディレクトリに限定します。
     ///   - bodyHTML: `<body>` 内へ入れる OpenGraphite HTML。
     ///   - overwrite: 既存ファイルを上書きするか。
     /// - Returns: 作成結果。
@@ -2212,7 +2239,8 @@ struct OpenGraphiteAgentCore {
         at url: URL,
         title: String,
         lang: String,
-        stylesheetPath: String,
+        stylesheetPath: String? = nil,
+        projectStylesheets: ProjectStylesheets? = nil,
         bodyHTML: String,
         overwrite: Bool
     ) throws -> OpenGraphitePageWriteResult {
@@ -2254,41 +2282,56 @@ struct OpenGraphiteAgentCore {
             )
         }
 
-        let companionStylesheetPath = Self.relativePath(
-            from: url.deletingLastPathComponent(),
-            to: companionCSSURL
-        )
-        let rawHTML = """
+        let root = projectStylesheets?.rootURL ?? url.deletingLastPathComponent()
+        guard OpenGraphiteHTMLDocument.isURL(url, containedIn: root),
+              OpenGraphiteHTMLDocument.isURL(companionCSSURL, containedIn: root)
+        else { throw OpenGraphiteAgentCoreError(message: "HTML / CSS の保存先が許可範囲外です。") }
+        if let projectStylesheets, projectStylesheets.library == nil {
+            return OpenGraphitePageWriteResult(
+                schemaVersion: Self.schemaVersion, created: false, path: url.path, graph: nil,
+                diagnostics: [OpenGraphiteDiagnostic(
+                    severity: .error, code: "missing-css-library",
+                    message: "プロジェクト内の共有 CSS を読み込めません。\(projectStylesheets.libraryURL.path)",
+                    path: projectStylesheets.libraryURL.path, nodeID: nil
+                )]
+            )
+        }
+        let libraryHref = stylesheetPath ?? projectStylesheets.map {
+            OpenGraphiteHTMLDocument.relativeHref(from: url, to: $0.libraryURL)
+        }
+        let libraryLink = libraryHref.map { "<link rel=\"stylesheet\" href=\"\(Self.escapeAttribute($0))\">\n    " } ?? ""
+        let companionStylesheetPath = OpenGraphiteHTMLDocument.relativeHref(from: url, to: companionCSSURL)
+        let html = """
         <!doctype html>
         <html lang="\(Self.escapeAttribute(lang))">
           <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <title>\(Self.escapeText(title))</title>
-            <link rel="stylesheet" href="\(Self.escapeAttribute(stylesheetPath))">
-            <link rel="stylesheet" href="\(Self.escapeAttribute(companionStylesheetPath))">
+            \(libraryLink)<link rel="stylesheet" href="\(Self.escapeAttribute(companionStylesheetPath))">
           </head>
           <body>
         \(bodyHTML.trimmingCharacters(in: .newlines))
           </body>
         </html>
         """
-        // Standard HTML input remains unannotated until the caller explicitly runs adoption.
-        let html = rawHTML
-
-        let document = OpenGraphiteHTMLDocument(html: html)
+        // ディスク上の旧 companion CSS ではなく、これから保存する組で解決する。
         let companionCSS = OpenGraphiteCompanionCSSDocument(css: "")
-        let diagnostics = validate(
-            nodes: document.nodes(
-                companionCSS: companionCSS,
-                contract: contract,
-                documentURL: url.standardizedFileURL.absoluteString
-            ),
-            tags: document.parsedTags(),
-            path: url.path,
-            companionCSSURL: companionCSSURL,
-            companionCSSExists: true
-        )
+        let graph = inspectPage(
+            html: html,
+            at: url,
+            companionCSS: companionCSS,
+            projectCSS: projectStylesheets?.library,
+            projectCSSURL: projectStylesheets?.libraryURL,
+            allowedRootURL: projectStylesheets?.rootURL,
+            activeMediaQueries: [],
+            isProjectRegisteredResource: projectStylesheets != nil
+        ).graph
+        var diagnostics = graph.diagnostics
+        for index in diagnostics.indices where
+            ["incomplete-css-provenance", "unknown-css-variable"].contains(diagnostics[index].code) {
+            diagnostics[index].severity = .error
+        }
         guard !diagnostics.contains(where: { $0.severity == .error }) else {
             return OpenGraphitePageWriteResult(
                 schemaVersion: Self.schemaVersion,
@@ -2300,9 +2343,18 @@ struct OpenGraphiteAgentCore {
         }
 
         try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let oldHTML = fileManager.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil
         try html.write(to: url, atomically: true, encoding: .utf8)
-        try companionCSS.write(forHTMLURL: url)
-        let graph = try pageGraph(at: url)
+        do {
+            try companionCSS.write(forHTMLURL: url)
+        } catch {
+            if let oldHTML {
+                try oldHTML.write(to: url, options: .atomic)
+            } else {
+                try fileManager.removeItem(at: url)
+            }
+            throw error
+        }
         return OpenGraphitePageWriteResult(
             schemaVersion: Self.schemaVersion,
             created: true,
@@ -2327,18 +2379,130 @@ struct OpenGraphiteAgentCore {
         return try pageGraph(html: html, at: url, activeMediaQueries: activeMediaQueries)
     }
 
-    /// In-memory HTML candidateをsourceへ書き込まずgraph/validationへ変換します。
+    /// 論理名（日本語）: 検査対象の同名 CSS 読み込み関数
+    /// 処理概要: グラフ作成と検証で同じ範囲に限って同名 CSS を読み込みます。
+    ///
+    /// - Parameters:
+    ///   - url: HTML の URL。
+    ///   - projectStylesheets: 登録先の CSS 解決情報。単独 HTML では nil。
+    /// - Returns: 許可された範囲内にある同名 CSS。未作成の場合は nil。
+    private func companionCSS(
+        at url: URL, projectStylesheets: ProjectStylesheets?
+    ) throws -> OpenGraphiteCompanionCSSDocument? {
+        let root = projectStylesheets?.rootURL ?? url.deletingLastPathComponent()
+        let companionURL = OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: url)
+        guard OpenGraphiteHTMLDocument.isURL(companionURL, containedIn: root) else { return nil }
+        return try OpenGraphiteCompanionCSSDocument.existing(forHTMLURL: url)
+    }
+
+    /// 論理名（日本語）: HTMLとスタイルシートのグラフ構築関数
+    /// 処理概要: 単独 HTML はページのディレクトリ、登録リソースは repository root を基準に検査します。
+    ///
+    /// - Parameters:
+    ///   - html: 検査する HTML 原文。
+    ///   - url: HTML の URL。
+    ///   - projectStylesheets: 登録先の CSS 解決情報。
+    ///   - activeMediaQueries: 有効なメディア条件。
+    /// - Returns: ノードと診断の一覧。
     private func pageGraph(
         html: String,
         at url: URL,
-        projectCSS: String? = nil,
-        projectCSSURL: URL? = nil,
-        allowedRootURL: URL? = nil,
-        activeMediaQueries: [String] = [],
-        isProjectRegisteredResource: Bool = false
+        projectStylesheets: ProjectStylesheets? = nil,
+        activeMediaQueries: [String] = []
     ) throws -> OpenGraphitePageGraph {
+        let companion = try companionCSS(at: url, projectStylesheets: projectStylesheets)
+        return inspectPage(
+            html: html,
+            at: url,
+            companionCSS: companion,
+            projectCSS: projectStylesheets?.library,
+            projectCSSURL: projectStylesheets?.libraryURL,
+            allowedRootURL: projectStylesheets?.rootURL,
+            activeMediaQueries: activeMediaQueries,
+            isProjectRegisteredResource: projectStylesheets != nil
+        ).graph
+    }
+
+    /// 論理名（日本語）: ページ解析結果
+    /// 概要: 検証済みグラフと、同じ正本上の宣言位置を編集処理で共有します。
+    private struct PageInspection {
+        let graph: OpenGraphitePageGraph
+        let targets: [String: [OpenGraphiteHTMLRenderingTarget]]
+    }
+
+    /// 論理名（日本語）: ページ解析の入力
+    /// 概要: HTMLと参照順のCSSについて、原文のバイト列、出典、適用条件と契約をまとめて照合します。
+    private struct InspectionInput: Equatable {
+        /// 論理名（日本語）: スタイルシート解析の入力
+        /// 概要: 同じ宣言でもパス、編集権限、適用条件が違う場合は別の出典として扱います。
+        struct Stylesheet: Equatable {
+            let id: String
+            let kind: String
+            let editable: Bool
+            let contexts: [OpenGraphiteCSSAtRuleContext]
+            let bytes: Data
+        }
+
+        let html: Data
+        let stylesheets: [Stylesheet]
+        let incomplete: Bool
+        let media: [String]
+        let registered: Bool
+        let contract: OpenGraphiteContract
+    }
+
+    /// 論理名（日本語）: 共有するページ解析結果
+    /// 概要: 選択時の解析、保存前の照合、保存後の再表示で同じ入力に対する読み取り専用の結果を共有します。
+    private final class CachedInspection {
+        let input: InspectionInput
+        let inspection: OpenGraphiteHTMLDocument.Inspection
+
+        /// 論理名（日本語）: ページ解析結果初期化関数
+        /// 処理概要: 正本の解析条件と、その条件で構築した不変の解析結果を一緒に保管します。
+        ///
+        /// - Parameters:
+        ///   - input: 照合用の原文と解析条件。
+        ///   - inspection: 条件に対応する解析結果。
+        init(input: InspectionInput, inspection: OpenGraphiteHTMLDocument.Inspection) {
+            self.input = input
+            self.inspection = inspection
+        }
+    }
+
+    // 参照元の再読込と診断は毎回行い、DOMとCSSの評価結果だけを直近2文書に限って共有する。
+    private static let inspectionCache: NSCache<NSData, CachedInspection> = {
+        let cache = NSCache<NSData, CachedInspection>()
+        cache.countLimit = 2
+        cache.totalCostLimit = 100_000
+        return cache
+    }()
+
+    /// 論理名（日本語）: ページと保存先の解析関数
+    /// 処理概要: 読み込んだ正本または保存候補を一度だけ評価し、検証と書き込みに必要な情報を返します。
+    ///
+    /// - Parameters:
+    ///   - html: 解析対象のHTML原文。
+    ///   - url: 参照解決の基準となるHTMLのURL。
+    ///   - companionCSS: HTMLと同名のCSS。未作成ならnil。
+    ///   - projectCSS: プロジェクト共通CSSの原文。
+    ///   - projectCSSURL: 共通CSSのURL。
+    ///   - allowedRootURL: ローカル参照を許可する範囲。
+    ///   - activeMediaQueries: 有効なメディア条件。
+    ///   - isProjectRegisteredResource: 登録済みのページまたはコンポーネントかどうか。
+    ///   - styleProperties: 編集する内部IDとCSSプロパティ。
+    /// - Returns: グラフと編集対象の宣言位置。
+    private func inspectPage(
+        html: String,
+        at url: URL,
+        companionCSS: OpenGraphiteCompanionCSSDocument?,
+        projectCSS: String?,
+        projectCSSURL: URL?,
+        allowedRootURL: URL?,
+        activeMediaQueries: [String],
+        isProjectRegisteredResource: Bool = false,
+        styleProperties: [String: [String]] = [:]
+    ) -> PageInspection {
         let document = OpenGraphiteHTMLDocument(html: html)
-        let companionCSS = try OpenGraphiteCompanionCSSDocument.existing(forHTMLURL: url)
         let stylesheetResolution = document.stylesheetResolution(
             documentURL: url,
             allowedRootURL: allowedRootURL,
@@ -2348,24 +2512,54 @@ struct OpenGraphiteAgentCore {
         )
         let normalizedMediaQueries = OpenGraphiteCSSCascadeEnvironment
             .normalizedActiveMediaQueries(activeMediaQueries)
-        let nodes = document.nodes(
-            companionCSS: companionCSS,
-            projectCSS: projectCSS,
-            stylesheetSources: stylesheetResolution.sources,
-            hasIncompleteCSSProvenance: stylesheetResolution.hasIncompleteProvenance,
-            activeMediaQueries: normalizedMediaQueries,
-            contract: contract,
-            documentURL: url.standardizedFileURL.absoluteString,
-            isProjectRegisteredResource: isProjectRegisteredResource || allowedRootURL != nil
+        let documentURL = url.standardizedFileURL.absoluteString
+        let cacheKey = Data(documentURL.utf8) as NSData
+        let input = InspectionInput(
+            html: Data(html.utf8),
+            stylesheets: stylesheetResolution.sources.map {
+                InspectionInput.Stylesheet(
+                    id: $0.sourceID, kind: $0.sourceKind, editable: $0.editable,
+                    contexts: $0.atRules, bytes: Data($0.source.utf8)
+                )
+            },
+            incomplete: stylesheetResolution.hasIncompleteProvenance,
+            media: normalizedMediaQueries,
+            registered: isProjectRegisteredResource || allowedRootURL != nil,
+            contract: contract
         )
+        let inspection: OpenGraphiteHTMLDocument.Inspection
+        let cached = Self.inspectionCache.object(forKey: cacheKey)
+        if let cached, cached.input == input {
+            inspection = cached.inspection
+        } else {
+            inspection = document.inspect(
+                stylesheetSources: stylesheetResolution.sources,
+                hasIncompleteCSSProvenance: input.incomplete,
+                activeMediaQueries: input.media,
+                contract: contract,
+                documentURL: documentURL,
+                isProjectRegisteredResource: input.registered,
+                previous: cached?.inspection
+            )
+            // 原文の大きさと、同じプロパティへ競合・継承する宣言の数も保持コストに含める。
+            let bytes = input.stylesheets.reduce(input.html.count) { $0 + $1.bytes.count }
+            let cost = inspection.nodes.reduce(bytes / 128) { total, node in
+                node.cssSourceTrace.values.reduce(total + 16) { $0 + $1.count }
+            }
+            if !Task.isCancelled, cost <= Self.inspectionCache.totalCostLimit {
+                Self.inspectionCache.setObject(
+                    CachedInspection(input: input, inspection: inspection), forKey: cacheKey, cost: cost
+                )
+            }
+        }
+        let nodes = inspection.nodes
         let validationDiagnostics = validate(
-            nodes: nodes,
-            tags: document.parsedTags(),
+            variableNamesByTag: nodes.map { $0.cssVariables.keys.sorted() },
+            tags: inspection.tags,
             path: url.path,
-            companionCSSURL: OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: url),
             companionCSSExists: companionCSS != nil
         )
-        return OpenGraphitePageGraph(
+        let graph = OpenGraphitePageGraph(
             schemaVersion: Self.schemaVersion,
             pageURL: url.path,
             activeMediaQueries: normalizedMediaQueries,
@@ -2374,6 +2568,7 @@ struct OpenGraphiteAgentCore {
             nodes: nodes,
             diagnostics: stylesheetResolution.diagnostics + validationDiagnostics
         )
+        return PageInspection(graph: graph, targets: inspection.targets(styleProperties))
     }
 
     /// Project文脈で一意なinternal IDを既存typed `ogref`へ置き換えます。
@@ -2457,17 +2652,46 @@ struct OpenGraphiteAgentCore {
         return true
     }
 
+    /// 論理名（日本語）: HTML 診断情報の収集関数
+    /// 処理概要: グラフと同じ参照元と宣言名を検査し、編集用の座標や計算済み値の構築を省きます。
+    ///
+    /// - Parameters:
+    ///   - url: HTML ファイルの URL。
+    ///   - projectStylesheets: 登録先の CSS 解決情報。単独 HTML では nil。
+    /// - Returns: 配置の検証に使うタグと、HTML および CSS の診断。
+    private func validateDocument(
+        at url: URL, projectStylesheets: ProjectStylesheets? = nil
+    ) throws -> (tags: [OpenGraphiteHTMLTag], diagnostics: [OpenGraphiteDiagnostic]) {
+        let document = OpenGraphiteHTMLDocument(html: try String(contentsOf: url, encoding: .utf8))
+        let companion = try companionCSS(at: url, projectStylesheets: projectStylesheets)
+        let resolution = document.stylesheetResolution(
+            documentURL: url,
+            allowedRootURL: projectStylesheets?.rootURL,
+            projectCSSURL: projectStylesheets?.libraryURL,
+            projectCSS: projectStylesheets?.library,
+            companionCSS: companion
+        )
+        let tags = document.parsedTags()
+        let diagnostics = validate(
+            variableNamesByTag: document.validationCSSVariableNames(sources: resolution.sources, contract: contract),
+            tags: tags,
+            path: url.path,
+            companionCSSExists: companion != nil
+        )
+        return (tags, resolution.diagnostics + diagnostics)
+    }
+
     /// 論理名（日本語）: HTML検証関数
     /// 処理概要: 指定 HTML を OpenGraphite 契約に対して検証します。
     ///
     /// - Parameter url: HTML ファイル URL。
     /// - Returns: validation result。
     func validateHTML(at url: URL) throws -> OpenGraphiteValidationResult {
-        let graph = try pageGraph(at: url)
+        let diagnostics = try validateDocument(at: url).diagnostics
         return OpenGraphiteValidationResult(
             schemaVersion: Self.schemaVersion,
-            valid: !graph.diagnostics.contains { $0.severity == .error },
-            diagnostics: graph.diagnostics
+            valid: !diagnostics.contains { $0.severity == .error },
+            diagnostics: diagnostics
         )
     }
 
@@ -2580,7 +2804,7 @@ struct OpenGraphiteAgentCore {
                 try Self.recommendedI18nRuntimeSource.write(to: i18nURL, atomically: true, encoding: .utf8)
                 updated = true
             }
-            let scriptPath = Self.relativePath(from: target.htmlURL.deletingLastPathComponent(), to: i18nURL)
+            let scriptPath = OpenGraphiteHTMLDocument.relativeHref(from: target.htmlURL, to: i18nURL)
             nextHTML = Self.insertingRecommendedI18nScriptIfNeeded(in: nextHTML, scriptPath: scriptPath)
             if nextHTML != html {
                 try nextHTML.write(to: target.htmlURL, atomically: true, encoding: .utf8)
@@ -2852,20 +3076,29 @@ struct OpenGraphiteAgentCore {
     func validateProject(at url: URL) throws -> OpenGraphiteValidationResult {
         let summary = try inspectProject(at: url)
         var diagnostics = summary.diagnostics
+        let stylesheets = ProjectStylesheets(
+            rootURL: URL(fileURLWithPath: summary.rootURL, isDirectory: true),
+            libraryURL: URL(fileURLWithPath: summary.cssURL)
+        )
+        // 言語別に同じ HTML が登録されていても、この検証内では一度だけ解析し、診断は登録順に返す。
+        var pageDiagnostics: [String: [OpenGraphiteDiagnostic]] = [:]
         for page in summary.pages {
-            let graph = try pageGraph(at: URL(fileURLWithPath: page.htmlURL))
-            diagnostics.append(contentsOf: graph.diagnostics)
-            diagnostics.append(contentsOf: componentPlacementUsageDiagnostics(
-                nodes: graph.nodes,
-                path: page.htmlURL,
-                allowsComponentPlacements: false
-            ))
+            if let previous = pageDiagnostics[page.htmlURL] {
+                diagnostics.append(contentsOf: previous)
+                continue
+            }
+            let result = try validateDocument(at: URL(fileURLWithPath: page.htmlURL), projectStylesheets: stylesheets)
+            let findings = result.diagnostics + componentPlacementUsageDiagnostics(tags: result.tags, path: page.htmlURL)
+            pageDiagnostics[page.htmlURL] = findings
+            diagnostics.append(contentsOf: findings)
         }
         for component in summary.components {
-            let graph = try pageGraph(at: URL(fileURLWithPath: component.htmlURL))
-            diagnostics.append(contentsOf: graph.diagnostics)
+            let result = try validateDocument(
+                at: URL(fileURLWithPath: component.htmlURL), projectStylesheets: stylesheets
+            )
+            diagnostics.append(contentsOf: result.diagnostics)
             diagnostics.append(contentsOf: componentPlacementReferenceDiagnostics(
-                nodes: graph.nodes,
+                tags: result.tags,
                 path: component.htmlURL,
                 componentInternalID: component.internalID
             ))
@@ -3037,53 +3270,17 @@ struct OpenGraphiteAgentCore {
         let target = try projectPageTarget(projectURL: projectURL, pageID: pageID, nodeReferenceIDs: [nodeID])
         let normalizedNodeID = resolvedNodeID(nodeID)
         let normalizedProperty = variable.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let projectCSS = FileManager.default.fileExists(atPath: target.loadedProject.cssURL.path)
-            ? try String(contentsOf: target.loadedProject.cssURL, encoding: .utf8)
-            : nil
-        var result: OpenGraphiteEditResult
-        if Self.relatedRenderingProperties.contains(normalizedProperty) {
-            result = try setRelatedStyleDeclaration(
-                normalizedProperty,
-                value: value,
-                wrapperNodeID: normalizedNodeID,
-                htmlURL: target.htmlURL,
-                activeMediaQueries: activeMediaQueries,
-                projectCSSURL: target.loadedProject.cssURL,
-                projectCSS: projectCSS,
-                allowedRootURL: target.loadedProject.rootURL
-            )
-        } else if contract.isKnownCSSVariable(normalizedProperty),
-                  !contract.runtimeCSSVariableSet.contains(normalizedProperty) {
-            result = try setNodeStyleDeclaration(
-                normalizedProperty,
-                value: value,
-                nodeID: normalizedNodeID,
-                htmlURL: target.htmlURL,
-                activeMediaQueries: activeMediaQueries,
-                projectCSSURL: target.loadedProject.cssURL,
-                projectCSS: projectCSS,
-                allowedRootURL: target.loadedProject.rootURL
-            )
-        } else {
-            result = try setCSSVariable(
-                variable,
-                value: value,
-                nodeID: normalizedNodeID,
-                htmlURL: target.htmlURL,
-                activeMediaQueries: activeMediaQueries
+        guard contract.isKnownCSSVariable(normalizedProperty),
+              !contract.runtimeCSSVariableSet.contains(normalizedProperty) else {
+            return try setCSSVariable(
+                variable, value: value, nodeID: normalizedNodeID,
+                htmlURL: target.htmlURL, activeMediaQueries: activeMediaQueries
             )
         }
-        guard !result.diagnostics.contains(where: { $0.severity == .error }) else {
-            return result
-        }
-        let graph = try pageGraph(
-            projectURL: projectURL,
-            pageID: pageID,
-            activeMediaQueries: activeMediaQueries
+        return try persistStyleDeclarations(
+            [StyleEdit(nodeID: normalizedNodeID, property: normalizedProperty, value: value)],
+            htmlURL: target.htmlURL, activeMediaQueries: activeMediaQueries, page: target
         )
-        result.node = graph.nodes.first { $0.internalID == normalizedNodeID }
-        result.diagnostics = graph.diagnostics
-        return result
     }
 
     /// 論理名（日本語）: ノード自身標準CSS宣言更新関数
@@ -3109,155 +3306,10 @@ struct OpenGraphiteAgentCore {
         projectCSS: String? = nil,
         allowedRootURL: URL? = nil
     ) throws -> OpenGraphiteEditResult {
-        let normalizedProperty = property.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let normalizedNodeID = resolvedNodeID(nodeID)
-        guard contract.isKnownCSSVariable(normalizedProperty),
-              !contract.runtimeCSSVariableSet.contains(normalizedProperty)
-        else {
-            return OpenGraphiteEditResult(
-                schemaVersion: Self.schemaVersion,
-                updated: false,
-                path: htmlURL.path,
-                node: nil,
-                diagnostics: [
-                    OpenGraphiteDiagnostic(
-                        severity: .error,
-                        code: "unsupported-node-style-property",
-                        message: "\(property) はnode自身へsource-aware保存できる編集可能CSS propertyではありません。",
-                        path: htmlURL.path,
-                        nodeID: normalizedNodeID
-                    )
-                ],
-                insertedNodes: nil
-            )
-        }
-        let normalizedValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !normalizedValue.isEmpty,
-           !OpenGraphiteCSSSourceDocument.isValidCSSPropertyValue(
-            normalizedValue,
-            for: normalizedProperty
-           ) {
-            return invalidCSSPropertyValueResult(
-                property: normalizedProperty,
-                value: normalizedValue,
-                path: htmlURL.path,
-                nodeID: normalizedNodeID
-            )
-        }
-
-        let html = try String(contentsOf: htmlURL, encoding: .utf8)
-        let document = OpenGraphiteHTMLDocument(html: html)
-        let graph = try pageGraph(
-            html: html,
-            at: htmlURL,
-            projectCSS: projectCSS,
-            projectCSSURL: projectCSSURL,
-            allowedRootURL: allowedRootURL,
-            activeMediaQueries: activeMediaQueries
-        )
-        let matches = graph.nodes.filter { $0.internalID == normalizedNodeID }
-        let nodeDiagnostics = uniqueNodeDiagnostics(matches: matches, id: normalizedNodeID, path: htmlURL.path)
-        guard nodeDiagnostics.isEmpty else {
-            return OpenGraphiteEditResult(
-                schemaVersion: Self.schemaVersion,
-                updated: false,
-                path: htmlURL.path,
-                node: nil,
-                diagnostics: nodeDiagnostics,
-                insertedNodes: nil
-            )
-        }
-        guard matches[0].supports(.editLayout) else {
-            return unsupportedCapabilityResult(
-                capability: .editLayout,
-                operation: "node style edit",
-                path: htmlURL.path,
-                node: matches[0]
-            )
-        }
-        if matches[0].hasIncompleteCSSProvenance {
-            return incompleteCSSMutationResult(
-                path: htmlURL.path,
-                node: matches[0],
-                nodeID: normalizedNodeID,
-                diagnostics: graph.diagnostics + [
-                    incompleteCSSNodeDiagnostic(
-                        property: normalizedProperty,
-                        path: htmlURL.path,
-                        nodeID: normalizedNodeID
-                    )
-                ]
-            )
-        }
-
-        let companionCSS = try OpenGraphiteCompanionCSSDocument.read(forHTMLURL: htmlURL)
-        let stylesheetResolution = document.stylesheetResolution(
-            documentURL: htmlURL,
-            allowedRootURL: allowedRootURL,
-            projectCSSURL: projectCSSURL,
-            projectCSS: projectCSS,
-            companionCSS: companionCSS
-        )
-        if stylesheetResolution.hasIncompleteProvenance {
-            return incompleteCSSMutationResult(
-                path: htmlURL.path,
-                node: matches[0],
-                nodeID: normalizedNodeID,
-                diagnostics: stylesheetResolution.diagnostics
-            )
-        }
-        guard let target = document.styleTarget(
-            forNodeID: normalizedNodeID,
-            properties: [normalizedProperty],
-            stylesheetSources: stylesheetResolution.sources,
-            activeMediaQueries: activeMediaQueries
-        ), !target.value.writeSelector.isEmpty else {
-            return OpenGraphiteEditResult(
-                schemaVersion: Self.schemaVersion,
-                updated: false,
-                path: htmlURL.path,
-                node: matches[0],
-                diagnostics: [
-                    OpenGraphiteDiagnostic(
-                        severity: .error,
-                        code: "missing-node-style-target",
-                        message: "\(normalizedProperty) の保存先node selectorを安全に解決できません。",
-                        path: htmlURL.path,
-                        nodeID: normalizedNodeID
-                    )
-                ],
-                insertedNodes: nil
-            )
-        }
-        if target.hasIncompleteCSSProvenance {
-            return incompleteCSSMutationResult(
-                path: htmlURL.path,
-                node: matches[0],
-                nodeID: normalizedNodeID,
-                diagnostics: graph.diagnostics + [
-                    incompleteCSSNodeDiagnostic(
-                        property: normalizedProperty,
-                        path: htmlURL.path,
-                        nodeID: normalizedNodeID
-                    )
-                ]
-            )
-        }
-        return try persistResolvedStyleDeclaration(
-            normalizedProperty,
-            value: value,
-            nodeID: normalizedNodeID,
-            htmlURL: htmlURL,
-            html: html,
-            document: document,
-            target: target,
-            companionCSS: companionCSS,
-            fallbackNode: matches[0],
-            activeMediaQueries: activeMediaQueries,
-            stylesheetResolution: stylesheetResolution,
-            projectCSSURL: projectCSSURL,
-            projectCSS: projectCSS,
-            allowedRootURL: allowedRootURL
+        try persistStyleDeclarations(
+            [StyleEdit(nodeID: nodeID, property: property, value: value, onNode: true)],
+            htmlURL: htmlURL, activeMediaQueries: activeMediaQueries,
+            projectCSSURL: projectCSSURL, projectCSS: projectCSS, allowedRootURL: allowedRootURL
         )
     }
 
@@ -3306,154 +3358,10 @@ struct OpenGraphiteAgentCore {
                 insertedNodes: nil
             )
         }
-        let normalizedValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !normalizedValue.isEmpty,
-           !OpenGraphiteCSSSourceDocument.isValidCSSPropertyValue(
-            normalizedValue,
-            for: normalizedProperty
-           ) {
-            return invalidCSSPropertyValueResult(
-                property: normalizedProperty,
-                value: normalizedValue,
-                path: htmlURL.path,
-                nodeID: normalizedNodeID
-            )
-        }
-
-        let html = try String(contentsOf: htmlURL, encoding: .utf8)
-        let document = OpenGraphiteHTMLDocument(html: html)
-        let graph = try pageGraph(
-            html: html,
-            at: htmlURL,
-            projectCSS: projectCSS,
-            projectCSSURL: projectCSSURL,
-            allowedRootURL: allowedRootURL,
-            activeMediaQueries: activeMediaQueries
-        )
-        let matches = graph.nodes.filter { $0.internalID == normalizedNodeID }
-        let nodeDiagnostics = uniqueNodeDiagnostics(matches: matches, id: normalizedNodeID, path: htmlURL.path)
-        guard nodeDiagnostics.isEmpty else {
-            return OpenGraphiteEditResult(
-                schemaVersion: Self.schemaVersion,
-                updated: false,
-                path: htmlURL.path,
-                node: nil,
-                diagnostics: nodeDiagnostics,
-                insertedNodes: nil
-            )
-        }
-        guard matches[0].supports(.editLayout) else {
-            return unsupportedCapabilityResult(
-                capability: .editLayout,
-                operation: "rendering style edit",
-                path: htmlURL.path,
-                node: matches[0]
-            )
-        }
-        if matches[0].hasIncompleteCSSProvenance {
-            return incompleteCSSMutationResult(
-                path: htmlURL.path,
-                node: matches[0],
-                nodeID: normalizedNodeID,
-                diagnostics: graph.diagnostics + [
-                    incompleteCSSNodeDiagnostic(
-                        property: normalizedProperty,
-                        path: htmlURL.path,
-                        nodeID: normalizedNodeID
-                    )
-                ]
-            )
-        }
-
-        let companionCSS = try OpenGraphiteCompanionCSSDocument.read(forHTMLURL: htmlURL)
-        let stylesheetResolution = document.stylesheetResolution(
-            documentURL: htmlURL,
-            allowedRootURL: allowedRootURL,
-            projectCSSURL: projectCSSURL,
-            projectCSS: projectCSS,
-            companionCSS: companionCSS
-        )
-        if stylesheetResolution.hasIncompleteProvenance {
-            return incompleteCSSMutationResult(
-                path: htmlURL.path,
-                node: matches[0],
-                nodeID: normalizedNodeID,
-                diagnostics: stylesheetResolution.diagnostics
-            )
-        }
-        let targets = document.renderingTargets(
-            forNodeID: normalizedNodeID,
-            stylesheetSources: stylesheetResolution.sources,
-            activeMediaQueries: activeMediaQueries
-        )
-        let expectedKind: String
-        switch normalizedProperty {
-        case "object-fit": expectedKind = "media"
-        case "stroke-width": expectedKind = "svg"
-        default: expectedKind = "mask"
-        }
-        let requiredCapability: OpenGraphiteNodeCapability = expectedKind == "media"
-            ? .editMedia
-            : .editIcon
-        guard matches[0].supports(requiredCapability) else {
-            return unsupportedCapabilityResult(
-                capability: requiredCapability,
-                operation: "\(normalizedProperty) rendering style edit",
-                path: htmlURL.path,
-                node: matches[0]
-            )
-        }
-        guard let target = targets.first(where: { $0.value.kind == expectedKind }),
-              !target.value.writeSelector.isEmpty
-        else {
-            return OpenGraphiteEditResult(
-                schemaVersion: Self.schemaVersion,
-                updated: false,
-                path: htmlURL.path,
-                node: matches[0],
-                diagnostics: [
-                    OpenGraphiteDiagnostic(
-                        severity: .error,
-                        code: "missing-rendering-target",
-                        message: "\(normalizedProperty) の実描画要素をwrapper配下から安全に解決できません。",
-                        path: htmlURL.path,
-                        nodeID: normalizedNodeID
-                    )
-                ],
-                insertedNodes: nil
-            )
-        }
-        if target.hasIncompleteCSSProvenance {
-            return incompleteCSSMutationResult(
-                path: htmlURL.path,
-                node: matches[0],
-                nodeID: normalizedNodeID,
-                diagnostics: graph.diagnostics + [
-                    incompleteCSSNodeDiagnostic(
-                        property: normalizedProperty,
-                        path: htmlURL.path,
-                        nodeID: normalizedNodeID
-                    )
-                ]
-            )
-        }
-
-        return try persistResolvedStyleDeclaration(
-            normalizedProperty,
-            value: value,
-            nodeID: normalizedNodeID,
-            htmlURL: htmlURL,
-            html: html,
-            document: document,
-            target: target,
-            companionCSS: companionCSS,
-            fallbackNode: matches[0],
-            activeMediaQueries: activeMediaQueries,
-            stylesheetResolution: stylesheetResolution,
-            projectCSSURL: projectCSSURL,
-            projectCSS: projectCSS,
-            allowedRootURL: allowedRootURL,
-            relatedTargetKind: expectedKind
+        return try persistStyleDeclarations(
+            [StyleEdit(nodeID: normalizedNodeID, property: normalizedProperty, value: value)],
+            htmlURL: htmlURL, activeMediaQueries: activeMediaQueries,
+            projectCSSURL: projectCSSURL, projectCSS: projectCSS, allowedRootURL: allowedRootURL
         )
     }
 
@@ -3481,330 +3389,417 @@ struct OpenGraphiteAgentCore {
             pageID: pageID,
             nodeReferenceIDs: [wrapperNodeID]
         )
-        let projectCSS = FileManager.default.fileExists(atPath: target.loadedProject.cssURL.path)
-            ? try String(contentsOf: target.loadedProject.cssURL, encoding: .utf8)
-            : nil
-        var result = try setRelatedStyleDeclaration(
-            property,
-            value: value,
-            wrapperNodeID: resolvedNodeID(wrapperNodeID),
-            htmlURL: target.htmlURL,
-            activeMediaQueries: activeMediaQueries,
-            projectCSSURL: target.loadedProject.cssURL,
-            projectCSS: projectCSS,
-            allowedRootURL: target.loadedProject.rootURL
+        let edit = StyleEdit(nodeID: wrapperNodeID, property: property, value: value)
+        guard Self.relatedRenderingProperties.contains(edit.property), contract.isKnownCSSVariable(edit.property) else {
+            return try setRelatedStyleDeclaration(
+                property, value: value, wrapperNodeID: wrapperNodeID,
+                htmlURL: target.htmlURL, activeMediaQueries: activeMediaQueries
+            )
+        }
+        return try persistStyleDeclarations(
+            [edit], htmlURL: target.htmlURL, activeMediaQueries: activeMediaQueries, page: target
         )
-        guard !result.diagnostics.contains(where: { $0.severity == .error }) else { return result }
-        let graph = try pageGraph(
-            projectURL: projectURL,
-            pageID: pageID,
-            activeMediaQueries: activeMediaQueries
-        )
-        result.node = graph.nodes.first { $0.internalID == resolvedNodeID(wrapperNodeID) }
-        result.diagnostics = graph.diagnostics
-        return result
     }
 
-    /// 論理名（日本語）: 解決済みCSS target保存関数
-    /// 処理概要: full cascade provenanceに従いinline/companion winnerを最小差分更新し、read-only sourceは同scopeのwinning companion overrideだけを許可します。
+    /// 論理名（日本語）: CSS宣言の変更要求
+    /// 概要: 同じ正本へ保存するプロパティと、編集を始めた時点の値を保持します。
+    struct StyleEdit {
+        let nodeID: String
+        let property: String
+        let value: String
+        let expectedValue: String?
+        let kind: String
+
+        /// 論理名（日本語）: CSS宣言の変更要求初期化関数
+        /// 処理概要: 正本の内部ID、宣言名、値を正規化し、実描画先を分類します。
+        ///
+        /// - Parameters:
+        ///   - nodeID: 対象ノードの参照または内部ID。
+        ///   - property: CSSプロパティ名。
+        ///   - value: 設定する値。空文字は削除を表します。
+        ///   - expectedValue: 編集前の正本値。未取得の場合はnil。
+        ///   - onNode: 実描画子要素を探さず要素自身を指定するかどうか。
+        init(nodeID: String, property: String, value: String, expectedValue: String? = nil, onNode: Bool = false) {
+            self.nodeID = OpenGraphiteReferenceID.nodeInternalID(from: nodeID) ?? nodeID
+            self.property = property.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            self.value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.expectedValue = expectedValue
+            switch onNode ? "" : self.property {
+            case "object-fit": kind = "media"
+            case "stroke-width": kind = "svg"
+            case "mask-image", "-webkit-mask-image": kind = "mask"
+            default: kind = "self"
+            }
+        }
+    }
+
+    /// 論理名（日本語）: CSS宣言の保存位置
+    /// 概要: 変更要求と、変更前のカスケードで解決した勝者を結び付けます。
+    private struct ResolvedStyleEdit {
+        let edit: StyleEdit
+        let target: OpenGraphiteHTMLRenderingTarget
+        var winner: OpenGraphiteCSSDeclarationProvenance? { target.winnerProvenance[edit.property] }
+        var isDirect: Bool { winner?.authoredProperty == edit.property }
+        var inline: Bool { isDirect && winner?.sourceKind == "inline" }
+        var companionRange: Range<Int>? {
+            guard isDirect, winner?.sourceKind == "companion", winner?.sourceEditable == true else { return nil }
+            return winner?.declaration.range
+        }
+    }
+
+    /// 論理名（日本語）: 同一ページCSS宣言一括保存関数
+    /// 処理概要: 固定したページ参照と現在のプロジェクトを照合し、複数宣言を一度の保存で確定します。
     ///
     /// - Parameters:
-    ///   - property: 正規化済み標準CSS property。
-    ///   - value: CSS値。空の場合はwinner declarationを削除。
-    ///   - nodeID: 結果で返すannotation付きnodeのinternal ID。
-    ///   - htmlURL: HTMLファイルURL。
-    ///   - html: 更新前HTML source。
-    ///   - document: 更新前HTML文書。
-    ///   - target: source cascadeと保存先selectorを解決済みのtarget。
-    ///   - companionCSS: 更新前companion CSS。
-    ///   - fallbackNode: 書き込み前のnode表現。
-    ///   - activeMediaQueries: winner解決に使った標準`@media`条件。
-    ///   - stylesheetResolution: source identity/orderと完全性を確定済みのstylesheet集合。
-    ///   - projectCSSURL: project文脈のread-only cssLibrary URL。
-    ///   - projectCSS: 読込済みproject cssLibrary source。
-    ///   - allowedRootURL: local stylesheet読込許可root。
-    ///   - relatedTargetKind: wrapper配下targetの場合の`media`/`svg`/`mask`種別。
-    /// - Returns: 更新後nodeとdiagnosticsを含む編集結果。
-    private func persistResolvedStyleDeclaration(
-        _ property: String,
-        value: String,
-        nodeID: String,
+    ///   - edits: 同一ファイルに対する変更要求。
+    ///   - htmlURL: 編集開始時のHTMLのURL。
+    ///   - projectURL: プロジェクトのURL。
+    ///   - pageID: ページまたはコンポーネントの参照。単独ファイルの場合はnil。
+    ///   - activeMediaQueries: 編集時に有効なメディア条件。
+    ///   - expectedHTML: 履歴の基準となるHTML原文。
+    ///   - expectedCSS: 履歴の基準となる同名CSS原文。未作成ならnil。
+    /// - Returns: 保存結果と診断。
+    func setStyleDeclarations(
+        _ edits: [StyleEdit],
         htmlURL: URL,
-        html: String,
-        document: OpenGraphiteHTMLDocument,
-        target: OpenGraphiteHTMLRenderingTarget,
-        companionCSS: OpenGraphiteCompanionCSSDocument,
-        fallbackNode: OpenGraphiteAgentNode,
-        activeMediaQueries: [String] = [],
-        stylesheetResolution: OpenGraphiteHTMLStylesheetResolution,
-        projectCSSURL: URL? = nil,
-        projectCSS: String? = nil,
-        allowedRootURL: URL? = nil,
-        relatedTargetKind: String? = nil
+        projectURL: URL,
+        pageID: String?,
+        activeMediaQueries: [String],
+        expectedHTML: String,
+        expectedCSS: String?
     ) throws -> OpenGraphiteEditResult {
-        let normalizedValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let winner = target.winnerProvenance[property]
-        if !normalizedValue.isEmpty,
-           (target.value.resolvedValues[property] ?? target.value.authoredValues[property])?
-            .trimmingCharacters(in: .whitespacesAndNewlines) == normalizedValue {
-            return OpenGraphiteEditResult(
-                schemaVersion: Self.schemaVersion,
-                updated: false,
-                path: htmlURL.path,
-                node: fallbackNode,
-                diagnostics: [],
-                insertedNodes: nil
-            )
+        let page = try pageID.map { try projectPageTarget(projectURL: projectURL, pageID: $0) }
+        if let page, page.htmlURL.standardizedFileURL != htmlURL.standardizedFileURL {
+            return styleConflict(at: htmlURL)
         }
+        return try persistStyleDeclarations(
+            edits, htmlURL: htmlURL, activeMediaQueries: activeMediaQueries, page: page,
+            baseline: (expectedHTML, expectedCSS)
+        )
+    }
 
-        var candidateHTML = html
-        var candidateCompanionCSS = companionCSS
-        var mutationDiagnostics: [OpenGraphiteDiagnostic] = []
-        let isDirectWinner = winner?.authoredProperty == property
-        if winner?.sourceKind == "inline", isDirectWinner {
-            let mutation = document.settingInlineRenderingStyleProperty(
-                property,
-                value: normalizedValue,
-                target: target
-            )
-            mutationDiagnostics = mutation.diagnostics.map { withPath($0, path: htmlURL.path) }
-            guard !mutationDiagnostics.contains(where: { $0.severity == .error }) else {
-                return OpenGraphiteEditResult(
-                    schemaVersion: Self.schemaVersion,
-                    updated: false,
-                    path: htmlURL.path,
-                    node: fallbackNode,
-                    diagnostics: mutationDiagnostics,
-                    insertedNodes: nil
-                )
-            }
-            candidateHTML = mutation.html
-        } else if winner?.sourceKind == "companion",
-                  winner?.sourceEditable == true,
-                  isDirectWinner,
-                  let winner {
-            let sourceDocument = OpenGraphiteCSSSourceDocument.parse(companionCSS.css)
-            candidateCompanionCSS.css = sourceDocument.setting(
-                property: property,
-                value: normalizedValue,
-                provenance: winner,
-                fallbackSelector: target.value.writeSelector
-            )
-        } else if normalizedValue.isEmpty {
-            if winner == nil {
-                return OpenGraphiteEditResult(
-                    schemaVersion: Self.schemaVersion,
-                    updated: false,
-                    path: htmlURL.path,
-                    node: fallbackNode,
-                    diagnostics: [],
-                    insertedNodes: nil
-                )
-            }
-            let diagnosticCode = isDirectWinner
-                ? "read-only-css-winner"
-                : "shorthand-css-removal-unsupported"
-            let diagnosticMessage = isDirectWinner
-                ? "\(property) のwinnerはread-only \(winner?.sourceKind ?? "source")にあるため、project/linked sourceを変更せず削除できません。"
-                : "\(property) は\(winner?.authoredProperty ?? "shorthand")から解決されており、他subpropertyを保持した安全な削除を断定できません。"
-            return OpenGraphiteEditResult(
-                schemaVersion: Self.schemaVersion,
-                updated: false,
-                path: htmlURL.path,
-                node: fallbackNode,
-                diagnostics: [
-                    OpenGraphiteDiagnostic(
-                        severity: .error,
-                        code: diagnosticCode,
-                        message: diagnosticMessage,
-                        path: htmlURL.path,
-                        nodeID: nodeID
-                    )
-                ],
-                insertedNodes: nil
-            )
-        } else {
-            guard let selector = winningOverrideSelector(
-                baseSelector: target.value.writeSelector,
-                winnerSpecificity: winner?.specificity
-            ) else {
-                return OpenGraphiteEditResult(
-                    schemaVersion: Self.schemaVersion,
-                    updated: false,
-                    path: htmlURL.path,
-                    node: fallbackNode,
-                    diagnostics: [
-                        OpenGraphiteDiagnostic(
-                            severity: .error,
-                            code: "css-specificity-override-unsafe",
-                            message: "\(property) の既存winnerを安全なnode-scoped selectorで上書きできません。",
-                            path: htmlURL.path,
-                            nodeID: nodeID
-                        )
-                    ],
-                    insertedNodes: nil
-                )
-            }
-            let sourceDocument = OpenGraphiteCSSSourceDocument.parse(companionCSS.css)
-            candidateCompanionCSS.css = sourceDocument.setting(
-                property: property,
-                value: normalizedValue,
-                provenance: nil,
-                fallbackSelector: selector,
-                fallbackAtRules: winner?.atRules,
-                important: winner?.declaration.important == true
-            )
-        }
-
-        let didChangeHTML = candidateHTML != html
-        let didChangeCSS = candidateCompanionCSS.css != companionCSS.css
-        guard didChangeHTML || didChangeCSS else {
-            return OpenGraphiteEditResult(
-                schemaVersion: Self.schemaVersion,
-                updated: false,
-                path: htmlURL.path,
-                node: fallbackNode,
-                diagnostics: mutationDiagnostics,
-                insertedNodes: nil
-            )
-        }
-
-        let candidateDocument = OpenGraphiteHTMLDocument(html: candidateHTML)
-        let candidateResolution = candidateDocument.stylesheetResolution(
-            documentURL: htmlURL,
-            allowedRootURL: allowedRootURL,
-            projectCSSURL: projectCSSURL,
-            projectCSS: projectCSS,
-            companionCSS: candidateCompanionCSS
-        )
-        guard !candidateResolution.hasIncompleteProvenance else {
-            return incompleteCSSMutationResult(
-                path: htmlURL.path,
-                node: fallbackNode,
-                nodeID: nodeID,
-                diagnostics: candidateResolution.diagnostics
-            )
-        }
-        let candidateTarget = resolvedStyleTarget(
-            in: candidateDocument,
-            nodeID: nodeID,
-            property: property,
-            relatedTargetKind: relatedTargetKind,
-            stylesheetSources: candidateResolution.sources,
-            activeMediaQueries: activeMediaQueries
-        )
-        if candidateTarget?.hasIncompleteCSSProvenance == true {
-            return incompleteCSSMutationResult(
-                path: htmlURL.path,
-                node: fallbackNode,
-                nodeID: nodeID,
-                diagnostics: [
-                    incompleteCSSNodeDiagnostic(
-                        property: property,
-                        path: htmlURL.path,
-                        nodeID: nodeID
-                    )
-                ]
-            )
-        }
-        if !normalizedValue.isEmpty {
-            guard let candidateWinner = candidateTarget?.winnerProvenance[property],
-                  candidateWinner.authoredProperty == property,
-                  candidateWinner.declaration.value
-                    .trimmingCharacters(in: .whitespacesAndNewlines) == normalizedValue,
-                  candidateWinner.sourceKind == "companion" || candidateWinner.sourceKind == "inline"
-            else {
-                return OpenGraphiteEditResult(
-                    schemaVersion: Self.schemaVersion,
-                    updated: false,
-                    path: htmlURL.path,
-                    node: fallbackNode,
-                    diagnostics: [
-                        OpenGraphiteDiagnostic(
-                            severity: .error,
-                            code: "css-mutation-postcondition-failed",
-                            message: "\(property) のcandidate winnerが要求値にならなかったためsourceを書き込みません。",
-                            path: htmlURL.path,
-                            nodeID: nodeID
-                        )
-                    ],
-                    insertedNodes: nil
-                )
-            }
-        }
-        let candidateNodes = candidateDocument.nodes(
-            companionCSS: candidateCompanionCSS,
-            projectCSS: projectCSS,
-            stylesheetSources: candidateResolution.sources,
-            hasIncompleteCSSProvenance: false,
-            activeMediaQueries: activeMediaQueries,
-            contract: contract,
-            documentURL: htmlURL.standardizedFileURL.absoluteString
-        )
-        let candidateDiagnostics = mutationDiagnostics + validate(
-            nodes: candidateNodes,
-            tags: candidateDocument.parsedTags(),
-            path: htmlURL.path,
-            companionCSSURL: OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: htmlURL),
-            companionCSSExists: didChangeCSS || !companionCSS.css.isEmpty
-        )
-        guard !candidateDiagnostics.contains(where: { $0.severity == .error }) else {
-            return OpenGraphiteEditResult(
-                schemaVersion: Self.schemaVersion,
-                updated: false,
-                path: htmlURL.path,
-                node: candidateNodes.first { $0.internalID == nodeID },
-                diagnostics: candidateDiagnostics,
-                insertedNodes: nil
-            )
-        }
-
-        if didChangeHTML {
-            try candidateHTML.write(to: htmlURL, atomically: true, encoding: .utf8)
-        }
-        if didChangeCSS {
-            try candidateCompanionCSS.write(forHTMLURL: htmlURL)
-        }
-        let updatedGraph = try pageGraph(
-            html: candidateHTML,
-            at: htmlURL,
-            projectCSS: projectCSS,
-            projectCSSURL: projectCSSURL,
-            allowedRootURL: allowedRootURL,
-            activeMediaQueries: activeMediaQueries
-        )
-        return OpenGraphiteEditResult(
-            schemaVersion: Self.schemaVersion,
-            updated: true,
-            path: htmlURL.path,
-            node: updatedGraph.nodes.first { $0.internalID == nodeID },
-            diagnostics: updatedGraph.diagnostics,
+    /// 論理名（日本語）: CSS保存競合結果生成関数
+    /// 処理概要: 編集中の外部変更を検出した場合の未保存結果を返します。
+    ///
+    /// - Parameter url: 編集対象のHTML。
+    /// - Returns: 正本との競合を示す診断。
+    private func styleConflict(at url: URL) -> OpenGraphiteEditResult {
+        OpenGraphiteEditResult(
+            schemaVersion: Self.schemaVersion, updated: false, path: url.path, node: nil,
+            diagnostics: [OpenGraphiteDiagnostic(
+                severity: .error, code: "style-edit-conflict",
+                message: "編集中に正本が更新されました。", path: url.path, nodeID: nil
+            )],
             insertedNodes: nil
         )
     }
 
-    /// Full cascadeからnode自身または関連実描画targetを同じmutation経路へ解決します。
-    private func resolvedStyleTarget(
-        in document: OpenGraphiteHTMLDocument,
-        nodeID: String,
-        property: String,
-        relatedTargetKind: String?,
-        stylesheetSources: [OpenGraphiteCSSStylesheetSource],
-        activeMediaQueries: [String]
-    ) -> OpenGraphiteHTMLRenderingTarget? {
-        if let relatedTargetKind {
-            return document.renderingTargets(
-                forNodeID: nodeID,
-                stylesheetSources: stylesheetSources,
-                activeMediaQueries: activeMediaQueries
-            ).first { $0.value.kind == relatedTargetKind }
+    /// 論理名（日本語）: CSS正本一括更新関数
+    /// 処理概要: 編集前と候補を各一度評価し、全宣言の適用先と保存後の勝者を確認してから正本を更新します。
+    ///
+    /// - Parameters:
+    ///   - edits: 変更する宣言。
+    ///   - htmlURL: 対象HTML。
+    ///   - activeMediaQueries: 編集時の有効なメディア条件。
+    ///   - page: プロジェクト内の固定済みページ。
+    ///   - projectCSSURL: 単独編集で参照する共通CSSのURL。
+    ///   - projectCSS: 単独編集で参照する共通CSSの原文。
+    ///   - allowedRootURL: ローカル参照の許可範囲。
+    ///   - baseline: エディターで履歴に記録する編集前の原文。
+    /// - Returns: 保存結果と検証済みノード、診断。
+    private func persistStyleDeclarations(
+        _ edits: [StyleEdit],
+        htmlURL: URL,
+        activeMediaQueries: [String],
+        page: OpenGraphiteProjectPageTarget? = nil,
+        projectCSSURL: URL? = nil,
+        projectCSS: String? = nil,
+        allowedRootURL: URL? = nil,
+        baseline: (html: String, css: String?)? = nil
+    ) throws -> OpenGraphiteEditResult {
+        let path = htmlURL.path
+        /// 論理名（日本語）: スタイル編集結果の作成関数
+        /// 処理概要: 検証や保存の各段階から共通形式で結果を返します。
+        /// - Parameters:
+        ///   - node: 対象を特定できた場合のノード。
+        ///   - diagnostics: 編集に付随する診断。
+        ///   - updated: ディスクへ変更を保存できたか。
+        /// - Returns: 文書パスと編集結果。
+        func result(_ node: OpenGraphiteAgentNode?, _ diagnostics: [OpenGraphiteDiagnostic], updated: Bool = false) -> OpenGraphiteEditResult {
+            OpenGraphiteEditResult(
+                schemaVersion: Self.schemaVersion, updated: updated, path: path, node: node,
+                diagnostics: diagnostics, insertedNodes: nil
+            )
         }
-        return document.styleTarget(
-            forNodeID: nodeID,
-            properties: [property],
-            stylesheetSources: stylesheetSources,
-            activeMediaQueries: activeMediaQueries
-        )
+        guard let first = edits.first else { return result(nil, []) }
+        var properties: [String: Set<String>] = [:]
+        let knownNames = contract.cssVariableSet
+        let runtimeNames = contract.runtimeCSSVariableSet
+        for edit in edits {
+            guard contract.isKnownCSSVariable(edit.property, knownNames: knownNames),
+                  !runtimeNames.contains(edit.property) else {
+                return result(nil, [OpenGraphiteDiagnostic(
+                    severity: .error, code: "unsupported-node-style-property",
+                    message: "\(edit.property) は編集可能なCSSプロパティではありません。",
+                    path: path, nodeID: edit.nodeID
+                )])
+            }
+            if !edit.value.isEmpty,
+               !OpenGraphiteCSSSourceDocument.isValidCSSPropertyValue(edit.value, for: edit.property) {
+                return invalidCSSPropertyValueResult(property: edit.property, value: edit.value, path: path, nodeID: edit.nodeID)
+            }
+            properties[edit.nodeID, default: []].insert(edit.property)
+        }
+        let requested = properties.mapValues { $0.sorted() }
+        let root = page?.loadedProject.rootURL ?? allowedRootURL ?? htmlURL.deletingLastPathComponent()
+        let companionURL = OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: htmlURL)
+        guard OpenGraphiteHTMLDocument.isURL(companionURL, containedIn: root) else {
+            return incompleteCSSMutationResult(path: path, node: nil, nodeID: first.nodeID, diagnostics: [])
+        }
+        let html = try String(contentsOf: htmlURL, encoding: .utf8)
+        let originalCSS = try OpenGraphiteCompanionCSSDocument.existing(forHTMLURL: htmlURL)
+        if let baseline, !Self.sameStyleSource(html, baseline.html)
+            || !Self.sameStyleSource(originalCSS?.css, baseline.css) {
+            return styleConflict(at: htmlURL)
+        }
+        let stylesheets = page.map { ProjectStylesheets($0.loadedProject) }
+        let libraryURL = stylesheets?.libraryURL ?? projectCSSURL
+        let libraryCSS = stylesheets?.library ?? projectCSS
+        /// 論理名（日本語）: スタイル編集前後の文書検査関数
+        /// 処理概要: 正本と更新候補を同じ環境で評価し、指定された宣言の保存先を解決します。
+        /// - Parameters:
+        ///   - html: 検査するHTML。
+        ///   - css: 同名のCSS文書。
+        /// - Returns: ノード一覧と宣言の出典。
+        func inspect(_ html: String, _ css: OpenGraphiteCompanionCSSDocument?) -> PageInspection {
+            inspectPage(
+                html: html, at: htmlURL, companionCSS: css, projectCSS: libraryCSS,
+                projectCSSURL: libraryURL, allowedRootURL: root,
+                activeMediaQueries: activeMediaQueries, styleProperties: requested
+            )
+        }
+        let original = inspect(html, originalCSS)
+        let matches = Dictionary(grouping: original.graph.nodes, by: \.internalID)
+        let fallback = matches[first.nodeID]?.first
+        var resolved: [ResolvedStyleEdit] = []
+        var unchanged: [StyleEdit] = []
+        for edit in edits {
+            let nodes = matches[edit.nodeID] ?? []
+            let diagnostics = uniqueNodeDiagnostics(matches: nodes, id: edit.nodeID, path: path)
+            guard diagnostics.isEmpty, let node = nodes.first else { return result(nil, diagnostics) }
+            let related = edit.kind != "self"
+            let authored = related
+                ? node.renderingTargets.lazy.compactMap { $0.authoredValues[edit.property] }.first
+                : node.cssVariables[edit.property]
+            if let expected = edit.expectedValue, (authored ?? "") != expected {
+                return styleConflict(at: htmlURL)
+            }
+            guard node.supports(.editLayout) else {
+                return unsupportedCapabilityResult(
+                    capability: .editLayout, operation: related ? "rendering style edit" : "node style edit",
+                    path: path, node: node
+                )
+            }
+            let target = original.targets[edit.nodeID]?.first { $0.value.kind == edit.kind }
+            if node.hasIncompleteCSSProvenance || target?.hasIncompleteCSSProvenance == true {
+                return incompleteCSSMutationResult(
+                    path: path, node: node, nodeID: edit.nodeID,
+                    diagnostics: original.graph.diagnostics + [
+                        incompleteCSSNodeDiagnostic(property: edit.property, path: path, nodeID: edit.nodeID)
+                    ]
+                )
+            }
+            if related {
+                let capability: OpenGraphiteNodeCapability = edit.kind == "media" ? .editMedia : .editIcon
+                guard node.supports(capability) else {
+                    return unsupportedCapabilityResult(
+                        capability: capability, operation: "\(edit.property) rendering style edit", path: path, node: node
+                    )
+                }
+            }
+            guard let target, !target.value.writeSelector.isEmpty else {
+                return result(node, [OpenGraphiteDiagnostic(
+                    severity: .error, code: related ? "missing-rendering-target" : "missing-node-style-target",
+                    message: "\(edit.property) の保存先を安全に解決できません。", path: path, nodeID: edit.nodeID
+                )])
+            }
+            let current = target.value.resolvedValues[edit.property] ?? target.value.authoredValues[edit.property]
+            if edit.value.isEmpty ? target.winnerProvenance[edit.property] == nil
+                : current?.trimmingCharacters(in: .whitespacesAndNewlines) == edit.value {
+                unchanged.append(edit)
+                continue
+            }
+            resolved.append(ResolvedStyleEdit(edit: edit, target: target))
+        }
+
+        var candidateHTML = html
+        var candidateCSS = originalCSS ?? OpenGraphiteCompanionCSSDocument(css: "")
+        let diagnostics = applyStyleEdits(resolved, html: &candidateHTML, css: &candidateCSS, path: path)
+        guard !diagnostics.contains(where: { $0.severity == .error }) else { return result(fallback, diagnostics) }
+        let htmlChanged = !Self.sameStyleSource(html, candidateHTML)
+        let cssChanged = !Self.sameStyleSource(originalCSS?.css ?? "", candidateCSS.css)
+        guard htmlChanged || cssChanged else {
+            if let page {
+                let graph = enrichStableNodeReferences(in: original.graph, target: page)
+                return result(graph.nodes.first { $0.internalID == first.nodeID }, graph.diagnostics)
+            }
+            return result(fallback, diagnostics)
+        }
+
+        let candidate = inspect(candidateHTML, cssChanged ? candidateCSS : originalCSS)
+        // 同じclassの別ノードが変更された場合も、すでに希望値だった指定を守る。
+        for edit in unchanged {
+            let target = candidate.targets[edit.nodeID]?.first { $0.value.kind == edit.kind }
+            let current = target?.value.resolvedValues[edit.property] ?? target?.value.authoredValues[edit.property]
+            guard target != nil, edit.value.isEmpty ? target?.winnerProvenance[edit.property] == nil
+                : current?.trimmingCharacters(in: .whitespacesAndNewlines) == edit.value else {
+                return result(fallback, [OpenGraphiteDiagnostic(
+                    severity: .error, code: "conflicting-css-declaration",
+                    message: "同じCSS宣言に複数の値が指定されました。", path: path, nodeID: edit.nodeID
+                )])
+            }
+        }
+        let incomplete = candidate.graph.diagnostics.contains { $0.code == "incomplete-css-provenance" }
+        for change in resolved {
+            let edit = change.edit
+            let target = candidate.targets[edit.nodeID]?.first { $0.value.kind == edit.kind }
+            if target?.hasIncompleteCSSProvenance == true || incomplete {
+                return incompleteCSSMutationResult(
+                    path: path, node: fallback, nodeID: edit.nodeID,
+                    diagnostics: candidate.graph.diagnostics + [
+                        incompleteCSSNodeDiagnostic(property: edit.property, path: path, nodeID: edit.nodeID)
+                    ]
+                )
+            }
+            if edit.value.isEmpty { continue }
+            guard let winner = target?.winnerProvenance[edit.property],
+                  winner.authoredProperty == edit.property,
+                  winner.declaration.value.trimmingCharacters(in: .whitespacesAndNewlines) == edit.value,
+                  winner.sourceKind == "companion" || winner.sourceKind == "inline" else {
+                return result(fallback, [OpenGraphiteDiagnostic(
+                    severity: .error, code: "css-mutation-postcondition-failed",
+                    message: "\(edit.property) のcandidate winnerが要求値にならなかったためsourceを書き込みません。",
+                    path: path, nodeID: edit.nodeID
+                )])
+            }
+        }
+        let graph = page.map { enrichStableNodeReferences(in: candidate.graph, target: $0) } ?? candidate.graph
+        let node = graph.nodes.first { $0.internalID == first.nodeID }
+        guard !graph.diagnostics.contains(where: { $0.severity == .error }) else {
+            return result(node, graph.diagnostics)
+        }
+        guard Self.sameStyleSource(try String(contentsOf: htmlURL, encoding: .utf8), html),
+              Self.sameStyleSource(try OpenGraphiteCompanionCSSDocument.existing(forHTMLURL: htmlURL)?.css, originalCSS?.css)
+        else { return styleConflict(at: htmlURL) }
+
+        if htmlChanged { try candidateHTML.write(to: htmlURL, atomically: true, encoding: .utf8) }
+        if cssChanged {
+            do {
+                try candidateCSS.write(forHTMLURL: htmlURL)
+            } catch {
+                if htmlChanged, Self.sameStyleSource(try? String(contentsOf: htmlURL, encoding: .utf8), candidateHTML) {
+                    try html.write(to: htmlURL, atomically: true, encoding: .utf8)
+                }
+                throw error
+            }
+        }
+        return result(node, graph.diagnostics, updated: true)
+    }
+
+    /// 論理名（日本語）: スタイル編集原文一致判定関数
+    /// 処理概要: ファイル未作成と空ファイルを区別し、UTF-8の内容を照合します。
+    ///
+    /// - Parameters:
+    ///   - lhs: 現在の原文。
+    ///   - rhs: 比較対象の原文。
+    /// - Returns: ファイル有無と内容が一致するときにtrue。
+    private static func sameStyleSource(_ lhs: String?, _ rhs: String?) -> Bool {
+        guard let lhs, let rhs else { return lhs == nil && rhs == nil }
+        return lhs.utf8.count == rhs.utf8.count && Data(lhs.utf8) == Data(rhs.utf8)
+    }
+
+    /// 論理名（日本語）: CSS保存候補作成関数
+    /// 処理概要: 既存の宣言位置がずれない順序でHTMLとCSSを変更し、新しいルールは最後に追加します。
+    ///
+    /// - Parameters:
+    ///   - changes: 同一の変更前文書で解決した宣言。
+    ///   - html: 書き込み前のHTML候補。
+    ///   - css: 書き込み前の同名CSS候補。
+    ///   - path: 診断に記録するHTMLのパス。
+    /// - Returns: 保存を中止すべき場合の診断。
+    private func applyStyleEdits(
+        _ changes: [ResolvedStyleEdit],
+        html: inout String,
+        css: inout OpenGraphiteCompanionCSSDocument,
+        path: String
+    ) -> [OpenGraphiteDiagnostic] {
+        var inline: [Range<Int>: ResolvedStyleEdit] = [:]
+        var direct: [Range<Int>: ResolvedStyleEdit] = [:]
+        var overrides: [ResolvedStyleEdit] = []
+        for change in changes {
+            guard let range = change.inline ? change.winner?.declaration.range : change.companionRange else {
+                overrides.append(change)
+                continue
+            }
+            let other = change.inline ? inline[range] : direct[range]
+            if let other, other.edit.value != change.edit.value {
+                return [OpenGraphiteDiagnostic(
+                    severity: .error, code: "conflicting-css-declaration",
+                    message: "同じCSS宣言に複数の値が指定されました。", path: path, nodeID: change.edit.nodeID
+                )]
+            }
+            if change.inline { inline[range] = change }
+            else { direct[range] = change }
+        }
+        if !inline.isEmpty {
+            let mutation = OpenGraphiteHTMLDocument(html: html).settingInlineRenderingStyles(
+                inline.values.compactMap { change in
+                    change.winner.map { (change.target.tag, $0.declaration, change.edit.value) }
+                }
+            )
+            if !mutation.diagnostics.isEmpty { return mutation.diagnostics.map { withPath($0, path: path) } }
+            html = mutation.html
+        }
+        if !direct.isEmpty {
+            css.css = OpenGraphiteCSSSourceDocument.inspectedDocument(css.css).replacingDeclarations(
+                direct.values.compactMap { change in
+                    change.winner.map { ($0.declaration, change.edit.value) }
+                }
+            )
+        }
+
+        var additions: [OpenGraphiteCSSSourceDocument.Addition] = []
+        for change in overrides {
+            let edit = change.edit
+            let winner = change.winner
+            if edit.value.isEmpty {
+                return [OpenGraphiteDiagnostic(
+                    severity: .error,
+                    code: change.isDirect ? "read-only-css-winner" : "shorthand-css-removal-unsupported",
+                    message: change.isDirect
+                        ? "\(edit.property) のwinnerはread-only \(winner?.sourceKind ?? "source")にあるため、project/linked sourceを変更せず削除できません。"
+                        : "\(edit.property) は\(winner?.authoredProperty ?? "shorthand")から解決されており、他subpropertyを保持した安全な削除を断定できません。",
+                    path: path, nodeID: edit.nodeID
+                )]
+            }
+            guard let selector = winningOverrideSelector(
+                baseSelector: change.target.value.writeSelector, winnerSpecificity: winner?.specificity
+            ) else {
+                return [OpenGraphiteDiagnostic(
+                    severity: .error, code: "css-specificity-override-unsafe",
+                    message: "\(edit.property) の既存winnerを安全なnode-scoped selectorで上書きできません。",
+                    path: path, nodeID: edit.nodeID
+                )]
+            }
+            additions.append(.init(
+                selector: selector, atRules: winner?.atRules ?? [],
+                property: edit.property, value: edit.value, important: winner?.declaration.important == true
+            ))
+        }
+        if !additions.isEmpty {
+            css.css = OpenGraphiteCSSSourceDocument.inspectedDocument(css.css).addingDeclarations(additions)
+        }
+        return []
     }
 
     /// Read-only winnerより高いspecificityを持つnode-scoped companion selectorを生成します。
@@ -5622,29 +5617,13 @@ struct OpenGraphiteAgentCore {
         document: OpenGraphiteCompanionCSSDocument
     ) throws -> (selector: String, element: OpenGraphiteCSSDOMElement) {
         let html = try String(contentsOf: target.htmlURL, encoding: .utf8)
-        let projectCSS = FileManager.default.fileExists(atPath: target.loadedProject.cssURL.path)
-            ? try String(contentsOf: target.loadedProject.cssURL, encoding: .utf8)
-            : nil
-        let graph = try pageGraph(
-            html: html,
-            at: target.htmlURL,
-            projectCSS: projectCSS,
-            projectCSSURL: target.loadedProject.cssURL,
-            allowedRootURL: target.loadedProject.rootURL,
-            isProjectRegisteredResource: true
-        )
-        let rootNode = graph.nodes.first(where: {
-            $0.capabilityEvidence.isProjectResourceRoot
-        }) ?? graph.nodes.min(by: { lhs, rhs in
-            if lhs.depth != rhs.depth { return lhs.depth < rhs.depth }
-            return lhs.internalID < rhs.internalID
-        })
+        let rootNode = OpenGraphiteHTMLDocument(html: html).localeTypographyRootTag()
         let element: OpenGraphiteCSSDOMElement
         let fallbackSelector: String
         if let rootNode {
             element = OpenGraphiteCSSDOMElement(
                 tagName: rootNode.tagName,
-                attributes: rootNode.attributes,
+                attributes: rootNode.attributeDictionary,
                 isRoot: rootNode.tagName == "html"
             )
             fallbackSelector = Self.localeTypographyFallbackSelector(for: rootNode)
@@ -5666,12 +5645,12 @@ struct OpenGraphiteAgentCore {
     ///
     /// - Parameter node: page / component root node。
     /// - Returns: source へ安全に追加できる selector。
-    private static func localeTypographyFallbackSelector(for node: OpenGraphiteAgentNode) -> String {
-        if let standardID = node.attributes["id"], isSafeCSSIdentifier(standardID) {
+    private static func localeTypographyFallbackSelector(for node: OpenGraphiteHTMLTag) -> String {
+        if let standardID = node.attributeValue(named: "id"), isSafeCSSIdentifier(standardID) {
             return "#\(standardID)"
         }
-        if !node.internalID.isEmpty {
-            let escaped = node.internalID
+        if let internalID = node.emptyNilAttribute(named: "data-og-internal-id") {
+            let escaped = internalID
                 .replacingOccurrences(of: "\\", with: "\\\\")
                 .replacingOccurrences(of: "\"", with: "\\\"")
             return #"[data-og-internal-id="\#(escaped)"]"#
@@ -6342,32 +6321,10 @@ struct OpenGraphiteAgentCore {
     private func ensureHTMLURL(_ htmlURL: URL, staysInside htmlRootURL: URL) throws {
         let rootPath = htmlRootURL.standardizedFileURL.path
         let htmlPath = htmlURL.standardizedFileURL.path
-        guard htmlPath == rootPath || htmlPath.hasPrefix(rootPath + "/") else {
+        guard htmlPath == rootPath || htmlPath.hasPrefix(rootPath + "/"),
+              OpenGraphiteHTMLDocument.isURL(htmlURL, containedIn: htmlRootURL) else {
             throw OpenGraphiteAgentCoreError(message: "page HTML は htmlRoot 配下に配置してください: \(htmlPath)")
         }
-    }
-
-    /// 論理名（日本語）: 相対パス生成関数
-    /// 処理概要: HTML 配置ディレクトリから CSS library への相対 path を生成します。
-    ///
-    /// - Parameters:
-    ///   - directoryURL: 参照元ディレクトリ URL。
-    ///   - targetURL: 参照先ファイル URL。
-    /// - Returns: 相対 path。
-    private static func relativePath(from directoryURL: URL, to targetURL: URL) -> String {
-        let sourceComponents = directoryURL.standardizedFileURL.pathComponents
-        let targetComponents = targetURL.standardizedFileURL.pathComponents
-        var sharedCount = 0
-        while sharedCount < sourceComponents.count,
-              sharedCount < targetComponents.count,
-              sourceComponents[sharedCount] == targetComponents[sharedCount] {
-            sharedCount += 1
-        }
-
-        let upward = Array(repeating: "..", count: max(sourceComponents.count - sharedCount, 0))
-        let downward = Array(targetComponents.dropFirst(sharedCount))
-        let components = upward + downward
-        return components.isEmpty ? "." : components.joined(separator: "/")
     }
 
     /// 論理名（日本語）: HTML Document Context変更保存関数
@@ -6397,13 +6354,7 @@ struct OpenGraphiteAgentCore {
 
         let candidateDocument = OpenGraphiteHTMLDocument(html: mutation.html)
         let companionCSS = try OpenGraphiteCompanionCSSDocument.existing(forHTMLURL: htmlURL)
-        let candidateDiagnostics = validate(
-            nodes: candidateDocument.nodes(companionCSS: companionCSS, contract: contract),
-            tags: candidateDocument.parsedTags(),
-            path: htmlURL.path,
-            companionCSSURL: OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: htmlURL),
-            companionCSSExists: companionCSS != nil
-        )
+        let candidateDiagnostics = validateCandidate(candidateDocument, at: htmlURL, companionCSS: companionCSS)
         let allDiagnostics = mutation.diagnostics.map { withPath($0, path: htmlURL.path) } + candidateDiagnostics
         guard !candidateDiagnostics.contains(where: { $0.severity == .error }) else {
             return OpenGraphiteHTMLDocumentContextResult(
@@ -6501,14 +6452,7 @@ struct OpenGraphiteAgentCore {
         var companionCSS = try OpenGraphiteCompanionCSSDocument.read(forHTMLURL: htmlURL)
         migrateLegacyOpenGraphiteCSSVariables(from: legacyDocument, into: &companionCSS)
         companionCSS.setCSSVariable(variable, value: value, forNodeInternalID: nodeID)
-        let candidateNodes = document.nodes(companionCSS: companionCSS, contract: contract)
-        let candidateDiagnostics = validate(
-            nodes: candidateNodes,
-            tags: document.parsedTags(),
-            path: htmlURL.path,
-            companionCSSURL: OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: htmlURL),
-            companionCSSExists: true
-        )
+        let candidateDiagnostics = validateCandidate(document, at: htmlURL, companionCSS: companionCSS)
         guard !candidateDiagnostics.contains(where: { $0.severity == .error }) else {
             return OpenGraphiteEditResult(
                 schemaVersion: Self.schemaVersion,
@@ -6559,20 +6503,13 @@ struct OpenGraphiteAgentCore {
             companionCSS.setCSSVariable(key, value: declarations[key] ?? "", forNodeInternalID: nodeID)
         }
 
-        let candidateNodes = document.nodes(companionCSS: companionCSS, contract: contract)
-        let candidateDiagnostics = validate(
-            nodes: candidateNodes,
-            tags: document.parsedTags(),
-            path: htmlURL.path,
-            companionCSSURL: OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: htmlURL),
-            companionCSSExists: true
-        )
+        let candidateDiagnostics = validateCandidate(document, at: htmlURL, companionCSS: companionCSS)
         guard !candidateDiagnostics.contains(where: { $0.severity == .error }) else {
             return OpenGraphiteEditResult(
                 schemaVersion: Self.schemaVersion,
                 updated: false,
                 path: htmlURL.path,
-                node: candidateNodes.first { $0.internalID == nodeID },
+                node: document.nodes(companionCSS: companionCSS, contract: contract).first { $0.internalID == nodeID },
                 diagnostics: candidateDiagnostics,
                 insertedNodes: baseResult.insertedNodes
             )
@@ -6721,13 +6658,7 @@ struct OpenGraphiteAgentCore {
         let candidateDocument = OpenGraphiteHTMLDocument(html: persistence.html)
         let existingCompanionCSS = try OpenGraphiteCompanionCSSDocument.existing(forHTMLURL: htmlURL)
         let companionCSS = persistence.companionCSS ?? existingCompanionCSS
-        let candidateDiagnostics = validate(
-            nodes: candidateDocument.nodes(companionCSS: companionCSS, contract: contract),
-            tags: candidateDocument.parsedTags(),
-            path: htmlURL.path,
-            companionCSSURL: OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: htmlURL),
-            companionCSSExists: companionCSS != nil
-        )
+        let candidateDiagnostics = validateCandidate(candidateDocument, at: htmlURL, companionCSS: companionCSS)
         let allDiagnostics = mutation.diagnostics.map { withPath($0, path: htmlURL.path) } + candidateDiagnostics
         guard !candidateDiagnostics.contains(where: { $0.severity == .error }) else {
             return OpenGraphiteEditResult(
@@ -6841,13 +6772,43 @@ struct OpenGraphiteAgentCore {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    /// 論理名（日本語）: 保存候補の HTML と同名 CSS の検証関数
+    /// 処理概要: 変更前のファイルを再読込せず、編集後の宣言とタグを保存前に検査します。
+    ///
+    /// - Parameters:
+    ///   - document: 保存候補の HTML。
+    ///   - url: 保存する HTML の URL。
+    ///   - companionCSS: 保存候補の同名 CSS。
+    /// - Returns: 変更後の正本に対する診断。
+    private func validateCandidate(
+        _ document: OpenGraphiteHTMLDocument, at url: URL, companionCSS: OpenGraphiteCompanionCSSDocument?
+    ) -> [OpenGraphiteDiagnostic] {
+        validate(
+            variableNamesByTag: document.validationCSSVariableNames(companionCSS: companionCSS, contract: contract),
+            tags: document.parsedTags(),
+            path: url.path,
+            companionCSSExists: companionCSS != nil
+        )
+    }
+
+    /// 論理名（日本語）: タグと CSS 宣言名の検証関数
+    /// 処理概要: 読み取りと保存の両方で、重複 ID、実行時専用属性、配置、CSS 契約の違反を検出します。
+    ///
+    /// - Parameters:
+    ///   - variableNamesByTag: タグ順に並べた直接適用される宣言名。
+    ///   - tags: 原文の開始タグ。
+    ///   - path: 診断対象の HTML のパス。
+    ///   - companionCSSExists: 同名 CSS の有無。
+    /// - Returns: 検出した診断の一覧。
     private func validate(
-        nodes: [OpenGraphiteAgentNode],
+        variableNamesByTag: [[String]],
         tags: [OpenGraphiteHTMLTag],
         path: String,
-        companionCSSURL: URL? = nil,
-        companionCSSExists: Bool = false
+        companionCSSExists: Bool
     ) -> [OpenGraphiteDiagnostic] {
+        let runtimeAttributes = contract.runtimeAttributeSet
+        let runtimeVariables = contract.runtimeCSSVariableSet
+        let knownVariables = contract.cssVariableSet
         var diagnostics: [OpenGraphiteDiagnostic] = []
         for tag in tags {
             for attributeName in ["data-og-id", "data-og-internal-id"] {
@@ -6901,7 +6862,7 @@ struct OpenGraphiteAgentCore {
         }
 
         for tag in tags {
-            for attribute in tag.attributes where contract.runtimeAttributeSet.contains(attribute.name.lowercased()) {
+            for attribute in tag.attributes where runtimeAttributes.contains(attribute.name.lowercased()) {
                 diagnostics.append(
                     OpenGraphiteDiagnostic(
                         severity: .error,
@@ -6915,7 +6876,7 @@ struct OpenGraphiteAgentCore {
             if companionCSSExists,
                let style = tag.attributeValue(named: "style"),
                OpenGraphiteCSSStyle.parse(style).declarations.contains(where: {
-                   $0.name.hasPrefix("--og-") && contract.isKnownCSSVariable($0.name)
+                   $0.name.hasPrefix("--og-") && contract.isKnownCSSVariable($0.name, knownNames: knownVariables)
                }) {
                 diagnostics.append(
                     OpenGraphiteDiagnostic(
@@ -6929,21 +6890,22 @@ struct OpenGraphiteAgentCore {
             }
         }
 
-        for node in nodes {
-            if let legacyRole = node.attributes["data-og-role"] {
+        for (index, tag) in tags.enumerated() {
+            let nodeID = tag.emptyNilAttribute(named: "data-og-id") ?? ""
+            if let legacyRole = tag.attributeValue(named: "data-og-role") {
                 diagnostics.append(
                     OpenGraphiteDiagnostic(
                         severity: .warning,
                         code: "unknown-data-og-role",
                         message: "\(legacyRole) はlegacy data-og-roleです。標準role属性または要素semanticsへ移行してください。",
                         path: path,
-                        nodeID: node.id
+                        nodeID: nodeID
                     )
                 )
             }
 
-            if node.tagName.lowercased() == "og-placement" {
-                if (node.attributes["data-og-source-component-internal-id"] ?? "")
+            if tag.tagName == "og-placement" {
+                if (tag.attributeValue(named: "data-og-source-component-internal-id") ?? "")
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                     .isEmpty {
                     diagnostics.append(
@@ -6952,11 +6914,11 @@ struct OpenGraphiteAgentCore {
                             code: "component-placement-missing-source-component",
                             message: "component placement には data-og-source-component-internal-id が必要です。",
                             path: path,
-                            nodeID: node.id
+                            nodeID: nodeID
                         )
                     )
                 }
-                if (node.attributes["data-og-source-node-internal-id"] ?? "")
+                if (tag.attributeValue(named: "data-og-source-node-internal-id") ?? "")
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                     .isEmpty {
                     diagnostics.append(
@@ -6965,32 +6927,33 @@ struct OpenGraphiteAgentCore {
                             code: "component-placement-missing-source-node",
                             message: "component placement には data-og-source-node-internal-id が必要です。",
                             path: path,
-                            nodeID: node.id
+                            nodeID: nodeID
                         )
                     )
                 }
             }
 
-            for key in node.cssVariables.keys.sorted() where !contract.isKnownCSSVariable(key) {
+            let variableNames = variableNamesByTag[index]
+            for key in variableNames where !contract.isKnownCSSVariable(key, knownNames: knownVariables) {
                 diagnostics.append(
                     OpenGraphiteDiagnostic(
                         severity: .warning,
                         code: "unknown-css-variable",
                         message: "\(key) は OpenGraphite.contract.json に定義されていません。",
                         path: path,
-                        nodeID: node.id
+                        nodeID: nodeID
                     )
                 )
             }
 
-            for key in node.cssVariables.keys.sorted() where contract.runtimeCSSVariableSet.contains(key) {
+            for key in variableNames where runtimeVariables.contains(key) {
                 diagnostics.append(
                     OpenGraphiteDiagnostic(
                         severity: .error,
                         code: "runtime-css-variable-persisted",
                         message: "\(key) は正本 HTML に残せない実行時 CSS 変数です。",
                         path: path,
-                        nodeID: node.id
+                        nodeID: nodeID
                     )
                 )
             }
@@ -7003,25 +6966,22 @@ struct OpenGraphiteAgentCore {
     /// 処理概要: component placement が Components / Collection canvas 以外に置かれていないか検証します。
     ///
     /// - Parameters:
-    ///   - nodes: 検証対象 node 一覧。
+    ///   - tags: 原文の開始タグ。
     ///   - path: 診断に付与する HTML path。
-    ///   - allowsComponentPlacements: component placement を許可する文脈か。
     /// - Returns: placement 使用文脈に関する diagnostics。
     private func componentPlacementUsageDiagnostics(
-        nodes: [OpenGraphiteAgentNode],
-        path: String,
-        allowsComponentPlacements: Bool
+        tags: [OpenGraphiteHTMLTag],
+        path: String
     ) -> [OpenGraphiteDiagnostic] {
-        guard !allowsComponentPlacements else { return [] }
-        return nodes
-            .filter { $0.tagName.lowercased() == "og-placement" }
-            .map { node in
+        return tags
+            .filter { $0.tagName == "og-placement" }
+            .map { tag in
                 OpenGraphiteDiagnostic(
                     severity: .error,
                     code: "component-placement-outside-collection",
                     message: "component placement は Components / Collection canvas にだけ配置できます。",
                     path: path,
-                    nodeID: node.id
+                    nodeID: tag.emptyNilAttribute(named: "data-og-id") ?? ""
                 )
             }
     }
@@ -7030,48 +6990,48 @@ struct OpenGraphiteAgentCore {
     /// 処理概要: component placement の参照元 component / node が現在の component canvas 内で解決できるか検証します。
     ///
     /// - Parameters:
-    ///   - nodes: 検証対象 node 一覧。
+    ///   - tags: 原文の開始タグ。
     ///   - path: 診断に付与する HTML path。
     ///   - componentInternalID: `.ogp` 上の component canvas 内部 ID。
     /// - Returns: placement 参照に関する diagnostics。
     private func componentPlacementReferenceDiagnostics(
-        nodes: [OpenGraphiteAgentNode],
+        tags: [OpenGraphiteHTMLTag],
         path: String,
         componentInternalID: String
     ) -> [OpenGraphiteDiagnostic] {
-        let internalIDs = Set(nodes.map(\.internalID).filter { !$0.isEmpty })
-        return nodes
-            .filter { $0.tagName.lowercased() == "og-placement" }
-            .flatMap { node -> [OpenGraphiteDiagnostic] in
-                var diagnostics: [OpenGraphiteDiagnostic] = []
-                let sourceComponentID = (node.attributes["data-og-source-component-internal-id"] ?? "")
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                let sourceNodeID = (node.attributes["data-og-source-node-internal-id"] ?? "")
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                if !sourceComponentID.isEmpty && sourceComponentID != componentInternalID {
-                    diagnostics.append(
-                        OpenGraphiteDiagnostic(
-                            severity: .error,
-                            code: "component-placement-source-component-mismatch",
-                            message: "component placement の参照元 component は現在の component canvas と一致する必要があります。",
-                            path: path,
-                            nodeID: node.id
-                        )
+        let placements = tags.filter { $0.tagName == "og-placement" }
+        guard !placements.isEmpty else { return [] }
+        let internalIDs = Set(tags.compactMap { $0.emptyNilAttribute(named: "data-og-internal-id") })
+        return placements.flatMap { tag -> [OpenGraphiteDiagnostic] in
+            var diagnostics: [OpenGraphiteDiagnostic] = []
+            let sourceComponentID = (tag.attributeValue(named: "data-og-source-component-internal-id") ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let sourceNodeID = (tag.attributeValue(named: "data-og-source-node-internal-id") ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !sourceComponentID.isEmpty && sourceComponentID != componentInternalID {
+                diagnostics.append(
+                    OpenGraphiteDiagnostic(
+                        severity: .error,
+                        code: "component-placement-source-component-mismatch",
+                        message: "component placement の参照元 component は現在の component canvas と一致する必要があります。",
+                        path: path,
+                        nodeID: tag.emptyNilAttribute(named: "data-og-id") ?? ""
                     )
-                }
-                if !sourceNodeID.isEmpty && !internalIDs.contains(sourceNodeID) {
-                    diagnostics.append(
-                        OpenGraphiteDiagnostic(
-                            severity: .error,
-                            code: "component-placement-source-node-missing",
-                            message: "component placement の参照元 node が component canvas 内に見つかりません。",
-                            path: path,
-                            nodeID: node.id
-                        )
-                    )
-                }
-                return diagnostics
+                )
             }
+            if !sourceNodeID.isEmpty && !internalIDs.contains(sourceNodeID) {
+                diagnostics.append(
+                    OpenGraphiteDiagnostic(
+                        severity: .error,
+                        code: "component-placement-source-node-missing",
+                        message: "component placement の参照元 node が component canvas 内に見つかりません。",
+                        path: path,
+                        nodeID: tag.emptyNilAttribute(named: "data-og-id") ?? ""
+                    )
+                )
+            }
+            return diagnostics
+        }
     }
 
     private func uniqueNodeDiagnostics(

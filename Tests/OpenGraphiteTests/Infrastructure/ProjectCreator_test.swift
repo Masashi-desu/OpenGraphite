@@ -28,6 +28,7 @@ struct ProjectCreatorTests {
 
         // 期待値：既存 loader で開ける self-contained project seed が揃う（Then）
         #expect(createdProjectURL.lastPathComponent == "Created Project.ogp")
+        #expect(try OpenGraphiteAgentCore(contract: .builtIn).validateProject(at: createdProjectURL).diagnostics.isEmpty)
         #expect(loadedProject.project.name == "Created Project")
         #expect(loadedProject.project.htmlRoot == "public")
         #expect(loadedProject.project.cssLibrary == "CSS/OpenGraphite.css")
@@ -48,8 +49,8 @@ struct ProjectCreatorTests {
 
     /// 論理名（日本語）: 既存public採用テスト
     /// 概要: 保存先に既存 `public` がある場合は seed を作成せず、HTML も自動登録しないことを検証します。
-    @Test("既存publicがある場合はseedを作らずHTMLも自動登録しない")
-    func testCreateProjectWithExistingPublicWritesEmptyManifestOnly() throws {
+    @Test("既存publicがある場合は不足する共有CSSだけを補ってHTMLを自動登録しない")
+    func testCreateProjectWithExistingPublicSuppliesMissingLibrary() throws {
         // コンディション：既存 web project の public 配下に HTML と CSS がある（Given）
         let fixture = try ProjectCreatorFixture()
         defer { fixture.cleanUp() }
@@ -82,7 +83,38 @@ struct ProjectCreatorTests {
         #expect(loadedProject.project.allPages.isEmpty)
         #expect(try String(contentsOf: htmlURL, encoding: .utf8) == "<!doctype html><html><body>Existing</body></html>")
         #expect(try String(contentsOf: companionCSSURL, encoding: .utf8) == "body { color: red; }\n")
-        #expect(!FileManager.default.fileExists(atPath: fixture.rootURL.appendingPathComponent("CSS/OpenGraphite.css").path))
+        #expect(try String(contentsOf: loadedProject.cssURL, encoding: .utf8) == fixture.cssSeed)
+        #expect(try OpenGraphiteAgentCore(contract: .builtIn).validateProject(at: createdProjectURL).diagnostics.isEmpty)
+    }
+
+    /// 論理名（日本語）: 初期CSS検査失敗時の復元テスト
+    /// 概要: 共通 CSS を評価できない場合は生成したファイルを取り除き、既存 CSS は保持します。
+    @Test("解決できないCSSからプロジェクトを作らず、既存のCSSは変更しない")
+    func testInvalidSeedCSSDoesNotLeaveGeneratedFiles() throws {
+        // コンディション：新規作成用の seed と利用者作成済みの共有 CSS に未解決の import を用意する（Given）
+        let fixture = try ProjectCreatorFixture()
+        defer { fixture.cleanUp() }
+        let invalid = "@import 'missing.css';"
+        let fileManager = FileManager.default
+        let projectURL = fixture.rootURL.appendingPathComponent("Invalid.ogp")
+        let cssURL = fixture.rootURL.appendingPathComponent("CSS/OpenGraphite.css")
+        let publicURL = fixture.rootURL.appendingPathComponent("public")
+        try invalid.write(to: fixture.cssSourceURL, atomically: true, encoding: .utf8)
+        let creator = ProjectCreator(cssLibrarySourceURL: { fixture.cssSourceURL })
+
+        // 検証内容：新規 seed を使う場合と、既存 public と CSS がある場合の生成を試す（When）
+        #expect(throws: ProjectCreationError.self) { try creator.createProject(at: projectURL) }
+        let initialCreated = [projectURL, cssURL, publicURL.appendingPathComponent("index.html"),
+                              publicURL.appendingPathComponent("index.css")].filter { fileManager.fileExists(atPath: $0.path) }
+        try fileManager.createDirectory(at: publicURL, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: cssURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try invalid.write(to: cssURL, atomically: true, encoding: .utf8)
+        #expect(throws: ProjectCreationError.self) { try creator.createProject(at: projectURL) }
+
+        // 期待値：両方で作成を拒否し、既存ファイルだけが保持される（Then）
+        #expect(initialCreated.isEmpty)
+        #expect(!fileManager.fileExists(atPath: projectURL.path))
+        #expect(try String(contentsOf: cssURL, encoding: .utf8) == invalid)
     }
 
     /// 論理名（日本語）: 分離ルートプロジェクトseed作成テスト
@@ -151,6 +183,29 @@ struct ProjectCreatorTests {
         #expect(loadedProject.project.repositoryRoot == "../ExistingWeb")
         #expect(try String(contentsOf: htmlURL, encoding: .utf8) == "<!doctype html><html><body>Existing</body></html>")
         #expect(try String(contentsOf: cssURL, encoding: .utf8) == fixture.cssSeed)
+    }
+
+    /// 論理名（日本語）: 共有 CSS 補完禁止時の未作成テスト
+    /// 概要: 既存の public に共有 CSS を補えない場合は、欠損した参照を持つマニフェストの作成を防ぎます。
+    @Test("共有CSSがなく補完も許可されていない場合は作成前に止める")
+    func testCreationWithoutMissingLibraryCopyFailsBeforeManifest() throws {
+        // コンディション：共有 CSS のない既存 public を用意する（Given）
+        let fixture = try ProjectCreatorFixture()
+        defer { fixture.cleanUp() }
+        let projectURL = fixture.rootURL.appendingPathComponent("Empty.ogp")
+        let publicURL = fixture.rootURL.appendingPathComponent("public")
+        try FileManager.default.createDirectory(at: publicURL, withIntermediateDirectories: true)
+        let creator = ProjectCreator(cssLibrarySourceURL: { fixture.cssSourceURL })
+
+        // 検証内容：共有 CSS のコピーを明示的に無効にして作成を試みる（When）
+        #expect(throws: ProjectCreationError.self) {
+            try creator.createProject(at: projectURL, projectRootURL: fixture.rootURL, copyCSSLibraryWhenPublicExists: false)
+        }
+
+        // 期待値：既存のファイルを維持し、CSS のないプロジェクトを生成しない（Then）
+        #expect(!FileManager.default.fileExists(atPath: projectURL.path))
+        #expect(!FileManager.default.fileExists(atPath: fixture.rootURL.appendingPathComponent("CSS/OpenGraphite.css").path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: publicURL.path).isEmpty)
     }
 
     /// 論理名（日本語）: 既存ogp保護テスト

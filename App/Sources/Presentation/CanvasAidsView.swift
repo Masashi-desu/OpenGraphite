@@ -26,6 +26,15 @@ struct CanvasViewportState: Equatable {
     }
 }
 
+/// 論理名（日本語）: キャンバス表示領域モデル
+/// 概要: スクロール中の位置通知をグリッド、ルーラー、ガイドの購読に限定します。
+///
+/// プロパティ:
+/// - `state`: AppKit で測定した最新の表示領域。
+final class CanvasViewportModel: ObservableObject {
+    @Published var state = CanvasViewportState()
+}
+
 /// 論理名（日本語）: キャンバス補助表示座標解決器
 /// 概要: スクロール、無限余白、固定 padding、描画オフセット、Zoom を考慮して viewport 座標とキャンバスワールド座標を相互変換します。
 enum CanvasAidCoordinateResolver {
@@ -355,7 +364,8 @@ enum CanvasGuidePositionInput {
 /// 論理名（日本語）: キャンバスグリッドオーバーレイ
 /// 概要: スクロールと Zoom に追従する格子を HTML カードより背面のキャンバス全体へ描画します。
 struct CanvasGridOverlay: View {
-    var viewport: CanvasViewportState
+    @ObservedObject var viewportModel: CanvasViewportModel
+    private var viewport: CanvasViewportState { viewportModel.state }
     var canvasOrigin: CGPoint
     var zoom: Double
     var overlayAvoidance: CanvasOverlayAvoidance
@@ -522,7 +532,8 @@ enum CanvasRulerGuideLayer: Double {
 struct CanvasRulerGuideOverlay: View {
     private static let coordinateSpaceName = "OpenGraphiteCanvasAids"
 
-    var viewport: CanvasViewportState
+    @ObservedObject var viewportModel: CanvasViewportModel
+    private var viewport: CanvasViewportState { viewportModel.state }
     var canvasOrigin: CGPoint
     var zoom: Double
     var overlayAvoidance: CanvasOverlayAvoidance

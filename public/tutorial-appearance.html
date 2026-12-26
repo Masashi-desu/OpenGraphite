@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tutorial 04 — Appearance &amp; Type</title>
+    <title>Tutorial 04 — Appearance, Type &amp; Undo</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
     <link rel="stylesheet" href="./tutorial-appearance.css">
@@ -38,10 +38,10 @@
           <TypeSpecimen data-og-id="type-specimen" data-og-internal-id="tutstytypespec">
             <DisplayText data-og-id="display-text" data-og-internal-id="tutstydisplay4">Aa あ</DisplayText>
             <HeadlineText data-og-id="headline-text" data-og-internal-id="tutstyheadline">Readable hierarchy</HeadlineText>
-            <BodyText data-og-id="body-text" data-og-internal-id="tutstybody004">Font family、size、weight、line height、letter spacing、alignment を Text オブジェクトごとに調整できます。locale 別の書体は標準の lang と :lang() で継承します。</BodyText>
+            <BodyText data-og-id="body-text" data-og-internal-id="tutstybody004">文字サイズや行間を調整し、言語ごとの書体は <code>:lang()</code> で指定できます。Google Fonts を選ぶと、定義を <code>assets/fonts</code> に保存します。フォント本体は表示時に読み込みます。</BodyText>
             <MetaText data-og-id="meta-text" data-og-internal-id="tutstymeta004">13PX · 760 · 0.08EM</MetaText>
           </TypeSpecimen>
-          <ColumnTask data-og-id="typography-task" data-og-internal-id="tutstytypetask">TRY：Body Text の Size と Line height を変える</ColumnTask>
+          <ColumnTask data-og-id="typography-task" data-og-internal-id="tutstytypetask">Body Text で書体を選び、同名 CSS の font-family を確認</ColumnTask>
         </StyleColumn>
       </StyleMatrix>
 
@@ -50,6 +50,7 @@
           <TokenLabel data-og-id="token-label" data-og-internal-id="tutstytoklabel">PROJECT TOKENS</TokenLabel>
           <TokenTitle data-og-id="token-title" data-og-internal-id="tutstytoktitle">複数オブジェクトで値を共有する</TokenTitle>
           <TokenDescription data-og-id="token-description" data-og-internal-id="tutstytokdesc4">Project Inspector の Design Tokens は標準 CSS custom property として CSS library の :root に保存され、各オブジェクトから var(--token-name) で参照できます。</TokenDescription>
+          <p class="batch-task">左の一覧で space-bar-1 を選び、Shift キーを押しながら space-bar-3 をクリック。Inspector で高さを 24px にそろえ、⌘Z を一度押すと、3 本とも元の高さに戻ります。</p>
         </TokenCopy>
         <TokenSamples data-og-id="token-samples" data-og-internal-id="tutstytoksamps">
           <TokenSample data-og-id="token-color" data-og-internal-id="tutstytokcolor"><TokenSwatch data-og-id="token-color-swatch" data-og-internal-id="tutstyswatch04"></TokenSwatch><TokenName data-og-id="token-color-name" data-og-internal-id="tutstycolname4">--color-accent</TokenName></TokenSample>

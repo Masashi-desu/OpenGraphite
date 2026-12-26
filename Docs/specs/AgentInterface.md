@@ -243,6 +243,8 @@ component masterは登録済みcomponent resource内の、`data-og-component`と
 
 `cssResolvedValues` は既知 source だけで決定できる inheritance、custom property、対応 shorthand、CSS-wide keyword 解決後の headless 値である。各stylesheetではcandidate抽出だけを行い、全sourceのcascade candidateと親からの継承値を合成した後に一度だけcustom property / `var()`を解決するため、別sheetや祖先で定義された参照を暫定的な未解決値として残さない。対応 shorthand は `margin` / `padding` / `inset`、border各辺、`gap`、`flex-flow`、`grid-template` / `grid`、mask image 抽出を含む。shorthand値が`var()`を含む場合もtraceの`authoredProperty`とraw valueは元shorthandのまま保持し、全source/親継承を含むcustom property置換後にだけ対象longhand componentへ展開する。展開後のgrammarを断定できないlonghandはnode-level incompleteとしてwrite-blockする。`inherit` / `initial` / `unset` は `\69nherit` のようなCSS identifier escapeもsemanticに復号するが、authored value spellingは変更しない。browser origin/layer計算を必要とする `revert` / `revert-layer` は同じauthor origin内の直前candidateへ戻さず、継承propertyでは親computed値を保持し、非継承propertyではauthor resolved値を除外してHTML UA fallbackへ委ね、該当propertyをnode-level incompleteにする。
 
+`validate` は各ページとコンポーネントを `page graph` と同じ登録情報で評価する。`repositoryRoot` 内の共通 CSS は HTML の親ディレクトリの外でも読み取れる。単独 HTML の検査は親ディレクトリに限定する。Shadow DOM はホスト単位で `:host`、直接割り当てた `::slotted()`、公開した `::part()` を照合し、`::before` と `::after` の宣言は生成元要素の候補に含めない。
+
 外部・root外・読取不能 stylesheet、未解決 `@import`、malformed CSS、`@layer` / `@property` などsource全体で未対応の at-rule、headless matcherが安全に評価できない selectorがある場合、既知 candidate と WebKit computed inspection は維持する一方、page と各 node の `hasIncompleteCSSProvenance` を `true` にし、warning `incomplete-css-provenance` を返す。現在 `@import` を別 source として解決したとは主張せず、importを含む sheet 自体のidentity/orderを保持したまま不完全とする。このsource-wide incomplete状態のCSS set/removeは error `incomplete-css-provenance-write-blocked` でatomic no-writeになり、CSS provenanceに依存しないattribute/text/DOM operationはこの理由だけでは禁止しない。
 
 matching `@supports` / `@container` / `@scope` / `@document` / `@starting-style` は真偽をheadlessで断定しないconditional contextとして、該当propertyを持つnode/targetだけをincompleteにする。`@keyframes` / `@-webkit-keyframes` 定義だけでもstylesheet全体を未対応at-rule扱いにせず、graph内にkeyframes sourceがあり、対象nodeまたは関連rendering targetのresolved `animation-name` / `animation` がactiveな場合だけ時間依存computed値としてguardする。未知initial valueを必要とする `initial` / `unset` / `inherit`、browser origin/layer計算を必要とする `revert` / `revert-layer`、またはheadlessの対応CSS値grammarで無効・未対応と判断したauthored source値もproperty単位の同じnode guardになる。対応grammarはkeywordに加え、box / inset geometry、標準length unit / percentage / unitless zero、typed `calc()` / `min()` / `max()` / `clamp()`、grid track、数値propertyを検証する。math resultはnumber / percentage / length / length-percentageを区別し、たとえば`line-height`はnumberの`calc()`を受理する一方、`scale`はnumber / percentageだけを受理してlengthや混在型を拒否する。無効なraw declarationは保持してwinnerを断定しない。構文上有効な`env()` / `anchor()` / `anchor-size()`もraw authored valueを保持するが、environment / layout依存値をheadlessで確定しないためresolved winnerを返さず同じnode guardになる。明示set入力が対応grammarで無効、top-level `;`で別declarationへ到達、またはvalue payloadからtop-level `!important`を注入する場合はerror `invalid-css-property-value`でatomic no-writeにする。environment依存値のsetはsyntax errorとはせず、node provenanceとpostconditionを安全に確定できないため`incomplete-css-node-provenance` / `incomplete-css-provenance-write-blocked`でatomic no-writeにする。pageのflagは一つでも該当nodeがあれば集約して`true`になるが、source-wide incompleteでない限り、完全な別nodeまでwrite-blockする意味ではない。該当targetへのCSS mutationはwarning `incomplete-css-node-provenance` とerror `incomplete-css-provenance-write-blocked`を返してatomic no-writeにする。
@@ -425,6 +427,10 @@ applyは全candidateをstageし、各commit直前に変更しないdependencyを
 
 検証結果は severity、code、message、path、nodeID を持つ。
 
+`validate` は編集グラフと共通の CSS 参照解決、セレクター照合、略記展開を使う。宣言名の検査は各要素に直接適用される候補を対象とし、親から継承した値や非アクティブな条件の値をその要素に保存された宣言として扱わない。編集用の座標、操作可否、計算済みの値は生成しない。
+
+同一の HTML が複数のページに登録されている場合、1 回の検証中に限りその診断を再利用し、元の登録順と件数で返す。コンポーネントの配置参照は登録ごとの内部 ID で照合する。再検証では変更されたファイルを読み直す。
+
 ```json
 {
   "severity": "error",
@@ -489,6 +495,8 @@ ogkiln node copy SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibt
 ```
 
 `.ogp` に登録されていない HTML は直接編集しない。既存 page HTML は `project page add`、新規 page HTML は `project page create` により既定 Chapter の `pages[]` に追加してから node operation の対象にする。component master を置く HTML は `project component add` または `project component create` により Collection の `components[]` に追加し、`--component-id` で同じ node operation の対象にする。
+
+作成時には共通 CSS、同名 CSS、本文から参照する CSS を保存前に検査する。出典が不完全な場合は `created: false` と `incomplete-css-provenance` のエラー、共通 CSS を読み込めない場合は `missing-css-library` のエラーを返す。既存ファイルの検証では警告を維持する。上書きを指定しても、登録済みの HTML や同名 CSS と保存先が同じなら作成を拒否する。大文字小文字の違いやシンボリックリンクで同じファイルを指す場合も含む。登録に失敗した場合は HTML と同名 CSS の両方を復元する。
 
 `node query --capability`は反復指定でき、指定したcapabilityをすべて持つnodeだけを返す。互換`--type`は、sourceに実在する`legacyTypeHint`のexact-matchに限る。typeからcapabilityを推測したり、新規sourceへtype annotationを生成したりしない。
 
@@ -638,6 +646,10 @@ MCP の write tool は OpenGraphite app に直接命令しない。リポジト�
 
 ## External Synchronization
 
-OpenGraphite app は `.ogp` に含まれる全 HTML ファイルの外部変更を検出し、ディスク上の正本 HTML を WebView に反映する。選択中ページは WebView 置換要求として履歴と選択状態を保ち、非選択ページは reload token によりキャンバス上のプレビューを再読み込みする。app 内で未適用の mutation または document replacement がある場合、選択中ページの外部変更を破壊的に上書きせず、ユーザーへ衝突として見える状態にする。
+OpenGraphite app は `.ogp` に登録した HTML と、同名 CSS、共通 CSS、ローカルの stylesheet・script・コンポーネント参照、プロジェクト内の CSS import を監視する。相対参照は文書の有効な `base` を基準に解決する。生成前の参照先は既存の親フォルダから追跡する。変更通知はまとめて処理し、参照をさかのぼって影響のあるページを一回ずつ更新する。通常表示でまだ開いていないカードは、初めて表示するときに最新の正本を使う。
+
+選択中の HTML だけが変わった場合は、履歴と選択を保って WebView の文書を置換する。CSS や script も変わった場合はファイルから読み直す。非選択ページは reload token でプレビューを更新する。非選択中に外部保存された HTML は次の編集の基準にする。そのページの古い Undo / Redo を取り除き、他のページの履歴を残す。編集の適用中は該当ページの更新を保留し、反映完了後に正本を確認する。編集開始時の値と保存先が競合した場合は変更を確定せず、利用者へ通知する。
+
+外部ツールが一時ファイルを書き終えてから元のファイルと置き換えると、アプリは短い待ち時間で反映できる。同じファイルを直接上書きする場合は連続する書き込みが落ち着くのを待つ。各通知の扱いと履歴は [正本の同期規約](SourceOfTruthContract.md#in-app-cache-synchronization-contract) を参照する。
 
 `.ogp` project manifest も外部変更監視の対象にする。`ogkiln project page add`、`ogkiln project page create`、`ogkiln project page place`、`ogkiln project component add`、`ogkiln project component create`、`ogkiln project component place`、`ogkiln project component remove` が entry と canvas 配置を更新した場合、または外部編集で `annotations` / `guides` が変わった場合、app は project manifest を再読み込みし、既存の選択 Chapter / Collection と選択ページ / component canvas を可能な限り維持したまま Canvas 上の配置、注釈、Guide を更新する。

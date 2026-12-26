@@ -7,6 +7,120 @@ import WebKit
 /// 概要: lossless parse、selector、cascade、inheritance、custom property、shorthand、media、最小差分を検証します。
 @Suite("CSS source・cascade関連のテストスイート")
 struct OpenGraphiteCSSSourceTests {
+    /// 論理名（日本語）: CSS診断の一括走査テスト
+    /// 概要: コメントや文字列の誤検知を避け、構文エラーと後続の未対応ルールを同時に報告します。
+    @Test("括弧の不整合があっても後続のat-ruleを検出し、文字列とコメントは無視する")
+    func testStylesheetSyntaxAndKeywordInspection() {
+        // コンディション：見かけだけのat-ruleと実際の宣言を用意する（Given）
+        let literal = #"/* @layer ( */ .a { content: "@import [ @keyframes }"; }"#
+        let broken = literal + "\n) @import 'more.css'; @keyframes pulse { from {opacity: 0;} }"
+
+        // 検証内容：正しい原文と壊れた原文を交互に検査する（When）
+        let original = OpenGraphiteCSSSourceDocument.provenanceInspection(literal)
+        let malformed = OpenGraphiteCSSSourceDocument.provenanceInspection(broken)
+        let repeated = OpenGraphiteCSSSourceDocument.provenanceInspection(literal)
+
+        // 期待値：診断が原文に対応し、括弧の誤りより後の宣言とアニメーションも検出する（Then）
+        #expect(original.isComplete && repeated == original)
+        #expect(!OpenGraphiteCSSSourceDocument.containsDynamicKeyframes(in: literal))
+        #expect(malformed.reasons.contains("malformed-css-source"))
+        #expect(malformed.reasons.contains("unsupported-at-rule:@import"))
+        #expect(!malformed.reasons.contains("unsupported-at-rule:@layer"))
+        #expect(OpenGraphiteCSSSourceDocument.containsDynamicKeyframes(in: broken))
+    }
+
+    /// 論理名（日本語）: CSS構文とHTML構造の再利用テスト
+    /// 概要: 同じ字句を異なるプロパティで評価し、同じセレクターの値・出典・対象文書を変更します。
+    @Test("CSSの検査結果はプロパティごとに区別し、本文と参照は現在のHTMLとURLに従う")
+    func testCachedCSSValidationAndDOMReuseRespectInputs() throws {
+        // コンディション：同じHTMLに対して初期の宣言を適用する（Given）
+        let html = "<main class=\"box\">初期</main>"
+        let document = OpenGraphiteHTMLDocument(html: html)
+        let css = OpenGraphiteCompanionCSSDocument(css: ".box { width:10px; }")
+        let initial = document.inspect(companionCSS: css, documentURL: "first")
+        let replacement = OpenGraphiteCompanionCSSDocument(css: "/* 追記 */ .box { width:11px !important; }")
+
+        // 検証内容：CSSだけ、URLだけ、本文だけを順に変えて前の解析と同じ経路で評価する（When）
+        let styled = document.inspect(companionCSS: replacement, documentURL: "first", previous: initial)
+        let moved = document.inspect(companionCSS: replacement, documentURL: "second", previous: styled)
+        let edited = OpenGraphiteHTMLDocument(html: html.replacingOccurrences(of: "初期", with: "更新"))
+            .inspect(companionCSS: replacement, documentURL: "second", previous: moved)
+        let latest = try #require(edited.nodes.first)
+
+        // 期待値：CSS更新時の新しい出典と、別のURLや本文から算出した参照が混ざらない（Then）
+        #expect(OpenGraphiteCSSSourceDocument.isValidCSSPropertyValue("block", for: "display"))
+        #expect(!OpenGraphiteCSSSourceDocument.isValidCSSPropertyValue("block", for: "width"))
+        #expect(OpenGraphiteCSSSourceDocument.isValidCSSPropertyValue("block", for: "display"))
+        #expect(styled.nodes == document.inspect(companionCSS: replacement, documentURL: "first").nodes)
+        #expect(initial.nodes.first?.cssVariables["width"] == "10px")
+        #expect(styled.nodes.first?.cssVariables["width"] == "11px")
+        #expect(styled.nodes.first?.reference != moved.nodes.first?.reference)
+        #expect(latest.reference != moved.nodes.first?.reference)
+        #expect(latest.textContent == "更新")
+    }
+
+    /// 論理名（日本語）: Unicode を含むフォント CSS と後続ルールの検証テスト
+    /// 概要: 文字列、コメント、エスケープを含む長いフォント定義が後続の診断や編集位置を変えないことを確認します。
+    @Test("フォント定義の後ろでも未対応規則を検出しUnicodeの文字位置を保持する")
+    func testFontRulesPreserveSubsequentDiagnosticsAndRanges() throws {
+        // コンディション：引用符やコメント内に記号があるフォント定義と通常の宣言を用意する（Given）
+        let font = #"""
+        /* 日本語 🖋️ } @import */
+        @font-face {
+          font-family: "開発者\}の『書体』";
+          src: url("https://example.invalid/ファイル(1).woff2") format("woff2");
+          unicode-range: U+3000-30FF;
+        }
+        """#
+        let css = String(repeating: font + "\n", count: 24) + ".card { width: 74px; }"
+        let invalid = css + #"\@escaped{content: '引用';} @\69 mport 'bad.css'; .card::unknown { width: 1px } ]"#
+        let document = OpenGraphiteCSSSourceDocument.inspectedDocument(css)
+
+        // 検証内容：値の原文範囲と、末尾に未対応構文を追記した場合の診断を取得する（When）
+        let declaration = try #require(document.rules.first?.declarations.first)
+        let updated = OpenGraphiteCSSSourceDocument.replacingValues(in: css, changes: [(declaration.valueRange, "9px")])
+        let diagnostic = OpenGraphiteCSSSourceDocument.provenanceInspection(invalid)
+
+        // 期待値：宣言の値だけが変更され、引用外の未対応構文は警告として残る（Then）
+        #expect(OpenGraphiteCSSSourceDocument.provenanceInspection(css).isComplete)
+        #expect(document.rules.count == 1)
+        #expect(updated == css.replacingOccurrences(of: "74px", with: "9px"))
+        #expect(diagnostic.reasons.contains("unsupported-at-rule:@import"))
+        #expect(diagnostic.reasons.contains("unsupported-selector:.card::unknown"))
+        #expect(diagnostic.reasons.contains("malformed-css-source"))
+    }
+
+    /// 論理名（日本語）: 共有した展開結果と参照元の独立性テスト
+    /// 概要: 同一の CSS でも参照元、宣言順、編集可否、メディア条件が混ざらないことを確認します。
+    @Test("同じ原文の略記を共有しても条件と出典を参照ごとに判定する")
+    func testExpandedDeclarationsKeepPerReferenceProvenance() {
+        // コンディション：同じ略記を共有 CSS と印刷時だけ有効な同名 CSS に持たせる（Given）
+        let css = ".box { padding: 4px 6px; } @supports (display: grid) { .box { margin: 3px; } }"
+        let shared = OpenGraphiteCSSStylesheetSource(sourceID: "shared", sourceKind: "project", source: css, editable: false)
+        let local = OpenGraphiteCSSStylesheetSource(
+            sourceID: "local", sourceKind: "companion", source: css, editable: true,
+            atRules: [.init(name: "media", prelude: "print")]
+        )
+        let box = OpenGraphiteCSSDOMElement(tagName: "div", attributes: ["class": "box"])
+        let parsed = OpenGraphiteCSSSourceDocument.parseStylesheets([shared, local])
+
+        // 検証内容：同じ解析結果を印刷時と通常時で使い、宣言の順序と未確定のプロパティ名を調べる（When）
+        let printed = OpenGraphiteCSSSourceDocument.cascadeTrace(
+            for: box, parsedStylesheets: parsed, environment: .inspection(activeMediaQueries: ["print"])
+        )
+        let screen = OpenGraphiteCSSSourceDocument.cascadeTrace(for: box, parsedStylesheets: parsed)
+
+        // 期待値：印刷時だけ同名 CSS が勝ち、未確定条件の略記は継続して未確定と判定する（Then）
+        #expect(printed.candidates["padding-left"]?.map(\.sourceID) == ["shared", "local"])
+        #expect(printed.winners["padding-left"]?.sourceEditable == true)
+        #expect(printed.winners["padding-left"]?.stylesheetOrder == 1)
+        #expect(printed.authoredValues["padding-left"] == "6px")
+        #expect(screen.winners["padding-left"]?.sourceID == "shared")
+        #expect(screen.winners["padding-left"]?.sourceEditable == false)
+        #expect(screen.incompleteProperties.contains("margin-left"))
+        #expect(printed.incompleteProperties.contains("margin-left"))
+    }
+
     /// 論理名（日本語）: CSS無編集roundtripテスト
     /// 概要: comment、未知at-rule、未知declarationを含むsourceがbyte単位で保持されることを確認します。
     @Test("無編集CSSは未知ruleとcommentを含めてbyte保持する")
@@ -57,6 +171,48 @@ struct OpenGraphiteCSSSourceTests {
         #expect(trace.authoredValues["color"] == "purple")
         #expect(trace.winners["color"]?.selector == "h1.title")
         #expect(trace.candidates["color"]?.count == 4)
+    }
+
+    /// 論理名（日本語）: Shadow DOMセレクターの構文と詳細度テスト
+    /// 概要: 生成ボックスと公開要素を区別し、評価できない引数は診断に残します。
+    @Test("コンポーネントの適用先ごとに構文と詳細度を判定する")
+    func testComponentSelectorSyntaxAndSpecificity() {
+        // コンディション：通常の宣言と生成ボックスの宣言、未対応のセレクターを用意する（Given）
+        let css = """
+        .card { width: 5px; }
+        .card::before, .card::after { width: 99px; }
+        .card::part(action) { width: 70px; }
+        :host(.card) { width: 80px; }
+        ::slotted(.card) { width: 60px; }
+        """
+        let invalid = [
+            "article::unknown", "article::before .child", ".card::after()", ":host()",
+            ":host(.a, .b)", ":host(.a .b)", ":host(.a:has(b))", "::slotted()",
+            "::slotted(.a, .b)", "::slotted(.a > .b)", "::slotted(.a:unknown)",
+            "::slotted(a::after)", "x-card::part()", "x-card::part(.action)",
+            "x-card::part(one,two)", "x-card::part(action) .other", "x-card:has(.child)"
+        ]
+
+        // 検証内容：通常のハイフン付き要素を評価し、複合セレクターの詳細度を取得する（When）
+        let document = OpenGraphiteCSSSourceDocument.parse(css)
+        let trace = document.cascadeTrace(for: OpenGraphiteCSSDOMElement(
+            tagName: "x-card", attributes: ["class": "card", "part": "action", "slot": "nav"]
+        ))
+        let host = OpenGraphiteCSSSelector.specificity(of: ":host(.compact) > .body")
+        let slot = OpenGraphiteCSSSelector.specificity(of: #"slot::slotted(a[slot="nav"]:focus-visible)"#)
+        let part = OpenGraphiteCSSSelector.specificity(of: "x-card::part(action)")
+
+        // 期待値：実要素への誤適用がなく、未知構文と不正な引数は不完全な出典として残る（Then）
+        #expect(OpenGraphiteCSSSourceDocument.provenanceInspection(css).isComplete)
+        #expect(trace.candidates["width"]?.map(\.selector) == [".card"])
+        #expect(trace.authoredValues["width"] == "5px")
+        #expect(host == OpenGraphiteCSSSpecificity(ids: 0, classes: 3, types: 0))
+        #expect(slot == OpenGraphiteCSSSpecificity(ids: 0, classes: 2, types: 3))
+        #expect(part == OpenGraphiteCSSSpecificity(ids: 0, classes: 0, types: 2))
+        for selector in invalid {
+            let inspection = OpenGraphiteCSSSourceDocument.provenanceInspection("\(selector) { width: 1px; }")
+            #expect(!inspection.isComplete, "\(selector)")
+        }
     }
 
     /// 論理名（日本語）: CSS selector comment tokenテスト
@@ -1293,6 +1449,78 @@ struct OpenGraphiteCSSSourceTests {
 @MainActor
 @Suite("WebKit computed style分離テストスイート")
 struct OpenGraphiteComputedStyleIntegrationTests {
+    /// 論理名（日本語）: コンポーネントのShadow DOM適用先照合テスト
+    /// 概要: 同名の要素を含む複数のテンプレートで WebKit と原文解析の結果を照合します。
+    @Test("host、part、slot、生成ボックスの宣言をWebKitと同じ要素だけに適用する")
+    func testComponentSelectorBoundariesMatchWebKit() async throws {
+        // コンディション：ページと二つの template に同じ class、part、異なる優先順位を用意する（Given）
+        let html = """
+        <!doctype html><html><head><style>
+        x-card { display: block; width: 100px; height: 100px !important; }
+        x-card::part(action) { width: 22px; height: 23px !important; }
+        .body { width: 42px; height: 43px; }
+        x-card::before { content: 'box'; width: 999px; }
+        </style></head><body>
+        <x-card id="card" data-og-component="card" class="compact">
+          <a id="assigned" slot="nav">Link</a>
+          <template><style>
+            :host(.compact) { width: 101px; height: 102px !important; }
+            :host(.compact) > .body { width: 20px; height: 21px; }
+            .compact .body { height: 998px !important; }
+            #action { height: 24px !important; }
+            :host(.compact) ::slotted(a[slot="nav"]) { display: block; width: 30px; }
+            slot[name="nav"] { --slot-height: 31px; }
+            slot[name="nav"]::slotted(a) { height: var(--slot-height); }
+            .body::after { content: 'box'; height: 997px; }
+          </style>
+          <div class="body" id="inner">Body</div>
+          <div class="body" id="action" part="icon action">Action</div>
+          <slot name="nav"></slot></template>
+        </x-card>
+        <x-other id="other" data-og-component="other" class="compact"><template>
+          <style>:host { display: block; width: 50px; height: 51px; } .body { width: 52px; height: 53px; }</style>
+          <div id="another" part="action" class="body">Other</div>
+        </template></x-other>
+        <div id="outside" class="body" part="action" slot="nav">Outside</div>
+        </body></html>
+        """
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 640, height: 480), configuration: config)
+        let waiter = CSSWebViewNavigationWaiter()
+        try await waiter.load(html, in: webView)
+
+        // 検証内容：runtime と同様に template を展開した計算結果と、原文だけから得るグラフを比較する（When）
+        let computed = try #require(try await webView.evaluateJavaScript("""
+            (() => {
+              const elements = Array.from(document.querySelectorAll('[id]'));
+              document.querySelectorAll('[data-og-component]').forEach(host => {
+                const root = host.attachShadow({mode:'open'});
+                root.append(host.querySelector('template').content.cloneNode(true));
+                elements.push(...root.querySelectorAll('[id]'));
+              });
+              return Object.fromEntries(elements.map(e => {
+                const s = getComputedStyle(e);
+                return [e.id, [s.width, s.height]];
+              }));
+            })()
+            """) as? [String: [String]])
+        let document = OpenGraphiteHTMLDocument(html: html)
+        let url = URL(fileURLWithPath: "/components.html")
+        let resolution = document.stylesheetResolution(documentURL: url)
+        let nodes = document.nodes(stylesheetSources: resolution.sources, documentURL: url.absoluteString)
+
+        // 期待値：両方のホストと内部、割当要素、外側の同名要素で計算値が一致し、警告はない（Then）
+        #expect(resolution.diagnostics.isEmpty)
+        #expect(computed.count == 7)
+        for (id, dimensions) in computed {
+            let node = try #require(nodes.first { $0.attributes["id"] == id })
+            #expect(node.cssResolvedValues["width"] == dimensions[0], "\(id) width")
+            #expect(node.cssResolvedValues["height"] == dimensions[1], "\(id) height")
+        }
+    }
+
+
     /// 論理名（日本語）: WebKit computed style統合テスト
     /// 概要: standard selector、inheritance、custom property、mediaがWebKitとsource traceで同じ現在値になることを確認します。
     @Test("WebKit computed styleとsource cascade traceを分離して一致確認できる")

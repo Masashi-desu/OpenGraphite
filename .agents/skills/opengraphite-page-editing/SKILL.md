@@ -25,6 +25,8 @@ OpenGraphite 管理下の page / component HTML を編集するときの思想�
 - Web 標準の source files を正本として扱う。OpenGraphite のページ編集は、独自の中間表現を作るためではなく、最終成果物になり得る source を直接整えるために行う。
 - `public/` のページ編集は、OpenGraphite が実際の Web deliverable を扱えることの自己検証でもある。ホームページやドキュメントページを例外的な手作業の成果物として扱わない。
 - OpenGraphite.app、CLI、MCP、browser、AI agent は、同じリポジトリ上の source を見て協業するための入口である。どの入口を使っても、最終的な説明は source files に戻るべきである。
+- 通常キャンバスは画面周辺と選択中のカードからプレビューを読み込む。離れたページの Layers や Inspector を確認するときは、そのページを選ぶ。Flow は全ページのリンクを調べる。外部保存の確認では、変更した HTML と同名 CSS、参照元に反映された内容を確認する。相対リンクは文書の有効な `base` を基準に調べる。非選択中に HTML を外部保存したページでは、次の編集を取り消すと外部保存後の状態に戻ることも確認する。通知と履歴の計測手順は `Docs/investigations/CanvasPerformance.md` を参照する。
+- 生成したページの見た目と編集先を、配布先でも追跡できる形で残す。コンポーネント内のスタイルは公開範囲を守り、共有 CSS、書体の定義、同名 CSS の出典を後から確認できる状態にする。新規作成で上書きを指定する前に、保存先が登録済みの HTML や同名 CSS と重ならないことを確認する。ファイル名を変えたら、同じ HTML を使う全カード、テンプレート内の参照、静的出力の相対 URL も確認する。
 - ページの見た目、構造、文言、preview state、project metadata の責務を混ぜない。便利さのために正本の境界を曖昧にしない。
 - キャンバス前面の付箋と手書きは `.ogp` の collaboration annotation であり、page content ではない。注釈を実装指示として扱う場合も、明示的に source edit を実行するまでは HTML / CSS / build output へ混ぜず、実装結果は通常の Web source として保存する。
 - 既存機能で自然に編集できない場合は、ページを迂回して壊れやすい例外運用を増やすのではなく、OpenGraphite 側の不足として捉える。

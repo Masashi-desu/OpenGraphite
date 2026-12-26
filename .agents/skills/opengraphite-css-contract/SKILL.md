@@ -211,6 +211,11 @@ CLIの`node query --capability <name>`は反復指定でき、all-matchで絞り
 - 全stylesheet candidateと親computed値を合成してからcustom property / `var()`を一度だけ最終解決する。`var()`を含む対応shorthandはraw shorthand provenanceを維持し、置換後にlonghand componentへ展開する。展開不能なcomponentは該当node/propertyをincompleteにしてwrite-blockする。
 - CSS-wide `inherit` / `initial` / `unset`はCSS identifier escapeもsemantic復号し、authored spellingは保持する。`revert` / `revert-layer`は同じauthor origin内の前candidateを再利用せず、継承propertyは親computed値、非継承propertyはHTML UA fallbackへ委ねてnode-level incompleteにする。共有headless validatorは対応propertyのkeyword、geometry、標準unit、typed math、grid track、数値grammarを検証し、number / percentage / length / length-percentageを区別する。無効・未対応なauthored sourceはraw保持して該当node/propertyをincompleteにし、resolved winnerを断定しない。構文上有効な`env()` / `anchor()` / `anchor-size()`もraw保持するが、headlessではenvironment依存のため同じnode guardにする。明示invalid値、top-level `;`による別declaration、top-level `!important`のvalue注入は`invalid-css-property-value`でatomic no-writeとし、environment依存値のsetはincomplete provenanceとしてatomic no-writeにする。実`@layer`順序は対応済みとみなさない。
 - `hidden="until-found"`はdeclaration不在時だけheadless `content-visibility:hidden` fallbackを持ち、author `initial` / `unset` / `visible`はresolved `visible`として上書きしても標準`hidden` source intentを変更しない。
+- アプリ内の `file:` プレビューで CSSOM の参照が拒否された場合は、Shared が出典を完全に検証したローカル CSS のみ、同じ link URL と `media` に対する条件を WebKit の `matchMedia` で評価できる。CLI / MCP では引き続き active media を明示する。
+- アプリの同一文書への寸法変更や複数選択の CSS 更新は、全対象を検証してから一つの候補と履歴にまとめる。共有宣言への異なる指定、外部変更や不完全な出典を検出したらその文書の変更を確定しない。
+- プロジェクトの生成、`validate`、`page graph` では同じ `repositoryRoot` と `cssLibrary` を使う。単独 HTML の許可範囲は親ディレクトリ。ページとコンポーネントは候補 HTML と空の同名 CSS を保存前に検査する。共有 CSS がない、または CSS の出典を解決できない場合は作成を止め、既存ファイルを維持する。配布サンプルは `diagnostics` が空であることを品質ゲートで確認する。
+- 宣言名の検証は編集グラフと同じセレクター照合と略記展開を使い、継承値は保存された宣言に含めない。同じ HTML を複数言語のページで参照しても診断は登録ごとに残す。CSS 解析を共有する場合、参照元、適用順、編集可否、メディア条件、Shadow DOM のホストは個別に判定する。
+- `:host` は対応する template のホスト、`::slotted()` は割当先の slot、`::part()` はそのホスト内の公開要素の範囲で評価する。`::before` と `::after` の宣言を要素本体へ適用しない。未対応の疑似要素や評価できない引数には既存の診断を返す。
 - 外部・root外・読取不能stylesheet、未解決`@import`、malformed CSS、未対応layer/property/selectorを含むgraphはsource-wide incompleteであり、warning `incomplete-css-provenance` と既知candidate inspection、page/各nodeの`hasIncompleteCSSProvenance: true`を返す。全CSS set/removeは`incomplete-css-provenance-write-blocked`でatomic no-writeとし、import先やlayer orderを推測しない。
 - matching `@supports` / `@container` / `@scope` / `@document` / `@starting-style`、graph内にkeyframes sourceがありactive `animation-name` / `animation`を持つnode/target、unknown initial値や`revert` / `revert-layer`等は該当node/targetだけをnode-level incompleteにする。`@keyframes` / `@-webkit-keyframes`定義だけをsource-wide incompleteにしない。該当targetへのwriteは`incomplete-css-node-provenance`と`incomplete-css-provenance-write-blocked`でno-writeにする。page集約flagだけを理由に完全な別nodeをblockしない。
 - `hidden` source state、authored CSSの`display` / `visibility`、WebKit computed `display` / `visibility` / `content-visibility`、ancestorを含むrendered hidden判定を別々に扱い、inspectionや無編集保存で相互変換しない。
@@ -232,7 +237,7 @@ ARIA semanticsは標準`role`、component variantはCustom Element hostの通常
 ## オーサリングルール
 
 - design value は標準 CSS propertyへ保持し、共有が必要な値だけgeneric design tokenを参照する。
-- Google Fonts など外部 Web font を使う場合、読み込みは通常の `<link rel="stylesheet" href="...">` として HTML `<head>` に残し、選択値は標準 `font-family` declaration に保持する。
+- Google Fonts の選択時は CSS2 応答の `@font-face` と配信先を検査し、`htmlRoot/assets/fonts/` へ保存する。HTML の `head` はそのローカル CSS への相対 URL、選択した書体は標準 `font-family` に保持する。検証やビルドは外部 CSS を取得しない。フォントファイルは表示時に `fonts.gstatic.com` から読み込む。ほかの配信元の定義はプロジェクト内の読取可能な CSS として用意する。
 - i18n の翻訳文は locale resource に置くが、locale typography は root の `font-family` と同じ scope の `:lang(...)` rule に置く。text node 側の `font-family` はその要素だけの明示 override として扱う。
 - preview は clone の標準 `lang` / `dir` だけを一時変更し、表示 font は computed style から確認する。source rule の編集では selector、at-rule scope、specificity、source order、`!important` と declaration provenance を保持する。
 - `padding:14px 20px`、`border:1px solid rgba(...)`、`box-shadow:0 18px 44px rgba(...)` のような標準shorthandを保持する。

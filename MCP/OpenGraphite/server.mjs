@@ -349,9 +349,9 @@ export function toolsList() {
         path: { type: "string", description: "HTML path relative to the project's htmlRoot." },
         title: { type: "string" },
         lang: { type: "string" },
-        stylesheet: { type: "string" },
+        stylesheet: { type: "string", description: "Readable project-local CSS href relative to the new HTML. Defaults to the project CSS library. Unresolved CSS stops creation before writing." },
         bodyHTML: { type: "string" },
-        overwrite: { type: "boolean" },
+        overwrite: { type: "boolean", description: "Only replace unregistered files. Registered HTML and companion CSS are protected even through alternate paths." },
         x: { type: "number" },
         y: { type: "number" },
         width: { type: "number" },
@@ -410,9 +410,9 @@ export function toolsList() {
         path: { type: "string", description: "HTML path relative to the project's htmlRoot." },
         title: { type: "string" },
         lang: { type: "string" },
-        stylesheet: { type: "string" },
+        stylesheet: { type: "string", description: "Readable project-local CSS href relative to the new HTML. Defaults to the project CSS library. Unresolved CSS stops creation before writing." },
         bodyHTML: { type: "string" },
-        overwrite: { type: "boolean" }
+        overwrite: { type: "boolean", description: "Only replace unregistered files. Registered HTML and companion CSS are protected even through alternate paths." }
       }, ["projectPath", "componentID", "path", "title", "bodyHTML"])
     },
     {
@@ -1383,7 +1383,9 @@ function requiredStringArg(args, key) {
 function runOgkiln(args) {
   const result = spawnSync(ogkilnPath, args, {
     cwd: repoRoot,
-    encoding: "utf8"
+    encoding: "utf8",
+    // Full declaration traces for the sample component library exceed 125 MiB.
+    maxBuffer: 256 * 1024 * 1024
   });
 
   if (result.error) {

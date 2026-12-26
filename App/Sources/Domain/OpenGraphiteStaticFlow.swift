@@ -149,35 +149,47 @@ enum OpenGraphiteStaticFlowResolver {
         linksByPageInternalID: [String: [OpenGraphiteStaticFlowLink]] = [:],
         linksByPageURL: [URL: [OpenGraphiteStaticFlowLink]]
     ) -> [OpenGraphiteStaticFlowConnection] {
-        guard !pages.isEmpty else { return [] }
+        guard !pages.isEmpty, !linksByPageInternalID.isEmpty || !linksByPageURL.isEmpty else { return [] }
 
-        let minX = pages.map { CGFloat($0.canvas.x) }.min() ?? 0
-        let minY = pages.map { CGFloat($0.canvas.y) }.min() ?? 0
+        let minX = pages.lazy.map { CGFloat($0.canvas.x) }.min() ?? 0
+        let minY = pages.lazy.map { CGFloat($0.canvas.y) }.min() ?? 0
+        let urls = pages.map { loadedProject.htmlURL(for: $0) }
+        let normalizedURLs = urls.map(\.standardizedFileURL)
+        let flowNames = pages.map(\.canvas.flowResolutionName)
+        var targets: [FlowTarget: [Int]] = [:]
+        for index in pages.indices where !flowNames[index].isEmpty {
+            let name = flowNames[index]
+            for value in pageReferenceValues(for: pages[index]) {
+                targets[.reference(name, value), default: []].append(index)
+            }
+            targets[.file(name, normalizedURLs[index]), default: []].append(index)
+        }
+
         var connections: [OpenGraphiteStaticFlowConnection] = []
-
-        for sourcePage in pages {
-            let sourceURL = loadedProject.htmlURL(for: sourcePage).standardizedFileURL
+        for (index, sourcePage) in pages.enumerated() where !flowNames[index].isEmpty {
+            let sourceURL = normalizedURLs[index]
             let sourcePageInternalID = pageInternalID(sourcePage)
             let linksForInternalID = sourcePageInternalID.isEmpty ? nil : linksByPageInternalID[sourcePageInternalID]
             let links = linksForInternalID
                 ?? linksByPageURL[sourceURL]
-                ?? linksByPageURL[loadedProject.htmlURL(for: sourcePage)]
+                ?? linksByPageURL[urls[index]]
                 ?? []
+            let sourceOrigin = CGPoint(
+                x: CGFloat(sourcePage.canvas.x) - minX,
+                y: CGFloat(sourcePage.canvas.y) - minY
+            )
             for link in links {
-                guard let targetPage = targetPage(
-                    for: link,
-                    sourcePage: sourcePage,
-                    sourceURL: sourceURL,
-                    pages: pages,
-                    loadedProject: loadedProject
-                ) else {
-                    continue
+                let name = flowNames[index]
+                var keys = normalizedReferenceValues(for: link).map { FlowTarget.reference(name, $0) }
+                if let url = normalizedTargetURL(for: link, sourceURL: sourceURL) {
+                    keys.append(.file(name, url))
                 }
-
-                let sourceOrigin = CGPoint(
-                    x: CGFloat(sourcePage.canvas.x) - minX,
-                    y: CGFloat(sourcePage.canvas.y) - minY
-                )
+                // 各候補の先頭から自分自身を除いた最小の添字が、元のページ順で最初に一致するカード。
+                let match = keys.compactMap { key in
+                    targets[key]?.first { !isSamePageCard(pages[$0], sourcePage) }
+                }.min()
+                guard let match else { continue }
+                let targetPage = pages[match]
                 let targetOrigin = CGPoint(
                     x: CGFloat(targetPage.canvas.x) - minX,
                     y: CGFloat(targetPage.canvas.y) - minY
@@ -294,55 +306,11 @@ enum OpenGraphiteStaticFlowResolver {
         }
     }
 
-    /// 論理名（日本語）: 遷移先ページ解決関数
-    /// 処理概要: 静的リンクの href、解決済み URL、page ID/path を候補にし、同じ配置名の page を返します。
-    ///
-    /// - Parameters:
-    ///   - link: 解決対象の静的リンク。
-    ///   - sourcePage: 遷移元 page。
-    ///   - sourceURL: 遷移元 HTML URL。
-    ///   - pages: 探索対象 page 一覧。
-    ///   - loadedProject: HTML URL 解決に使う読み込み済み project。
-    /// - Returns: 解決できた遷移先 page。見つからない場合は `nil`。
-    private static func targetPage(
-        for link: OpenGraphiteStaticFlowLink,
-        sourcePage: OpenGraphitePage,
-        sourceURL: URL,
-        pages: [OpenGraphitePage],
-        loadedProject: LoadedOpenGraphiteProject
-    ) -> OpenGraphitePage? {
-        let sourceFlowName = sourcePage.canvas.flowResolutionName
-        guard !sourceFlowName.isEmpty else { return nil }
-        let candidates = pages.filter { page in
-            !isSamePageCard(page, sourcePage)
-                && page.canvas.flowResolutionName == sourceFlowName
-                && matches(page: page, link: link, sourceURL: sourceURL, loadedProject: loadedProject)
-        }
-        return candidates.first
-    }
-
-    /// 論理名（日本語）: ページ一致判定関数
-    /// 処理概要: page ID、page path、標準化済み HTML URL のいずれかがリンク参照と一致するかを判定します。
-    ///
-    /// - Parameters:
-    ///   - page: 判定対象 page。
-    ///   - link: 静的リンク。
-    ///   - sourceURL: 遷移元 HTML URL。
-    ///   - loadedProject: HTML URL 解決に使う読み込み済み project。
-    /// - Returns: リンクが page を指す場合は `true`。
-    private static func matches(
-        page: OpenGraphitePage,
-        link: OpenGraphiteStaticFlowLink,
-        sourceURL: URL,
-        loadedProject: LoadedOpenGraphiteProject
-    ) -> Bool {
-        let referenceValues = normalizedReferenceValues(for: link)
-        if !referenceValues.isDisjoint(with: pageReferenceValues(for: page)) {
-            return true
-        }
-
-        guard let candidateURL = normalizedTargetURL(for: link, sourceURL: sourceURL) else { return false }
-        return candidateURL == loadedProject.htmlURL(for: page).standardizedFileURL
+    /// 論理名（日本語）: 静的フロー遷移先の検索キー
+    /// 概要: 配置名ごとにページ参照値と標準化済みURLの候補を分けて保持します。
+    private enum FlowTarget: Hashable {
+        case reference(String, String)
+        case file(String, URL)
     }
 
     /// 論理名（日本語）: page参照値生成関数

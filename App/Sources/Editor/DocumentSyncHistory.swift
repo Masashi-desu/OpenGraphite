@@ -49,6 +49,28 @@ struct DocumentSyncHistory: Equatable {
         self.maximumSnapshotCount = maximumSnapshotCount
     }
 
+    /// 論理名（日本語）: 原文一致判定関数
+    /// 処理概要: 未作成と空ファイルを区別し、Unicode正規化前のUTF-8バイト列を比較します。
+    ///
+    /// - Parameters:
+    ///   - lhs: ディスクから読み取った原文。
+    ///   - rhs: 比較対象の原文。
+    /// - Returns: 両方が未作成、または同じ原文であればtrue。
+    static func sameSource(_ lhs: String?, _ rhs: String?) -> Bool {
+        guard let lhs, let rhs else { return lhs == nil && rhs == nil }
+        return lhs.utf8.count == rhs.utf8.count && Data(lhs.utf8) == Data(rhs.utf8)
+    }
+
+    /// 論理名（日本語）: 履歴内の参照更新関数
+    /// 処理概要: ファイル名変更後も取り消し・やり直しで古いリンクに戻らないよう、現在と前後の HTML を一括変換します。
+    ///
+    /// - Parameter transform: 各スナップショットの変換処理。
+    mutating func rewriteSnapshots(_ transform: (String) -> String) {
+        currentHTML = transform(currentHTML)
+        undoStack = undoStack.map(transform)
+        redoStack = redoStack.map(transform)
+    }
+
     /// 論理名（日本語）: 同期スナップショット記録関数
     /// 処理概要: 新しい HTML が現在値と異なる場合だけ、現在値を undo 履歴へ積みます。
     ///
@@ -56,7 +78,7 @@ struct DocumentSyncHistory: Equatable {
     /// - Returns: 履歴が追加された場合は `true`。
     @discardableResult
     mutating func recordSync(html: String) -> Bool {
-        guard html != currentHTML else { return false }
+        guard !Self.sameSource(html, currentHTML) else { return false }
 
         undoStack.append(currentHTML)
         trimUndoStackIfNeeded()

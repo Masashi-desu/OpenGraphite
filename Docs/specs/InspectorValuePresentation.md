@@ -84,6 +84,12 @@ media / icon wrapper を選択しても、Inspector の描画 property は DOM r
 
 書き戻しは CSS source trace が指す selector と declaration を使います。direct inline / companion winnerは既存declarationを最小差分更新し、read-only project / linked / embedded winnerへのsetはactive media scopeとpriorityを保つ安全なcompanion overrideに限定します。安全なspecificityを構成できない場合は `css-specificity-override-unsafe`、winner再評価が要求値にならない場合は `css-mutation-postcondition-failed` でno-writeにします。read-only winnerだけのremoveは `read-only-css-winner`、longhandがshorthandから解決されているremoveは `shorthand-css-removal-unsupported` になり、元sourceや他subpropertyを変更しません。computed value を wrapper の新規 custom propertyへ複製しません。icon の library / name / source metadata は再取得用 provenance であり、値入力 UI の描画 switch にはしません。
 
+## Web Fonts
+
+Google Fonts を適用すると、ノードとロケール別のどちらでも、選択した書体の CSS2 応答を検査し、`@font-face` だけを `assets/fonts/google-<key>.css` に保存します。HTML の `head` から相対 URL で参照し、選択した `font-family` は元の編集先に保存します。同じリクエストの定義を再利用できる場合は通信しません。取得した書体の一覧が要求と一致しない場合は保存せず、保存先の既存ファイルを上書きしません。取得に失敗した場合や、取得中に選択先・HTML・同名 CSS が変わった場合も編集を適用しません。
+
+フォントファイルはブラウザが `fonts.gstatic.com` から読み込みます。別の配信元を使う場合はプロジェクト内の読取可能な CSS を指定します。手入力した外部スタイルシートを信頼する例外はありません。
+
 ## Authored And Computed CSS
 
 Inspector の authored source はproject library、companion CSS、local linked stylesheet、embedded `<style>`、inline `style`を別sourceとして追跡します。source candidateのidentity/kind/editability/orderはAgent graphの `sourceID` / `sourceKind` / `sourceEditable` / `stylesheetOrder` / `sourceOrder` / `inherited` に従います。AppがWebKitから取得する `computedStyle` は現在viewportと実runtimeの表示結果であり、authored valueや書き戻し先へ逆算しません。
@@ -92,7 +98,9 @@ Sharedのheadless値は全stylesheet candidateと親の継承値を合成した�
 
 Context section はcomputed `display` / `position` / `visibility` / `content-visibility` と、ancestor状態を含む現在の `rendered` hidden判定を表示します。Layersのdetail lineもcomputed layout、非`static`のcomputed position、rendered hiddenを表示します。標準 `hidden` attribute のsource有無はInspectorの別行で表示し、computed hidden状態からHTML attributeを追加・削除しません。
 
-WebKitが読み取れないstylesheet、またはSharedが未解決`@import`、malformed CSS、未対応layer/property/selectorを検出した場合はsource-wide incompleteとなり、warning `incomplete-css-provenance` と各nodeの `hasIncompleteCSSProvenance: true` を返します。matching `@supports` / `@container` / `@scope`等の未評価conditional、keyframes sourceとactive animation指定、headlessで確定できないCSS-wide値は、該当node/targetだけをnode-level incompleteにします。`@keyframes`定義だけではsource-wide incompleteにせず、pageの集約flagが`true`でも完全な別nodeまでread-onlyとは扱いません。
+アプリ内の `file:` プレビューで WebKit が CSSOM の参照時に `SecurityError` を返した場合、Shared がプロジェクト内の参照先を読み取れて出典を検証できたときだけ、対応する `<link>` の URL と `media` の組み合わせに対してメディア条件を補います。WebKit は `matchMedia` で現在の適用条件を判定します。CSS の原文や別のリンクの条件は渡しません。外部 URL、許可ルート外、無効なリンク、未解決の import はこの補完の対象外です。
+
+上記の照合後も読み取れないstylesheet、またはSharedが未解決`@import`、malformed CSS、未対応layer/property/selectorを検出した場合はsource-wide incompleteとなり、warning `incomplete-css-provenance` と各nodeの `hasIncompleteCSSProvenance: true` を返します。matching `@supports` / `@container` / `@scope`等の未評価conditional、keyframes sourceとactive animation指定、headlessで確定できないCSS-wide値は、該当node/targetだけをnode-level incompleteにします。`@keyframes`定義だけではsource-wide incompleteにせず、pageの集約flagが`true`でも完全な別nodeまでread-onlyとは扱いません。
 
 `revert` / `revert-layer`は同じauthor origin内の前candidateへ戻さず、継承propertyでは親computed値を表示し、非継承propertyではauthor値を除いてUA fallbackへ委ねたうえで該当propertyをread-onlyにします。Sharedの対応CSS値grammarはkeywordだけでなくgeometry、標準unit、typed math、grid track、数値propertyも検証します。無効・未対応なauthored sourceはraw表示を保ったままnode-level incompleteにし、明示した無効値、top-level `;`による別declaration、またはtop-level `!important`のvalue注入は`invalid-css-property-value`でatomicに書込前拒否します。構文上有効な`env()` / `anchor()` / `anchor-size()`はraw authored valueを表示しますが、headlessで安全なresolved winnerを確定できないため該当CSS controlをread-onlyにします。`hidden="until-found"`のheadless fallbackは`content-visibility:hidden`ですが、authored `initial` / `unset` / `visible`はresolved `visible`として表示し、標準`hidden` source intentは変更しません。
 

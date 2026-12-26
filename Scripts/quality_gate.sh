@@ -35,8 +35,16 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=NO \
   build
 
-echo "==> ogkiln validate sample"
-./Scripts/ogkiln validate SampleProject/OpenGraphiteSample.ogp --json >/dev/null
+echo "==> ogkiln validate sample (no warnings or errors)"
+./Scripts/ogkiln validate SampleProject/OpenGraphiteSample.ogp --json | jq -er '
+  if .valid == true and .diagnostics == [] then
+    "Sample validation passed (0 diagnostics)"
+  else
+    error("Sample validation failed\n" + ([.diagnostics[] |
+      "[\(.severity)] \(.code) \(.path // "") \(.message)"
+    ] | join("\n")))
+  end
+'
 
 echo "==> validate tutorial synchronization"
 ./Scripts/validate_tutorial_sync.sh

@@ -35,6 +35,8 @@ ogkiln build <project.ogp|current> --output <dir>
 
 `build`はPages HTML内の`<og-instance data-og-component>`を、Collection内component HTMLに登録された`data-og-component`付きhyphenated Custom Elementとその直下`template`から展開し、指定出力ディレクトリへ静的HTMLを生成する。templateには`shadowrootmode="open"` / `shadowrootclonable` / `shadowrootserializable`を付け、named/default slotのlight DOM、host `variant`、`part`、nested componentをbrowser runtimeと同じsourceからDeclarative Shadow DOMとして保持する。最大深さは32で、循環は`component-expansion-cycle` errorになる。同一入力の2回buildはbyte一致する。component CollectionのHTMLとruntime scriptは公開pageとして出力せず、OpenGraphite.css、companion CSS、`htmlRoot`配下の非HTML静的assetは出力先へコピーする。ただしeditor-onlyの入力`.ogp` manifestはassetとしてコピーしない。Pages HTMLのOpenGraphite.css参照は、出力先内のCSSを指す相対pathへ書き換える。`chapters[].annotations` / `collections[].annotations`はbuild入力として無視し、付箋本文、色、stroke、annotation IDを生成HTML / CSSへ注入しない。`references[]`も参照clone、typed ID、frameを生成物へ注入しない。
 
+静的出力では `base` を基準にローカル参照を解決し、コンポーネントと CSS のファイル名に含まれる予約文字を URL 用に符号化する。テンプレートの参照先をページ基準に変換する際も、クエリとフラグメントを保持する。
+
 ## Web Contract Migration
 
 ```bash
@@ -74,6 +76,8 @@ legacy component master/slot、source placement mode/state、unsafe role、未�
 apply後に同じprojectを再dry-runすると`sourceContractVersion: "1.0.0"`、`changed: false`、`diffs: []`になります。source versionはlocal contract fileではなく登録対象sourceのlegacy token検出から決めるため、旧versionのtool configurationが残ってもこのidempotent結果は変わりません。互換readerは`migrationPolicy.legacyReaderRemovalConditions`の全条件が満たされるまでpre-migration inspectionとmigration入力にだけ残り、通常の`project inspect`、`page graph`、`validate`、`build`がsourceを暗黙変換することはありません。
 
 ## Page Management
+
+`project page create` と `project component create` の `--stylesheet` は、生成先 HTML から解決できるプロジェクト内の CSS を指定する。省略すると `cssLibrary` への相対 URL を生成する。本文の `style` と `link` も保存前に検査する。参照不能な CSS、未対応のセレクターなどで出典が確定しない場合は `created: false`、終了コード 1 となり、`--overwrite` でも既存ファイルを保持する。`--overwrite` の対象は未登録のファイルに限る。別名でも登録済みの HTML や同名 CSS と同じ保存先なら作成を拒否する。`validate` は登録リソースすべてで同じ repository root を使う。警告だけなら `valid` は true のため、警告の有無は `diagnostics` を確認する。
 
 ```bash
 ogkiln project page add <project.ogp|current> --page-id <page-id> --path <html-path> [--x <n>] [--y <n>] [--width <n>] [--height <n>]

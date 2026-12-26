@@ -810,8 +810,11 @@ private struct OpenGraphiteHTMLDOMRecord: Equatable {
     var tag: OpenGraphiteHTMLTag
     var element: OpenGraphiteCSSDOMElement
     var cssElement: OpenGraphiteCSSDOMElement
+    var inlineDeclarations: [OpenGraphiteHTMLInlineStyleValue]
     var parentIndex: Int?
     var siblingTypeCount: Int
+    var subtreeEnd: Int
+    var childIndices: [Int] = []
     var contentEnd: Int?
     var fullEnd: Int?
 }
@@ -822,6 +825,51 @@ private struct OpenGraphiteHTMLParsedElement: Equatable {
     var parentIndex: Int?
     var contentEnd: Int?
     var fullEnd: Int?
+    var shadowHostIndex: Int?
+}
+
+/// 論理名（日本語）: HTML DOM要素とセレクターの出現数
+/// 概要: 同一文書内の各セレクターの一意性を、候補ごとの全要素走査なしで判定します。
+private struct OpenGraphiteHTMLDOMRecords: RandomAccessCollection {
+    private let elements: [OpenGraphiteHTMLDOMRecord]
+    let projection: OpenGraphiteCSSDOMProjection
+    private(set) var idCounts: [String: Int] = [:]
+    private(set) var tagCounts: [String: Int] = [:]
+    private(set) var classCounts: [String: Int] = [:]
+    private(set) var tagClassCounts: [String: [String: Int]] = [:]
+    private(set) var annotationCounts: [String: [String: Int]] = [:]
+
+    /// 論理名（日本語）: DOM要素索引初期化関数
+    /// 処理概要: 重複したclassは要素ごとに一度数え、注釈IDだけは前後の空白を除いて比較します。
+    ///
+    /// - Parameters:
+    ///   - elements: 開始タグの順で並んだ要素。
+    ///   - projection: 暗黙要素を補ったCSS評価用のDOM。
+    init(_ elements: [OpenGraphiteHTMLDOMRecord], projection: OpenGraphiteCSSDOMProjection) {
+        self.elements = elements
+        self.projection = projection
+        for record in elements {
+            let tag = record.tag.tagName
+            tagCounts[tag, default: 0] += 1
+            if let id = record.element.attributes["id"] {
+                idCounts[id, default: 0] += 1
+            }
+            for name in record.element.classNames {
+                classCounts[name, default: 0] += 1
+                tagClassCounts[tag, default: [:]][name, default: 0] += 1
+            }
+            for name in ["data-og-internal-id", "data-og-id"] {
+                if let value = record.element.attributes[name]?.trimmingCharacters(in: .whitespacesAndNewlines) {
+                    annotationCounts[name, default: [:]][value, default: 0] += 1
+                }
+            }
+        }
+    }
+
+    var startIndex: Int { elements.startIndex }
+    var endIndex: Int { elements.endIndex }
+    var indices: Range<Int> { elements.indices }
+    subscript(index: Int) -> OpenGraphiteHTMLDOMRecord { elements[index] }
 }
 
 /// 論理名（日本語）: HTML text要素source範囲
@@ -837,6 +885,49 @@ private struct OpenGraphiteHTMLTextElementRange {
     var fullEnd: Int?
 }
 
+/// 論理名（日本語）: HTML原文の境界索引
+/// 概要: 要素境界だけを文字数からString.Indexへ変換し、原文の部分取得と子要素検索に共用します。
+private struct OpenGraphiteHTMLSourceIndex {
+    let html: String
+    private var positions: [Int: String.Index] = [:]
+    private(set) var elements: [String.Index: OpenGraphiteHTMLTextElementRange] = [:]
+
+    /// 論理名（日本語）: 境界索引初期化関数
+    /// 処理概要: 開始タグと内容、終了タグの境界を昇順に変換し、原文先頭からの繰り返し走査を省きます。
+    ///
+    /// - Parameters:
+    ///   - html: 範囲の基準となる原文。
+    ///   - ranges: 解析済み要素の文字範囲。
+    init(html: String, ranges: [OpenGraphiteHTMLTextElementRange]) {
+        self.html = html
+        var boundaries = Set<Int>()
+        for range in ranges {
+            boundaries.insert(range.tag.range.lowerBound)
+            boundaries.insert(range.tag.range.upperBound)
+            if let end = range.contentEnd { boundaries.insert(end) }
+            if let end = range.fullEnd { boundaries.insert(end) }
+        }
+        var previous = 0
+        var index = html.startIndex
+        for offset in boundaries.sorted() {
+            index = html.index(index, offsetBy: offset - previous)
+            positions[offset] = index
+            previous = offset
+        }
+        for range in ranges {
+            elements[self[range.tag.range.lowerBound]] = range
+        }
+    }
+
+    subscript(offset: Int) -> String.Index {
+        positions[offset] ?? html.index(html.startIndex, offsetBy: offset)
+    }
+
+    subscript(range: Range<Int>) -> String {
+        String(html[self[range.lowerBound]..<self[range.upperBound]])
+    }
+}
+
 /// inline styleの値と`!important`優先度をsource cascadeと比較する内部値です。
 private struct OpenGraphiteHTMLInlineStyleValue: Equatable {
     var property: String
@@ -846,6 +937,15 @@ private struct OpenGraphiteHTMLInlineStyleValue: Equatable {
     var propertyRange: Range<Int>
     var valueRange: Range<Int>
     var declarationRange: Range<Int>
+
+    /// 論理名（日本語）: inline CSS 宣言の変換関数
+    /// 処理概要: グラフ作成と検証で同じ宣言を略記展開へ渡します。
+    var sourceDeclaration: OpenGraphiteCSSSourceDeclaration {
+        OpenGraphiteCSSSourceDeclaration(
+            name: property, value: value, important: important, range: declarationRange,
+            valueRange: valueRange, sourceOrder: 1_000_000_000 + sourceOrder
+        )
+    }
 }
 
 /// HTML entityをdecodeしたinline CSS tokenとraw source rangeの対応です。
@@ -902,6 +1002,108 @@ struct OpenGraphiteHTMLDocument {
         )
     }
 
+    /// 論理名（日本語）: ローカル参照 URL 生成関数
+    /// 処理概要: ファイル名の # や ?、% などを URL の区切りとして解釈させず相対 href に変換します。
+    ///
+    /// - Parameters:
+    ///   - baseURL: HTML または base 要素で決まる基準 URL。
+    ///   - targetURL: 参照先のファイル URL。
+    /// - Returns: HTML 属性としてエスケープする前の相対 URL。
+    static func relativeHref(from baseURL: URL, to targetURL: URL) -> String {
+        let directory = baseURL.hasDirectoryPath ? baseURL : baseURL.deletingLastPathComponent()
+        let source = directory.standardizedFileURL.pathComponents
+        let target = targetURL.standardizedFileURL.pathComponents
+        let common = zip(source, target).prefix { $0 == $1 }.count
+        let components = Array(repeating: "..", count: source.count - common) + target.dropFirst(common)
+        let path = (components.isEmpty ? "." : components.joined(separator: "/")) + (targetURL.hasDirectoryPath ? "/" : "")
+        let allowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "%:?#"))
+        return path.addingPercentEncoding(withAllowedCharacters: allowed) ?? path
+    }
+
+    /// 論理名（日本語）: リソース基準 URL 解決関数
+    /// 処理概要: Shadow DOM 外の最初の base 要素を相対 URL の基準にします。
+    ///
+    /// - Parameter documentURL: HTML の URL。
+    /// - Returns: 基準 URL。指定がない場合は HTML の URL。
+    func resourceBaseURL(at documentURL: URL) -> URL {
+        Self.resourceBaseURL(at: documentURL, in: parsedElements())
+    }
+
+    /// 論理名（日本語）: 解析済みのタグからの基準 URL 解決関数
+    /// 処理概要: タグ名の正規化と適用範囲の判定を再利用し、HTML 全文の文字列検索を省きます。
+    ///
+    /// - Parameters:
+    ///   - documentURL: 参照元 HTML の URL。
+    ///   - elements: 文書順の解析済み要素。
+    /// - Returns: 参照解決に使う基準 URL。
+    private static func resourceBaseURL(at documentURL: URL, in elements: [OpenGraphiteHTMLParsedElement]) -> URL {
+        let base = elements.first {
+            $0.shadowHostIndex == nil && $0.tag.tagName == "base" && $0.tag.attributeValue(named: "href") != nil
+        }
+        guard let href = base?.tag.attributeValue(named: "href") else { return documentURL }
+        return URL(string: Self.trimmingASCIIWhitespace(href), relativeTo: documentURL)?.absoluteURL ?? documentURL
+    }
+
+    /// 論理名（日本語）: ローカル参照更新関数
+    /// 処理概要: ファイル名変更と静的出力で、実際のタグの相対 URL のみを更新し、クエリとフラグメントを維持します。
+    ///
+    /// - Parameters:
+    ///   - documentURL: 参照元 HTML の URL。
+    ///   - outputURL: 相対 URL を書き出す先の HTML の URL。省略時は参照元。
+    ///   - includeElementURLs: link のほかにテンプレート内の href と src も対象にするか。
+    ///   - destination: タグと解決した URL に対応する新しいファイルの URL。変更しない場合は nil。
+    /// - Returns: 参照を更新した HTML。
+    func rewritingLocalReferences(
+        at documentURL: URL, relativeTo outputURL: URL? = nil, includeElementURLs: Bool = false,
+        destination: (OpenGraphiteHTMLTag, URL) -> URL?
+    ) -> String {
+        let elements = parsedElements()
+        let base = Self.resourceBaseURL(at: documentURL, in: elements)
+        let outputBase = outputURL.map { Self.resourceBaseURL(at: $0, in: elements) } ?? base
+        guard Self.isLocalFile(base), Self.isLocalFile(outputBase) else { return html }
+        var result = html
+        let names = includeElementURLs ? ["href", "src"] : ["href"]
+        for element in elements.reversed() where includeElementURLs || element.tag.tagName == "link" {
+            let tag = element.tag
+            var updated: String?
+            for name in names {
+                guard let href = tag.attributeValue(named: name).map(Self.trimmingASCIIWhitespace),
+                      !href.isEmpty, !href.hasPrefix("#"), !href.hasPrefix("//"),
+                      let resolved = URL(string: href, relativeTo: base)?.absoluteURL, Self.isLocalFile(resolved),
+                      let target = destination(tag, resolved.standardizedFileURL)
+                else { continue }
+                let suffix = href.drop { $0 != "?" && $0 != "#" }
+                let value = Self.relativeHref(from: outputBase, to: target) + String(suffix)
+                var rawTag = updated ?? html.substring(tag.range)
+                if Self.replaceAttributeValueIfPresent(name, value: value, in: &rawTag) { updated = rawTag }
+            }
+            if let updated { result.replaceRange(tag.range, with: updated) }
+        }
+        return result
+    }
+
+    /// 論理名（日本語）: コンポーネント参照分離関数
+    /// 処理概要: 静的出力用に、実際のコンポーネント読込タグだけを文書順で抽出して除去します。
+    ///
+    /// - Parameter documentURL: ページの URL。
+    /// - Returns: コンポーネントの URL 一覧と読込タグを除いた HTML。
+    func extractingComponentLinks(at documentURL: URL) throws -> (urls: [URL], html: String) {
+        let elements = parsedElements()
+        let base = Self.resourceBaseURL(at: documentURL, in: elements)
+        var urls: [URL] = []
+        var result = html
+        for element in elements.reversed() where element.tag.isComponentLink {
+            let tag = element.tag
+            guard let href = tag.attributeValue(named: "href").map(Self.trimmingASCIIWhitespace),
+                  !href.isEmpty, !href.hasPrefix("//"),
+                  let url = URL(string: href, relativeTo: base)?.absoluteURL, Self.isLocalFile(url)
+            else { throw CocoaError(.fileReadUnsupportedScheme) }
+            urls.append(url.standardizedFileURL)
+            result.replaceRange(tag.range, with: "")
+        }
+        return (urls.reversed(), result)
+    }
+
     /// 論理名（日本語）: HTML stylesheet source解決関数
     /// 処理概要: `<style>`とscope内local `<link rel="stylesheet">`をdocument orderで個別読込し、project/companion fallbackを同じorigin modelへ統合します。
     ///
@@ -923,10 +1125,10 @@ struct OpenGraphiteHTMLDocument {
         let allowedRoot = (allowedRootURL ?? standardizedDocumentURL.deletingLastPathComponent())
             .standardizedFileURL
             .resolvingSymlinksInPath()
-        let standardizedProjectURL = projectCSSURL?.standardizedFileURL
+        let standardizedProjectURL = projectCSSURL?.standardizedFileURL.resolvingSymlinksInPath()
         let companionURL = OpenGraphiteCompanionCSSDocument
             .companionURL(forHTMLURL: standardizedDocumentURL)
-            .standardizedFileURL
+            .standardizedFileURL.resolvingSymlinksInPath()
         var sources: [OpenGraphiteCSSStylesheetSource] = []
         var diagnostics: [OpenGraphiteDiagnostic] = []
         var seenLocalURLs: Set<URL> = []
@@ -947,7 +1149,9 @@ struct OpenGraphiteHTMLDocument {
             sourceKind: String,
             source: String,
             editable: Bool,
-            atRules: [OpenGraphiteCSSAtRuleContext] = []
+            atRules: [OpenGraphiteCSSAtRuleContext] = [],
+            localLinkURL: URL? = nil,
+            shadowHostIndex: Int? = nil
         ) {
             sources.append(
                 OpenGraphiteCSSStylesheetSource(
@@ -955,7 +1159,9 @@ struct OpenGraphiteHTMLDocument {
                     sourceKind: sourceKind,
                     source: source,
                     editable: editable,
-                    atRules: atRules
+                    atRules: atRules,
+                    localLinkURL: localLinkURL,
+                    shadowHostIndex: shadowHostIndex
                 )
             )
             let inspection = OpenGraphiteCSSSourceDocument.provenanceInspection(source)
@@ -968,15 +1174,11 @@ struct OpenGraphiteHTMLDocument {
             )
         }
 
-        let authoredTags = parsedTags()
+        let authoredElements = parsedElements()
         let authoredBaseURL: URL = {
-            guard let baseTag = authoredTags.first(where: {
-                $0.tagName == "base" && $0.attributeValue(named: "href") != nil
-            }),
-                  let href = baseTag.attributeValue(named: "href"),
-                  let resolved = URL(string: href, relativeTo: standardizedDocumentURL)?.absoluteURL
-            else { return standardizedDocumentURL }
-            guard resolved.isFileURL else {
+            let resolved = Self.resourceBaseURL(at: standardizedDocumentURL, in: authoredElements)
+            guard resolved != standardizedDocumentURL else { return standardizedDocumentURL }
+            guard Self.isLocalFile(resolved) else {
                 diagnostics.append(
                     diagnostic(
                         "外部base URLはheadless local stylesheet resolverで評価できません: \(resolved.absoluteString)",
@@ -998,7 +1200,8 @@ struct OpenGraphiteHTMLDocument {
             return safeURL
         }()
 
-        for tag in authoredTags {
+        for authored in authoredElements {
+            let tag = authored.tag
             if tag.tagName == "style" {
                 guard isCSSEmbeddedStyleTag(tag),
                       !tag.attributes.contains(where: { $0.name.caseInsensitiveCompare("disabled") == .orderedSame }),
@@ -1014,18 +1217,23 @@ struct OpenGraphiteHTMLDocument {
                     sourceKind: "embedded",
                     source: html.substring(element.contentRange),
                     editable: false,
-                    atRules: atRules
+                    atRules: atRules,
+                    shadowHostIndex: authored.shadowHostIndex
                 )
                 continue
             }
             guard isCSSStylesheetLinkTag(tag) else { continue }
             let relations = Set(Self.asciiWhitespaceSeparatedTokens(tag.attributeValue(named: "rel") ?? ""))
             guard !relations.contains("alternate"),
-                  !tag.attributes.contains(where: { $0.name.caseInsensitiveCompare("disabled") == .orderedSame }),
-                  let href = tag.attributeValue(named: "href"), !href.isEmpty,
-                  let resolvedURL = URL(string: href, relativeTo: authoredBaseURL)?.absoluteURL
+                  !tag.attributes.contains(where: { $0.name.caseInsensitiveCompare("disabled") == .orderedSame })
             else { continue }
-            guard resolvedURL.isFileURL else {
+            guard let href = tag.attributeValue(named: "href").map(Self.trimmingASCIIWhitespace), !href.isEmpty,
+                  let resolvedURL = URL(string: href, relativeTo: authoredBaseURL)?.absoluteURL
+            else {
+                diagnostics.append(diagnostic("stylesheet の href を解決できません。", path: standardizedDocumentURL.path))
+                continue
+            }
+            guard Self.isLocalFile(resolvedURL) else {
                 diagnostics.append(
                     diagnostic(
                         "外部stylesheetはheadless source provenanceを読めません: \(resolvedURL.absoluteString)",
@@ -1100,13 +1308,25 @@ struct OpenGraphiteHTMLDocument {
                 sourceKind: kind,
                 source: source,
                 editable: editable,
-                atRules: atRules
+                atRules: atRules,
+                localLinkURL: resolvedURL,
+                shadowHostIndex: authored.shadowHostIndex
             )
         }
 
-        if let standardizedProjectURL,
-           let projectCSS,
-           !seenLocalURLs.contains(standardizedProjectURL.standardizedFileURL) {
+        // リンクのない暗黙の参照にも明示的な link と同じ読込範囲を適用する。
+        func needsFallback(_ url: URL) -> Bool {
+            guard !seenLocalURLs.contains(url) else { return false }
+            if Self.isURL(url, containedIn: allowedRoot) { return true }
+            if !diagnostics.contains(where: { $0.path == url.path }) {
+                diagnostics.append(diagnostic("stylesheetが許可root外を参照します: \(url.path)", path: url.path))
+            }
+            return false
+        }
+        if let standardizedProjectURL, standardizedProjectURL == companionURL {
+            diagnostics.append(diagnostic("共有 CSS と同名 CSS の保存先が重複しています。", path: companionURL.path))
+        }
+        if let standardizedProjectURL, needsFallback(standardizedProjectURL), let projectCSS {
             let fallback = OpenGraphiteCSSStylesheetSource(
                 sourceID: standardizedProjectURL.absoluteString,
                 sourceKind: "project",
@@ -1124,8 +1344,7 @@ struct OpenGraphiteHTMLDocument {
                 )
             }
         }
-        if let companionCSS,
-           !seenLocalURLs.contains(companionURL.standardizedFileURL) {
+        if companionURL != standardizedProjectURL, needsFallback(companionURL), let companionCSS {
             appendSource(
                 sourceID: companionURL.absoluteString,
                 sourceKind: "companion",
@@ -1161,7 +1380,92 @@ struct OpenGraphiteHTMLDocument {
         documentURL: String = "",
         isProjectRegisteredResource: Bool = false
     ) -> [OpenGraphiteAgentNode] {
-        let resolvedStylesheets = stylesheetSources ?? [
+        inspect(
+            companionCSS: companionCSS,
+            projectCSS: projectCSS,
+            stylesheetSources: stylesheetSources,
+            hasIncompleteCSSProvenance: hasIncompleteCSSProvenance,
+            activeMediaQueries: activeMediaQueries,
+            contract: contract,
+            documentURL: documentURL,
+            isProjectRegisteredResource: isProjectRegisteredResource
+        ).nodes
+    }
+
+    /// 論理名（日本語）: HTML解析結果
+    /// 概要: 同じDOM・カスケードに基づくノード、検証用タグ、編集先を保持します。
+    struct Inspection {
+        fileprivate let structure: InspectionStructure
+        let nodes: [OpenGraphiteAgentNode]
+        let tags: [OpenGraphiteHTMLTag]
+        let targets: (_ propertiesByInternalID: [String: [String]]) -> [String: [OpenGraphiteHTMLRenderingTarget]]
+    }
+
+    /// 論理名（日本語）: HTML原文に由来するノード情報
+    /// 概要: CSSやビューポートに依存しない位置、本文、参照先だけを前回の解析から引き継ぎます。
+    fileprivate struct InspectionStructure {
+        let documentURL: String
+        let records: OpenGraphiteHTMLDOMRecords
+        let source: OpenGraphiteHTMLSourceIndex
+        let locators: [OpenGraphiteNodeLocator]
+        let references: [(value: String, stability: OpenGraphiteNodeReferenceStability)]
+        let text: [String?]
+        let uniqueIndices: [String: Int]
+    }
+
+    /// 論理名（日本語）: HTML構造の解析関数
+    /// 処理概要: 文書の原文とURLだけで確定する値をまとめ、重複しない内部IDを索引に登録します。
+    ///
+    /// - Parameter documentURL: 参照IDを決める文書URL。
+    /// - Returns: CSSを適用する前の文書情報。
+    private func inspectionStructure(documentURL: String) -> InspectionStructure {
+        let records = domRecords()
+        let internalIDCounts = Dictionary(
+            grouping: records.compactMap { $0.tag.emptyNilAttribute(named: "data-og-internal-id") },
+            by: { $0 }
+        ).mapValues(\.count)
+        let source = OpenGraphiteHTMLSourceIndex(html: html, ranges: records.map {
+            OpenGraphiteHTMLTextElementRange(tag: $0.tag, contentEnd: $0.contentEnd, fullEnd: $0.fullEnd)
+        })
+        let locators = records.indices.map {
+            nodeLocator(for: $0, records: records, source: source, documentURL: documentURL)
+        }
+        let documentIdentity = Self.contentHash(documentURL.isEmpty ? html : documentURL)
+        let references = records.indices.map { index in
+            nodeReference(
+                documentIdentity: documentIdentity,
+                for: index,
+                records: records,
+                locator: locators[index],
+                internalIDCounts: internalIDCounts
+            )
+        }
+        var uniqueIndices: [String: Int] = [:]
+        for index in records.indices {
+            if let id = records[index].tag.attributeValue(named: "data-og-internal-id"),
+               !id.isEmpty, internalIDCounts[id] == 1 {
+                uniqueIndices[id] = index
+            }
+        }
+        return InspectionStructure(
+            documentURL: documentURL, records: records, source: source, locators: locators,
+            references: references,
+            text: records.indices.map { textContent(for: $0, records: records, source: source) },
+            uniqueIndices: uniqueIndices
+        )
+    }
+
+    /// 論理名（日本語）: 保存候補のスタイルシート列挙関数
+    /// 処理概要: ファイル参照を解決済みの一覧がない場合に、メモリ上の共有 CSS と同名 CSS を宣言順に並べます。
+    ///
+    /// - Parameters:
+    ///   - companionCSS: 同名 CSS の保存候補。
+    ///   - projectCSS: 共有 CSS の内容。
+    /// - Returns: 検証と編集で共通に使う CSS の一覧。
+    private static func localStylesheets(
+        companionCSS: OpenGraphiteCompanionCSSDocument?, projectCSS: String?
+    ) -> [OpenGraphiteCSSStylesheetSource] {
+        [
             projectCSS.map {
                 OpenGraphiteCSSStylesheetSource(
                     sourceID: "project-css",
@@ -1179,25 +1483,106 @@ struct OpenGraphiteHTMLDocument {
                 )
             }
         ].compactMap { $0 }
+    }
+
+    /// 論理名（日本語）: 検証用の CSS 宣言名取得関数
+    /// 処理概要: グラフと共通の照合・略記展開で、各開始タグに直接適用される契約上の宣言名を抽出します。
+    ///
+    /// - Parameters:
+    ///   - sources: 文書の参照順に解決した CSS。
+    ///   - companionCSS: 参照元の一覧を指定しない保存前検証で使う同名 CSS。
+    ///   - contract: 編集対象の宣言名を定義する契約。
+    /// - Returns: 開始タグ順に並べた宣言名。継承された値は含めません。
+    func validationCSSVariableNames(
+        sources: [OpenGraphiteCSSStylesheetSource]? = nil,
+        companionCSS: OpenGraphiteCompanionCSSDocument? = nil,
+        contract: OpenGraphiteContract
+    ) -> [[String]] {
+        let sources = sources ?? Self.localStylesheets(companionCSS: companionCSS, projectCSS: nil)
         let records = domRecords()
+        let projection = records.projection
+        let cascade = OpenGraphiteCSSSourceDocument.PreparedCascade(
+            OpenGraphiteCSSSourceDocument.parseStylesheets(sources), environment: .base
+        )
+        let known = contract.cssVariableSet
+        return records.indices.map { index in
+            var names = Set<String>()
+            if let projected = projection.projectedIndexBySourceIndex[index] {
+                let matching = cascade.matchingRules(for: projection.nodes[projected], in: projection)
+                names = cascade.authoredPropertyNames(matching: matching)
+            }
+            for inline in records[index].inlineDeclarations {
+                names.insert(inline.property)
+                for (name, _) in OpenGraphiteCSSSourceDocument.expandedProperties(for: inline.sourceDeclaration) {
+                    names.insert(name)
+                }
+            }
+            return names.filter { contract.isKnownCSSVariable($0, knownNames: known) }.sorted()
+        }
+    }
+
+    /// 論理名（日本語）: HTMLと編集先の一括解析関数
+    /// 処理概要: ノード一覧の構築時に、編集対象の宣言位置と実描画要素も同じ解析結果から取得します。
+    ///
+    /// - Parameters:
+    ///   - companionCSS: ページと同名のCSS。
+    ///   - projectCSS: プロジェクト共通CSS。
+    ///   - stylesheetSources: 参照順を解決済みのスタイルシート。
+    ///   - hasIncompleteCSSProvenance: 読み取れない出典の有無。
+    ///   - activeMediaQueries: 有効なメディア条件。
+    ///   - contract: 利用可能なプロパティの契約。
+    ///   - documentURL: ノード参照の基準URL。
+    ///   - isProjectRegisteredResource: プロジェクトに登録された文書かどうか。
+    ///   - previous: 同じURLに対する前回の解析結果。原文が完全に一致する場合だけ構造を再利用します。
+    /// - Returns: ノード一覧、検証用タグ、指定宣言の保存先を求める処理。
+    func inspect(
+        companionCSS: OpenGraphiteCompanionCSSDocument? = nil,
+        projectCSS: String? = nil,
+        stylesheetSources: [OpenGraphiteCSSStylesheetSource]? = nil,
+        hasIncompleteCSSProvenance: Bool = false,
+        activeMediaQueries: [String] = [],
+        contract: OpenGraphiteContract = .builtIn,
+        documentURL: String = "",
+        isProjectRegisteredResource: Bool = false,
+        previous: Inspection? = nil
+    ) -> Inspection {
+        let knownProperties = contract.cssVariableSet
+        var knownNames = knownProperties
+        var unknownNames = Set<String>()
+
+        /// 論理名（日本語）: 編集対象 CSS 判定関数
+        /// 処理概要: 文書で共通の名前集合と動的な契約パターンを参照します。
+        ///
+        /// - Parameter name: 宣言名。
+        /// - Returns: 契約上の編集対象なら true。
+        func isKnownProperty(_ name: String) -> Bool {
+            if knownNames.contains(name) { return true }
+            if unknownNames.contains(name) { return false }
+            if contract.isKnownCSSVariable(name, knownNames: knownProperties) {
+                knownNames.insert(name)
+                return true
+            }
+            unknownNames.insert(name)
+            return false
+        }
+        let resolvedStylesheets = stylesheetSources
+            ?? Self.localStylesheets(companionCSS: companionCSS, projectCSS: projectCSS)
+        let structure: InspectionStructure
+        if let cached = previous?.structure,
+           cached.documentURL.utf8.elementsEqual(documentURL.utf8),
+           cached.source.html.utf8.elementsEqual(html.utf8) {
+            structure = cached
+        } else {
+            structure = inspectionStructure(documentURL: documentURL)
+        }
+        let records = structure.records
         let companionCascadeTraces = cascadeTraces(
             for: records,
             stylesheetSources: resolvedStylesheets,
             environment: .inspection(activeMediaQueries: activeMediaQueries)
         )
-        let internalIDCounts = Dictionary(
-            grouping: records.compactMap { $0.tag.emptyNilAttribute(named: "data-og-internal-id") },
-            by: { $0 }
-        ).mapValues(\.count)
-        let locators = records.indices.map { nodeLocator(for: $0, records: records, documentURL: documentURL) }
-        let references = records.indices.map { index in
-            nodeReference(
-                for: index,
-                records: records,
-                locator: locators[index],
-                internalIDCounts: internalIDCounts
-            )
-        }
+        let source = structure.source
+        let references = structure.references
         let resolvedStyles = Dictionary(uniqueKeysWithValues: records.indices.map { index in
             (
                 index,
@@ -1219,38 +1604,26 @@ struct OpenGraphiteHTMLDocument {
             )
         })
         let projectResourceBoundaryIndices = isProjectRegisteredResource
-            ? projectResourceBoundaryIndices(in: records)
+            ? Set(projectResourceBoundaryIndices(in: records))
             : []
         let projectResourceRootIndex = projectResourceBoundaryIndices.count == 1
             ? projectResourceBoundaryIndices.first
             : nil
-        let textElementAtOffset = Dictionary(
-            uniqueKeysWithValues: records.map {
-                (
-                    $0.tag.range.lowerBound,
-                    OpenGraphiteHTMLTextElementRange(
-                        tag: $0.tag,
-                        contentEnd: $0.contentEnd,
-                        fullEnd: $0.fullEnd
-                    )
-                )
-            }
-        )
 
-        return records.indices.map { index in
+        let nodes = records.indices.map { index in
             let record = records[index]
             let tag = record.tag
             let id = tag.emptyNilAttribute(named: "data-og-id") ?? ""
             let internalID = tag.emptyNilAttribute(named: "data-og-internal-id") ?? ""
-            let inlineVariables = inlineStyleValues(for: tag, properties: nil).reduce(
+            let inlineVariables = inlineStyleValues(in: record.inlineDeclarations).reduce(
                 into: [String: String]()
             ) { result, entry in
-                guard contract.isKnownCSSVariable(entry.key) else { return }
+                guard isKnownProperty(entry.key) else { return }
                 result[entry.key] = entry.value.value
             }
             let companionTrace = companionCascadeTraces[index]
             let companionVariables = companionTrace?.authoredValues.filter {
-                contract.isKnownCSSVariable($0.key)
+                isKnownProperty($0.key)
             } ?? [:]
             let cssVariables = companionVariables.isEmpty
                 ? inlineVariables
@@ -1264,8 +1637,8 @@ struct OpenGraphiteHTMLDocument {
             let nodeHasIncompleteCSSProvenance = hasIncompleteCSSProvenance
                 || companionTrace?.incompleteProperties.isEmpty == false
             let cssResolvedValues = resolvedStandardValues.filter {
-                contract.isKnownCSSVariable($0.key)
-                    || $0.key.hasPrefix("--")
+                $0.key.hasPrefix("--")
+                    || isKnownProperty($0.key)
                     || $0.key == "content-visibility"
             }
 
@@ -1275,14 +1648,15 @@ struct OpenGraphiteHTMLDocument {
                 records: records,
                 resolvedStyles: resolvedStyles,
                 renderingTargets: renderingTargets,
-                projectResourceRootIndex: projectResourceRootIndex
+                projectResourceRootIndex: projectResourceRootIndex,
+                source: source
             )
             let capabilities = capabilities(
                 for: index,
                 records: records,
                 resolvedStyles: resolvedStyles,
                 evidence: capabilityEvidence,
-                projectResourceBoundaryIndices: Set(projectResourceBoundaryIndices)
+                projectResourceBoundaryIndices: projectResourceBoundaryIndices
             )
             let node = OpenGraphiteAgentNode(
                 id: id,
@@ -1290,7 +1664,7 @@ struct OpenGraphiteHTMLDocument {
                 reference: references[index].value,
                 annotationStatus: annotationStatus(for: tag),
                 referenceStability: references[index].stability,
-                locator: locators[index],
+                locator: structure.locators[index],
                 tagName: tag.tagName,
                 legacyTypeHint: tag.emptyNilAttribute(named: "data-og-type"),
                 capabilities: capabilities,
@@ -1307,15 +1681,26 @@ struct OpenGraphiteHTMLDocument {
                 depth: tag.depth,
                 parentID: nearestAnnotatedParentID(for: index, records: records),
                 parentReference: record.parentIndex.map { references[$0].value },
-                textContent: textContent(
-                    for: index,
-                    records: records,
-                    elementAtOffset: textElementAtOffset
-                ),
-                attributes: tag.attributeDictionary
+                textContent: structure.text[index],
+                attributes: record.element.attributes
             )
 
             return node
+        }
+        return Inspection(structure: structure, nodes: nodes, tags: records.map(\.tag)) { propertiesByID in
+            var targets: [String: [OpenGraphiteHTMLRenderingTarget]] = [:]
+            for (id, properties) in propertiesByID {
+                guard let index = structure.uniqueIndices[id] else { continue }
+                var requested = resolvedRenderingTargets[index] ?? []
+                if !properties.isEmpty {
+                    requested.append(self.renderingTarget(
+                        kind: "self", properties: properties, targetIndex: index, wrapperIndex: index,
+                        records: records, cascadeTraces: companionCascadeTraces
+                    ))
+                }
+                targets[id] = requested
+            }
+            return targets
         }
     }
 
@@ -1337,26 +1722,7 @@ struct OpenGraphiteHTMLDocument {
         }
         guard matches.count == 1, let targetIndex = matches.first else { return nil }
 
-        let projectResourceRootIndex: Int?
-        if isProjectRegisteredResource {
-            let bodyIndex = elements.indices.first { elements[$0].tag.tagName == "body" }
-            let candidates: [Int]
-            if let bodyIndex {
-                candidates = elements.indices.filter {
-                    elements[$0].parentIndex == bodyIndex
-                        && Self.isProjectResourceRootCandidate(elements[$0].tag)
-                }
-            } else {
-                let htmlIndex = elements.indices.first { elements[$0].tag.tagName == "html" }
-                candidates = elements.indices.filter { index in
-                    guard Self.isProjectResourceRootCandidate(elements[index].tag) else { return false }
-                    return elements[index].parentIndex == htmlIndex || elements[index].parentIndex == nil
-                }
-            }
-            projectResourceRootIndex = candidates.count == 1 ? candidates.first : nil
-        } else {
-            projectResourceRootIndex = nil
-        }
+        let projectResourceRootIndex = isProjectRegisteredResource ? singleResourceRoot(in: elements) : nil
 
         let tag = elements[targetIndex].tag
         return OpenGraphiteHTMLReferenceTarget(
@@ -1366,6 +1732,43 @@ struct OpenGraphiteHTMLDocument {
             depth: tag.depth,
             isProjectResourceRoot: targetIndex == projectResourceRootIndex
         )
+    }
+
+    /// 論理名（日本語）: 言語別書体の対象タグ選択関数
+    /// 処理概要: HTML の親子関係のみで正本グラフと同じ root を選び、曖昧な場合は深さ、内部 ID の順で決定します。
+    ///
+    /// - Returns: 書体の基準タグ。要素がなければ `nil`。
+    func localeTypographyRootTag() -> OpenGraphiteHTMLTag? {
+        let elements = parsedElements()
+        if let index = singleResourceRoot(in: elements) { return elements[index].tag }
+        return elements.lazy.map(\.tag).min { lhs, rhs in
+            if lhs.depth != rhs.depth { return lhs.depth < rhs.depth }
+            return (lhs.emptyNilAttribute(named: "data-og-internal-id") ?? "")
+                < (rhs.emptyNilAttribute(named: "data-og-internal-id") ?? "")
+        }
+    }
+
+    /// 論理名（日本語）: 単一ルート解決関数
+    /// 処理概要: 明示または暗黙の body 直下で操作対象が一つに決まる場合のみ、その位置を返します。
+    ///
+    /// - Parameter elements: 開始タグ順に並んだ要素。
+    /// - Returns: 該当する要素の添字。
+    private func singleResourceRoot(in elements: [OpenGraphiteHTMLParsedElement]) -> Int? {
+        let bodyIndex = elements.indices.first { elements[$0].tag.tagName == "body" }
+        let candidates: [Int]
+        if let bodyIndex {
+            candidates = elements.indices.filter {
+                elements[$0].parentIndex == bodyIndex
+                    && Self.isProjectResourceRootCandidate(elements[$0].tag)
+            }
+        } else {
+            let htmlIndex = elements.indices.first { elements[$0].tag.tagName == "html" }
+            candidates = elements.indices.filter { index in
+                guard Self.isProjectResourceRootCandidate(elements[index].tag) else { return false }
+                return elements[index].parentIndex == htmlIndex || elements[index].parentIndex == nil
+            }
+        }
+        return candidates.count == 1 ? candidates.first : nil
     }
 
     /// 論理名（日本語）: 実描画target解決関数
@@ -1501,60 +1904,56 @@ struct OpenGraphiteHTMLDocument {
         )
     }
 
-    /// 論理名（日本語）: Inline実描画CSS宣言更新関数
-    /// 処理概要: inline styleがcascade winnerの場合に対象value rangeだけを置換し、HTML上unsafeになるunquoted属性だけをquote化して他のtriviaと宣言を保持します。
+    /// 論理名（日本語）: インライン宣言の一括更新関数
+    /// 処理概要: 保存元の解析で得た各宣言の範囲を使用します。引用符なしのstyle属性に
+    /// 空白などが加わる場合だけ属性値を囲み、元からある引用符やコメントを保持します。
     ///
-    /// - Parameters:
-    ///   - property: 更新する標準CSS property。
-    ///   - value: CSS値。空の場合は対象declarationだけを削除。
-    ///   - target: 解決済み実描画target。
-    /// - Returns: 最小差分で更新したHTML mutation。
-    func settingInlineRenderingStyleProperty(
-        _ property: String,
-        value: String,
-        target: OpenGraphiteHTMLRenderingTarget
+    /// - Parameter edits: 対象の開始タグ、勝者の宣言、新しい値の組。空の値は削除。
+    /// - Returns: 更新候補のHTML。出典が対象のstyle属性外なら更新せず診断を返します。
+    func settingInlineRenderingStyles(
+        _ edits: [(tag: OpenGraphiteHTMLTag, declaration: OpenGraphiteCSSSourceDeclaration, value: String)]
     ) -> OpenGraphiteHTMLMutationResult {
-        let normalizedProperty = property.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard let declaration = inlineStyleValues(
-            for: target.tag,
-            properties: [normalizedProperty]
-        )[normalizedProperty]
-        else {
-            return .failure(
-                html: html,
-                diagnostic: OpenGraphiteDiagnostic(
-                    severity: .error,
-                    code: "missing-inline-style-declaration",
-                    message: "\(normalizedProperty) のinline source declarationを解決できません。",
-                    path: nil,
-                    nodeID: nil
-                )
+        let groups = Dictionary(grouping: edits, by: { $0.tag.range.lowerBound })
+        var patches: [(Range<Int>, String)] = []
+        var cursor = html.startIndex
+        var offset = 0
+        for start in groups.keys.sorted() {
+            guard let group = groups[start], var tag = group.first?.tag else { continue }
+            cursor = html.index(cursor, offsetBy: start - offset)
+            offset = start
+            let end = html.index(cursor, offsetBy: tag.range.count)
+            let opening = OpenGraphiteHTMLDocument(html: String(html[cursor..<end]))
+            tag.range = 0..<tag.range.count
+            guard let style = opening.styleAttributeValueRange(for: tag),
+                  group.allSatisfy({ edit in
+                      style.lowerBound <= edit.declaration.range.lowerBound - start
+                          && edit.declaration.range.upperBound - start <= style.upperBound
+                  }) else {
+                return .failure(html: html, diagnostic: OpenGraphiteDiagnostic(
+                    severity: .error, code: "missing-inline-style-declaration",
+                    message: "inline styleの保存先を特定できません。", path: nil,
+                    nodeID: tag.attributeValue(named: "data-og-internal-id")
+                ))
+            }
+            var values: [(Range<Int>, String)] = []
+            let lower = start + style.lowerBound
+            for edit in group {
+                let range = edit.value.isEmpty ? edit.declaration.range : edit.declaration.valueRange
+                values.append(((range.lowerBound - lower)..<(range.upperBound - lower),
+                               Self.escapeAdoptionAttributeValue(edit.value)))
+            }
+            var raw = OpenGraphiteCSSSourceDocument.replacingValues(
+                in: opening.html.substring(style), changes: values
             )
+            if opening.styleAttributeQuote(for: tag, valueRange: style) == nil,
+               group.contains(where: { !$0.value.isEmpty }), !Self.isSafeUnquotedAttributeValue(raw) {
+                raw = "\"\(raw)\""
+            }
+            patches.append((lower..<(start + style.upperBound), raw))
         }
-        var updatedHTML = html
-        let normalizedValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        if normalizedValue.isEmpty {
-            updatedHTML.replaceRange(declaration.declarationRange, with: "")
-        } else if let styleRange = styleAttributeValueRange(for: target.tag),
-                  styleAttributeQuote(for: target.tag, valueRange: styleRange) == nil {
-            var rawStyle = html.substring(styleRange)
-            let localLower = declaration.valueRange.lowerBound - styleRange.lowerBound
-            let localUpper = declaration.valueRange.upperBound - styleRange.lowerBound
-            rawStyle.replaceRange(
-                localLower..<localUpper,
-                with: Self.escapeAdoptionAttributeValue(normalizedValue)
-            )
-            updatedHTML.replaceRange(
-                styleRange,
-                with: Self.isSafeUnquotedAttributeValue(rawStyle) ? rawStyle : "\"\(rawStyle)\""
-            )
-        } else {
-            updatedHTML.replaceRange(
-                declaration.valueRange,
-                with: Self.escapeAdoptionAttributeValue(normalizedValue)
-            )
-        }
-        return OpenGraphiteHTMLMutationResult(html: updatedHTML, diagnostics: [])
+        return OpenGraphiteHTMLMutationResult(
+            html: OpenGraphiteCSSSourceDocument.replacingValues(in: html, changes: patches), diagnostics: []
+        )
     }
 
     /// 論理名（日本語）: script参照抽出関数
@@ -2766,11 +3165,69 @@ struct OpenGraphiteHTMLDocument {
         parsedElements().map(\.tag)
     }
 
-    /// authored開始tagをHTMLのimplied end tag規則とともに走査し、親関係とsource範囲を一度に確定します。
+    /// 論理名（日本語）: HTML構文の読み取り結果
+    /// 概要: 原文だけで決まる開始タグ、親子関係、要素境界を共有します。
+    private final class ParsedHTML {
+        let elements: [OpenGraphiteHTMLParsedElement]
+
+        /// 論理名（日本語）: テンプレートのCSS適用範囲解決関数
+        /// 処理概要: runtime と同じくコンポーネント直下の先頭 template をホストに結び、文書内の別の定義と分離します。
+        ///
+        /// - Parameter elements: 開始タグ順の HTML 要素。
+        init(_ elements: [OpenGraphiteHTMLParsedElement]) {
+            guard elements.contains(where: { $0.tag.tagName == "template" }) else {
+                self.elements = elements
+                return
+            }
+            var scoped = elements
+            var templates: [Int: Int] = [:]
+            var hosts = Set<Int>()
+            for index in scoped.indices {
+                guard let parent = scoped[index].parentIndex else { continue }
+                scoped[index].shadowHostIndex = templates[parent] ?? scoped[parent].shadowHostIndex
+                let tag = scoped[index].tag
+                guard tag.tagName == "template" else { continue }
+                let host = scoped[parent].tag
+                let isMaster = host.tagName.contains("-") && host.tagName != "og-instance"
+                    && host.emptyNilAttribute(named: "data-og-component") != nil
+                let mode = tag.attributeValue(named: "shadowrootmode")?.lowercased()
+                if (isMaster || mode == "open" || mode == "closed"), hosts.insert(parent).inserted {
+                    templates[index] = parent
+                }
+            }
+            self.elements = scoped
+        }
+    }
+
+    private static let parsedHTMLCache: NSCache<NSData, ParsedHTML> = {
+        let cache = NSCache<NSData, ParsedHTML>()
+        cache.countLimit = 16
+        cache.totalCostLimit = 2 * 1024 * 1024
+        return cache
+    }()
+
+    /// 論理名（日本語）: HTML要素解析関数
+    /// 処理概要: 出典検証、ノード構築、Inspectorで原文が一致するときだけ解析結果を共用します。
+    ///
+    /// - Returns: 原文順のHTML要素。
     private func parsedElements() -> [OpenGraphiteHTMLParsedElement] {
+        let key = Data(html.utf8) as NSData
+        if let cached = Self.parsedHTMLCache.object(forKey: key) { return cached.elements }
+        let parsed = ParsedHTML(parseElements())
+        Self.parsedHTMLCache.setObject(parsed, forKey: key, cost: key.length)
+        return parsed.elements
+    }
+
+    /// 論理名（日本語）: HTML構文走査関数
+    /// 処理概要: 開始タグ、明示または暗黙の終了タグ、親要素の関係を原文から読み取ります。
+    ///
+    /// - Returns: 原文順のHTML要素。
+    private func parseElements() -> [OpenGraphiteHTMLParsedElement] {
         var elements: [OpenGraphiteHTMLParsedElement] = []
         var stack: [Int] = []
         var index = html.startIndex
+        var lastIndex = index
+        var lastOffset = 0
 
         while let openIndex = html[index...].firstIndex(of: "<") {
             if html[openIndex...].hasPrefix("<!--") {
@@ -2798,8 +3255,10 @@ struct OpenGraphiteHTMLDocument {
             let inner = String(html[afterOpen..<closeIndex])
             let trimmed = Self.trimmingASCIIWhitespace(inner)
             let afterClose = html.index(after: closeIndex)
-            let openOffset = html.distance(from: html.startIndex, to: openIndex)
-            let afterCloseOffset = html.distance(from: html.startIndex, to: afterClose)
+            let openOffset = lastOffset + html.distance(from: lastIndex, to: openIndex)
+            let afterCloseOffset = openOffset + html.distance(from: openIndex, to: afterClose)
+            lastIndex = afterClose
+            lastOffset = afterCloseOffset
 
             if trimmed.hasPrefix("/") {
                 let closingName = tagName(fromClosingTag: trimmed)
@@ -2875,12 +3334,12 @@ struct OpenGraphiteHTMLDocument {
                     index = html.endIndex
                 } else {
                     if let rawTextRange = rawTextClosingRange(tagName: tagName, from: afterClose) {
-                        elements[elementIndex].contentEnd = html.distance(
-                            from: html.startIndex,
+                        elements[elementIndex].contentEnd = afterCloseOffset + html.distance(
+                            from: afterClose,
                             to: rawTextRange.lowerBound
                         )
-                        elements[elementIndex].fullEnd = html.distance(
-                            from: html.startIndex,
+                        elements[elementIndex].fullEnd = afterCloseOffset + html.distance(
+                            from: afterClose,
                             to: rawTextRange.upperBound
                         )
                         index = rawTextRange.upperBound
@@ -4065,7 +4524,7 @@ struct OpenGraphiteHTMLDocument {
         for tag in parsedTags().reversed() {
             let document = OpenGraphiteHTMLDocument(html: result)
             let properties = Set(
-                document.inlineStyleValues(for: tag, properties: nil).keys.filter {
+                document.inlineStyleValues(in: document.inlineStyleValueList(for: tag)).keys.filter {
                     contract.isKnownCSSVariable($0)
                 }
             )
@@ -4075,14 +4534,26 @@ struct OpenGraphiteHTMLDocument {
         return result
     }
 
-    /// annotationのない要素も含むDOM索引を構築し、selector照合と安全なrelative path生成に使います。
-    private func domRecords() -> [OpenGraphiteHTMLDOMRecord] {
+    /// 論理名（日本語）: DOM索引作成関数
+    /// 処理概要: 注釈のない要素も含め、階層、兄弟の順序、インライン宣言を索引化します。
+    /// - Returns: 原文順のレコードとセレクター照合用のDOM。
+    private func domRecords() -> OpenGraphiteHTMLDOMRecords {
         let parsedElements = parsedElements()
         var records: [OpenGraphiteHTMLDOMRecord] = []
         var siblingPositions: [String: Int] = [:]
+        var cursor = html.startIndex
+        var offset = 0
 
         for parsedElement in parsedElements {
             let tag = parsedElement.tag
+            // 開始タグの位置を前から辿り、インライン宣言をカスケードと各ノードの表示で共有する。
+            var inlineDeclarations: [OpenGraphiteHTMLInlineStyleValue] = []
+            if tag.attributeValue(named: "style") != nil {
+                cursor = html.index(cursor, offsetBy: tag.range.lowerBound - offset)
+                offset = tag.range.lowerBound
+                let end = html.index(cursor, offsetBy: tag.range.count)
+                inlineDeclarations = inlineStyleValueList(for: tag, openingTag: String(html[cursor..<end]))
+            }
             let parentIndex = parsedElement.parentIndex
             let siblingKey = "\(parentIndex ?? -1)|\(tag.tagName)"
             let typeIndex = (siblingPositions[siblingKey] ?? 0) + 1
@@ -4105,17 +4576,30 @@ struct OpenGraphiteHTMLDocument {
                     tag: tag,
                     element: element,
                     cssElement: element,
+                    inlineDeclarations: inlineDeclarations,
                     parentIndex: parentIndex,
                     siblingTypeCount: 1,
+                    subtreeEnd: records.count + 1,
                     contentEnd: parsedElement.contentEnd,
                     fullEnd: parsedElement.fullEnd
                 )
             )
         }
 
+        // 開始タグは先行順。逆走査で各部分木の終端を親へ伝え、直接の子を記録する。
+        for index in records.indices.reversed() {
+            guard let parent = records[index].parentIndex else { continue }
+            let end = records[index].subtreeEnd
+            records[parent].subtreeEnd = max(records[parent].subtreeEnd, end)
+            records[parent].childIndices.append(index)
+        }
+
         let cssProjection = OpenGraphiteCSSDOMProjection.browserDocument(
-            from: records.map {
-                OpenGraphiteCSSDOMSourceNode(element: $0.element, parentIndex: $0.parentIndex)
+            from: records.enumerated().map { index, record in
+                OpenGraphiteCSSDOMSourceNode(
+                    element: record.element, parentIndex: record.parentIndex,
+                    shadowHostIndex: parsedElements[index].shadowHostIndex
+                )
             }
         )
         for index in records.indices {
@@ -4124,14 +4608,11 @@ struct OpenGraphiteHTMLDocument {
             }
         }
 
-        let totals = Dictionary(grouping: records.indices) { index in
-            "\(records[index].parentIndex ?? -1)|\(records[index].tag.tagName)"
-        }.mapValues(\.count)
         for index in records.indices {
             let key = "\(records[index].parentIndex ?? -1)|\(records[index].tag.tagName)"
-            records[index].siblingTypeCount = totals[key] ?? 1
+            records[index].siblingTypeCount = siblingPositions[key] ?? 1
         }
-        return records
+        return OpenGraphiteHTMLDOMRecords(records, projection: cssProjection)
     }
 
     /// optional identity annotationの充足状態を返します。
@@ -4152,7 +4633,7 @@ struct OpenGraphiteHTMLDocument {
     ///
     /// - Parameter records: authored DOM親関係を保持するrecord一覧。
     /// - Returns: authored body相当直下のresource境界index。1件の場合だけ呼び出し側がroot evidenceにします。
-    private func projectResourceBoundaryIndices(in records: [OpenGraphiteHTMLDOMRecord]) -> [Int] {
+    private func projectResourceBoundaryIndices(in records: OpenGraphiteHTMLDOMRecords) -> [Int] {
         let bodyIndex = records.indices.first { records[$0].tag.tagName == "body" }
         let candidates: [Int]
         if let bodyIndex {
@@ -4188,10 +4669,11 @@ struct OpenGraphiteHTMLDocument {
     /// - Returns: capability setを説明するevidence。
     private func capabilityEvidence(
         for index: Int,
-        records: [OpenGraphiteHTMLDOMRecord],
+        records: OpenGraphiteHTMLDOMRecords,
         resolvedStyles: [Int: [String: String]],
         renderingTargets: [OpenGraphiteHTMLRenderingTarget],
-        projectResourceRootIndex: Int?
+        projectResourceRootIndex: Int?,
+        source: OpenGraphiteHTMLSourceIndex
     ) -> OpenGraphiteNodeCapabilityEvidence {
         let tag = records[index].tag
         let ariaRole = Self.semanticARIARole(tag.attributeValue(named: "role"))
@@ -4199,9 +4681,7 @@ struct OpenGraphiteHTMLDocument {
         let isLink = ((tag.tagName == "a" || tag.tagName == "area")
             && tag.attributes.contains { $0.name.caseInsensitiveCompare("href") == .orderedSame })
             || ariaRole == "link"
-        let subtreeIndices = records.indices.filter {
-            $0 == index || isAuthoredDescendant($0, of: index, records: records)
-        }
+        let subtreeIndices = index..<records[index].subtreeEnd
         let hasMediaContent = subtreeIndices.contains {
             Self.mediaElementNames.contains(records[$0].tag.tagName)
         } || renderingTargets.contains { $0.value.kind == "media" }
@@ -4223,28 +4703,14 @@ struct OpenGraphiteHTMLDocument {
             isCustomElement: Self.isValidCustomElementName(tag.tagName)
                 || Self.isValidCustomElementName(tag.emptyNilAttribute(named: "is") ?? ""),
             isLink: isLink,
-            hasDirectText: hasDirectTextContent(for: index, records: records),
-            hasElementChildren: records.contains { $0.parentIndex == index },
+            hasDirectText: hasDirectTextContent(for: index, records: records, source: source),
+            hasElementChildren: !records[index].childIndices.isEmpty,
             hasMediaContent: hasMediaContent,
             hasSVGContent: hasSVGContent,
             hasMaskContent: hasMaskContent,
             ariaRole: ariaRole,
             resolvedDisplay: resolvedStyles[index]?["display"]
         )
-    }
-
-    /// authored parent chainだけをたどり、対象recordが指定ancestorのsubtreeに属するかを返します。
-    private func isAuthoredDescendant(
-        _ candidateIndex: Int,
-        of ancestorIndex: Int,
-        records: [OpenGraphiteHTMLDOMRecord]
-    ) -> Bool {
-        var cursor = records[candidateIndex].parentIndex
-        while let current = cursor {
-            if current == ancestorIndex { return true }
-            cursor = records[current].parentIndex
-        }
-        return false
     }
 
     /// 論理名（日本語）: ノード操作能力導出関数
@@ -4259,7 +4725,7 @@ struct OpenGraphiteHTMLDocument {
     /// - Returns: mutation authorizationへ使うoperation capability配列。
     private func capabilities(
         for index: Int,
-        records: [OpenGraphiteHTMLDOMRecord],
+        records: OpenGraphiteHTMLDOMRecords,
         resolvedStyles: [Int: [String: String]],
         evidence: OpenGraphiteNodeCapabilityEvidence,
         projectResourceBoundaryIndices: Set<Int>
@@ -4398,7 +4864,7 @@ struct OpenGraphiteHTMLDocument {
     /// Authored ancestor chainをHTML/SVG/MathML namespaceへ投影し、foreignObject integration pointだけHTMLへ復帰させます。
     private func isHTMLNamespace(
         for index: Int,
-        records: [OpenGraphiteHTMLDOMRecord]
+        records: OpenGraphiteHTMLDOMRecords
     ) -> Bool {
         var path: [Int] = []
         var cursor: Int? = index
@@ -4490,7 +4956,7 @@ struct OpenGraphiteHTMLDocument {
     /// authored parent chainからHTML contenteditable継承状態を解決します。
     private func isEffectivelyContentEditable(
         _ index: Int,
-        records: [OpenGraphiteHTMLDOMRecord]
+        records: OpenGraphiteHTMLDOMRecords
     ) -> Bool {
         var cursor: Int? = index
         while let current = cursor {
@@ -4512,25 +4978,24 @@ struct OpenGraphiteHTMLDocument {
     /// direct child element範囲を除いたsource本文にtext nodeが存在するかを判定します。
     private func hasDirectTextContent(
         for index: Int,
-        records: [OpenGraphiteHTMLDOMRecord]
+        records: OpenGraphiteHTMLDOMRecords,
+        source: OpenGraphiteHTMLSourceIndex
     ) -> Bool {
         guard let containerElement = element(for: records[index]), !containerElement.contentRange.isEmpty else {
             return false
         }
-        let childRanges = records.indices
-            .filter { records[$0].parentIndex == index }
+        let childRanges = records[index].childIndices.reversed()
             .compactMap { element(for: records[$0])?.fullRange }
-            .sorted { $0.lowerBound < $1.lowerBound }
         var cursor = containerElement.contentRange.lowerBound
         var directSource = ""
         for childRange in childRanges where childRange.lowerBound < containerElement.contentRange.upperBound {
             if cursor < childRange.lowerBound {
-                directSource += html.substring(cursor..<min(childRange.lowerBound, containerElement.contentRange.upperBound))
+                directSource += source[cursor..<min(childRange.lowerBound, containerElement.contentRange.upperBound)]
             }
             cursor = max(cursor, min(childRange.upperBound, containerElement.contentRange.upperBound))
         }
         if cursor < containerElement.contentRange.upperBound {
-            directSource += html.substring(cursor..<containerElement.contentRange.upperBound)
+            directSource += source[cursor..<containerElement.contentRange.upperBound]
         }
         return Self.containsDirectTextToken(directSource)
     }
@@ -4566,12 +5031,13 @@ struct OpenGraphiteHTMLDocument {
     /// annotationに依存せず標準ID、DOM path、source range、content hashを組み合わせたlocatorを返します。
     private func nodeLocator(
         for index: Int,
-        records: [OpenGraphiteHTMLDOMRecord],
+        records: OpenGraphiteHTMLDOMRecords,
+        source: OpenGraphiteHTMLSourceIndex,
         documentURL: String
     ) -> OpenGraphiteNodeLocator {
         let record = records[index]
         let sourceRange = element(for: record)?.fullRange ?? record.tag.range
-        let sourceHTML = html.substring(sourceRange)
+        let sourceHTML = source[sourceRange]
         let selector = uniqueStandardIDSelector(for: index, records: records)
             ?? uniqueAuthoredSelector(for: index, records: records)
             ?? uniqueAnnotationSelector(for: index, records: records)
@@ -4586,14 +5052,12 @@ struct OpenGraphiteHTMLDocument {
 
     /// 一意なinternal IDがある場合はstable、ない場合はsource revision scoped referenceを生成します。
     private func nodeReference(
+        documentIdentity: String,
         for index: Int,
-        records: [OpenGraphiteHTMLDOMRecord],
+        records: OpenGraphiteHTMLDOMRecords,
         locator: OpenGraphiteNodeLocator,
         internalIDCounts: [String: Int]
     ) -> (value: String, stability: OpenGraphiteNodeReferenceStability) {
-        let documentIdentity = locator.documentURL.isEmpty
-            ? Self.contentHash(html)
-            : Self.contentHash(locator.documentURL)
         if let internalID = records[index].tag.emptyNilAttribute(named: "data-og-internal-id"),
            internalIDCounts[internalID] == 1,
            !records[index].tag.containsUnresolvedHTMLCharacterReference(
@@ -4604,14 +5068,17 @@ struct OpenGraphiteHTMLDocument {
                 .stable
             )
         }
-        return (revisionScopedReference(locator: locator), .session)
+        return (revisionScopedReference(locator: locator, documentIdentity: documentIdentity), .session)
     }
 
-    /// annotation有無に関係なくsource revisionを照合するinspection用graph session referenceを生成します。
-    private func revisionScopedReference(locator: OpenGraphiteNodeLocator) -> String {
-        let documentIdentity = locator.documentURL.isEmpty
-            ? Self.contentHash(html)
-            : Self.contentHash(locator.documentURL)
+    /// 論理名（日本語）: 文書リビジョンに基づく参照作成関数
+    /// 処理概要: 文書とDOM位置と原文から、現在の内容に限り有効な参照を作成します。
+    /// - Parameters:
+    ///   - locator: 要素の出典と位置。
+    ///   - documentIdentity: 文書の識別値。省略時にはURLまたはHTMLから算出します。
+    /// - Returns: 検査用のセッション参照。
+    private func revisionScopedReference(locator: OpenGraphiteNodeLocator, documentIdentity: String? = nil) -> String {
+        let documentIdentity = documentIdentity ?? Self.contentHash(locator.documentURL.isEmpty ? html : locator.documentURL)
         return "ogref-session:node:\(documentIdentity):\(Self.contentHash(locator.domPath)):\(locator.sourceRange.start)-\(locator.sourceRange.end):\(locator.contentHash)"
     }
 
@@ -4634,8 +5101,13 @@ struct OpenGraphiteHTMLDocument {
         return "ogref-session:adoption:\(documentIdentity):\(Self.contentHash(locator.domPath)):\(locator.sourceRange.start)-\(locator.sourceRange.end):\(locator.contentHash):\(Self.contentHash(proposalSeed))"
     }
 
-    /// tag名と`:nth-of-type()`を全階層へ付けた一意なDOM pathを返します。
-    private func domPath(for index: Int, records: [OpenGraphiteHTMLDOMRecord]) -> String {
+    /// 論理名（日本語）: DOMパス作成関数
+    /// 処理概要: タグ名と同じタグの中での順序を祖先から対象まで連結します。
+    /// - Parameters:
+    ///   - index: 対象要素の位置。
+    ///   - records: 原文順のDOM索引。
+    /// - Returns: 要素を一意に特定するパス。
+    private func domPath(for index: Int, records: OpenGraphiteHTMLDOMRecords) -> String {
         var segments: [String] = []
         var cursor: Int? = index
         while let current = cursor {
@@ -4650,7 +5122,7 @@ struct OpenGraphiteHTMLDocument {
     private func isDescendant(
         _ index: Int,
         of ancestorIndex: Int,
-        records: [OpenGraphiteHTMLDOMRecord]
+        records: OpenGraphiteHTMLDOMRecords
     ) -> Bool {
         var cursor = records[index].parentIndex
         while let current = cursor {
@@ -4969,7 +5441,7 @@ struct OpenGraphiteHTMLDocument {
 
     /// DOM順に親のresolved値を渡し、custom propertyと継承を含むcascade traceを構築します。
     private func cascadeTraces(
-        for records: [OpenGraphiteHTMLDOMRecord],
+        for records: OpenGraphiteHTMLDOMRecords,
         sourceDocument: OpenGraphiteCSSSourceDocument?,
         environment: OpenGraphiteCSSCascadeEnvironment = .base
     ) -> [Int: OpenGraphiteCSSCascadeTrace] {
@@ -4997,7 +5469,7 @@ struct OpenGraphiteHTMLDocument {
 
     /// 独立stylesheet境界とsource originを保ってDOM順にcascade traceを構築します。
     private func cascadeTraces(
-        for records: [OpenGraphiteHTMLDOMRecord],
+        for records: OpenGraphiteHTMLDOMRecords,
         stylesheetSources: [OpenGraphiteCSSStylesheetSource],
         environment: OpenGraphiteCSSCascadeEnvironment = .base
     ) -> [Int: OpenGraphiteCSSCascadeTrace] {
@@ -5017,49 +5489,59 @@ struct OpenGraphiteHTMLDocument {
     ///   - environment: active media condition集合。
     /// - Returns: authored record indexごとのcascade trace。
     private func cascadeTraces(
-        for records: [OpenGraphiteHTMLDOMRecord],
+        for records: OpenGraphiteHTMLDOMRecords,
         parsedStylesheets: [OpenGraphiteCSSParsedStylesheetSource],
         environment: OpenGraphiteCSSCascadeEnvironment = .base
     ) -> [Int: OpenGraphiteCSSCascadeTrace] {
-        let projection = OpenGraphiteCSSDOMProjection.browserDocument(
-            from: records.map {
-                OpenGraphiteCSSDOMSourceNode(element: $0.element, parentIndex: $0.parentIndex)
-            }
-        )
+        let projection = records.projection
+        let cascade = OpenGraphiteCSSSourceDocument.PreparedCascade(parsedStylesheets, environment: environment)
+        // 同じ親の下で適用ルールが等しく、inline宣言もない要素は継承元と宣言の出典が一致する。
+        var siblingTraces: [Int: [[Int]: OpenGraphiteCSSCascadeTrace]] = [:]
         var projectedTraces: [Int: OpenGraphiteCSSCascadeTrace] = [:]
         var sourceTraces: [Int: OpenGraphiteCSSCascadeTrace] = [:]
-        for projectedIndex in projection.nodes.indices {
+        for position in projection.nodes.indices {
+            let projectedIndex = projection.inheritanceOrder?[position] ?? position
             let projectedNode = projection.nodes[projectedIndex]
-            let inheritedValues = projectedNode.parentIndex.flatMap {
+            let inheritedValues = projectedNode.inheritanceParentIndex.flatMap {
                 projectedTraces[$0]?.resolvedValues
             } ?? [:]
-            var trace = OpenGraphiteCSSSourceDocument.cascadeTrace(
-                for: projectedNode.element,
-                parsedStylesheets: parsedStylesheets,
-                inheritedValues: inheritedValues,
-                environment: environment
-            )
+            let matching = cascade.matchingRules(for: projectedNode, in: projection)
+            let canShare = projectedNode.element.attributes["style"] == nil
+            if canShare, let parent = projectedNode.inheritanceParentIndex,
+               let cached = siblingTraces[parent]?[matching] {
+                projectedTraces[projectedIndex] = cached
+                if let index = projectedNode.sourceIndex { sourceTraces[index] = cached }
+                continue
+            }
+            var trace = cascade.trace(matching: matching, inheritedValues: inheritedValues)
             if let sourceIndex = projectedNode.sourceIndex {
                 mergeInlineStyle(
-                    for: records[sourceIndex].tag,
+                    records[sourceIndex].inlineDeclarations,
                     into: &trace,
                     inheritedValues: inheritedValues
                 )
             }
-            if let parentIndex = projectedNode.parentIndex,
+            if let parentIndex = projectedNode.inheritanceParentIndex,
                let parentTrace = projectedTraces[parentIndex] {
                 for (property, parentCandidates) in parentTrace.candidates
                 where OpenGraphiteCSSSourceDocument.isInheritedProperty(property)
                     && trace.candidates[property] == nil {
-                    trace.candidates[property] = parentCandidates.map { provenance in
-                        var provenance = provenance
-                        provenance.inherited = true
-                        return provenance
+                    if parentCandidates.first?.inherited == true {
+                        trace.candidates[property] = parentCandidates
+                    } else {
+                        trace.candidates[property] = parentCandidates.map { provenance in
+                            var provenance = provenance
+                            provenance.inherited = true
+                            return provenance
+                        }
                     }
                 }
             }
             if let sourceIndex = projectedNode.sourceIndex {
                 sourceTraces[sourceIndex] = trace
+            }
+            if canShare, let parent = projectedNode.inheritanceParentIndex, projectedNode.element.childCount > 1 {
+                siblingTraces[parent, default: [:]][matching] = trace
             }
             projectedTraces[projectedIndex] = trace
         }
@@ -5076,7 +5558,7 @@ struct OpenGraphiteHTMLDocument {
     /// - Returns: sourceを書き換えずにlayout・visibility inspectionへ使うresolved標準CSS値。
     private func resolvedStandardStyle(
         for index: Int,
-        records: [OpenGraphiteHTMLDOMRecord],
+        records: OpenGraphiteHTMLDOMRecords,
         trace: OpenGraphiteCSSCascadeTrace?
     ) -> [String: String] {
         let tag = records[index].tag
@@ -5117,7 +5599,7 @@ struct OpenGraphiteHTMLDocument {
     /// HTML要素のtag・属性・親/sibling文脈に対応するUA既定displayをsourceへ保存せず返します。
     private func defaultDisplay(
         for index: Int,
-        records: [OpenGraphiteHTMLDOMRecord]
+        records: OpenGraphiteHTMLDOMRecords
     ) -> String {
         let tag = records[index].tag
         switch tag.tagName.lowercased() {
@@ -5137,10 +5619,8 @@ struct OpenGraphiteHTMLDocument {
             guard let parentIndex = records[index].parentIndex,
                   records[parentIndex].tag.tagName == "details"
             else { return "block" }
-            let hasEarlierSummary = records.indices.contains { siblingIndex in
-                siblingIndex < index
-                    && records[siblingIndex].parentIndex == parentIndex
-                    && records[siblingIndex].tag.tagName == "summary"
+            let hasEarlierSummary = records[parentIndex].childIndices.contains { siblingIndex in
+                siblingIndex < index && records[siblingIndex].tag.tagName == "summary"
             }
             return hasEarlierSummary ? "block" : "list-item"
         case "slot":
@@ -5196,19 +5676,13 @@ struct OpenGraphiteHTMLDocument {
 
     /// inline styleをauthor stylesheet traceへcascadeし、子へ渡すcomputed値とprovenanceを統合します。
     private func mergeInlineStyle(
-        for tag: OpenGraphiteHTMLTag,
+        _ inlineValues: [OpenGraphiteHTMLInlineStyleValue],
         into trace: inout OpenGraphiteCSSCascadeTrace,
         inheritedValues: [String: String]
     ) {
-        for inlineValue in inlineStyleValueList(for: tag) {
-            let authoredDeclaration = OpenGraphiteCSSSourceDeclaration(
-                name: inlineValue.property,
-                value: inlineValue.value,
-                important: inlineValue.important,
-                range: inlineValue.declarationRange,
-                valueRange: inlineValue.valueRange,
-                sourceOrder: 1_000_000_000 + inlineValue.sourceOrder
-            )
+        guard !inlineValues.isEmpty else { return }
+        for inlineValue in inlineValues {
+            let authoredDeclaration = inlineValue.sourceDeclaration
             let expandedProperties = OpenGraphiteCSSSourceDocument.expandedProperties(
                 for: authoredDeclaration
             )
@@ -5234,8 +5708,13 @@ struct OpenGraphiteHTMLDocument {
                 )
                 trace.candidates[property, default: []].append(provenance)
                 let currentWinner = trace.winners[property]
-                let inlineWins = currentWinner?.declaration.important != true
-                    || inlineValue.important
+                let inlineWins: Bool
+                if let currentWinner, currentWinner.declaration.important == inlineValue.important {
+                    inlineWins = inlineValue.important
+                        ? currentWinner.encapsulation <= 0 : currentWinner.encapsulation >= 0
+                } else {
+                    inlineWins = currentWinner == nil || inlineValue.important
+                }
                 if inlineWins {
                     trace.winners[property] = provenance
                     trace.authoredValues[property] = expandedValue
@@ -5252,7 +5731,7 @@ struct OpenGraphiteHTMLDocument {
     /// OpenGraphite annotation付きの最寄り祖先IDを探索します。
     private func nearestAnnotatedParentID(
         for index: Int,
-        records: [OpenGraphiteHTMLDOMRecord]
+        records: OpenGraphiteHTMLDOMRecords
     ) -> String? {
         var cursor = records[index].parentIndex
         while let current = cursor {
@@ -5267,10 +5746,10 @@ struct OpenGraphiteHTMLDocument {
     /// wrapper配下の標準media / SVG / mask描画targetをsource cascadeと共に組み立てます。
     private func renderingTargets(
         forWrapperAt wrapperIndex: Int,
-        records: [OpenGraphiteHTMLDOMRecord],
+        records: OpenGraphiteHTMLDOMRecords,
         cascadeTraces: [Int: OpenGraphiteCSSCascadeTrace]
     ) -> [OpenGraphiteHTMLRenderingTarget] {
-        let subtree = records.indices.filter {
+        let subtree = (wrapperIndex..<records[wrapperIndex].subtreeEnd).filter {
             $0 == wrapperIndex || belongsToRenderingScope($0, wrapperIndex: wrapperIndex, records: records)
         }
         var results: [OpenGraphiteHTMLRenderingTarget] = []
@@ -5360,7 +5839,7 @@ struct OpenGraphiteHTMLDocument {
     /// 描画候補から最深のDOM要素を選び、同じ深さではDOM出現順の先頭を安定して返します。
     private func deepestRenderingIndex(
         in indices: [Int],
-        records: [OpenGraphiteHTMLDOMRecord]
+        records: OpenGraphiteHTMLDOMRecords
     ) -> Int? {
         indices.reduce(nil) { best, candidate in
             guard let best else { return candidate }
@@ -5374,7 +5853,7 @@ struct OpenGraphiteHTMLDocument {
         properties: [String],
         targetIndex: Int,
         wrapperIndex: Int,
-        records: [OpenGraphiteHTMLDOMRecord],
+        records: OpenGraphiteHTMLDOMRecords,
         cascadeTraces: [Int: OpenGraphiteCSSCascadeTrace]
     ) -> OpenGraphiteHTMLRenderingTarget {
         let record = records[targetIndex]
@@ -5451,7 +5930,7 @@ struct OpenGraphiteHTMLDocument {
     private func inheritedAgentTrace(
         property: String,
         targetIndex: Int,
-        records: [OpenGraphiteHTMLDOMRecord],
+        records: OpenGraphiteHTMLDOMRecords,
         cascadeTraces: [Int: OpenGraphiteCSSCascadeTrace]
     ) -> [OpenGraphiteAgentCSSDeclarationTrace] {
         var cursor = records[targetIndex].parentIndex
@@ -5470,20 +5949,22 @@ struct OpenGraphiteHTMLDocument {
         record: OpenGraphiteHTMLDOMRecord,
         trace: OpenGraphiteCSSCascadeTrace?
     ) -> Bool {
-        if inlineStyleValues(for: record.tag, properties: [property])[property] != nil {
+        if record.inlineDeclarations.contains(where: { $0.property == property }) {
             return true
         }
         return trace?.candidates[property]?.contains(where: { !$0.inherited }) == true
     }
 
-    /// inline style declarationを`!important`と分離し、同propertyの後勝ちを保持します。
+    /// 論理名（日本語）: インライン宣言の優先値取得関数
+    /// 処理概要: 重要度を優先して、同じ重要度のときは最後に指定された値を使います。
+    ///
+    /// - Parameter declarations: 原文の順に並んだ宣言。
+    /// - Returns: プロパティごとの宣言。
     private func inlineStyleValues(
-        for tag: OpenGraphiteHTMLTag,
-        properties: Set<String>?
+        in declarations: [OpenGraphiteHTMLInlineStyleValue]
     ) -> [String: OpenGraphiteHTMLInlineStyleValue] {
         var result: [String: OpenGraphiteHTMLInlineStyleValue] = [:]
-        for declaration in inlineStyleValueList(for: tag)
-        where properties?.contains(declaration.property) != false {
+        for declaration in declarations {
             if let existing = result[declaration.property], existing.important && !declaration.important {
                 continue
             }
@@ -5492,15 +5973,21 @@ struct OpenGraphiteHTMLDocument {
         return result
     }
 
-    /// inline style内の全valid declarationをsource順とlossless range付きで返します。
+    /// 論理名（日本語）: インライン宣言の解析関数
+    /// 処理概要: 開始タグ内のstyle属性を読み取り、文書全体からの位置を各宣言に記録します。
     ///
-    /// - Parameter tag: `style`属性を持つ開始tag。
-    /// - Returns: duplicate propertyを保持したsource順declaration一覧。
+    /// - Parameters:
+    ///   - tag: style属性を持つ開始タグ。
+    ///   - openingTag: 走査中に取得済みの開始タグ原文。省略時は文書から読み取ります。
+    /// - Returns: 同じプロパティの重複を保持した宣言一覧。
     private func inlineStyleValueList(
-        for tag: OpenGraphiteHTMLTag
+        for tag: OpenGraphiteHTMLTag, openingTag: String? = nil
     ) -> [OpenGraphiteHTMLInlineStyleValue] {
-        guard let styleRange = styleAttributeValueRange(for: tag) else { return [] }
-        let source = html.substring(styleRange)
+        guard tag.attributeValue(named: "style") != nil else { return [] }
+        let raw = openingTag ?? html.substring(tag.range)
+        guard let styleRange = attributeValueRange(named: "style", for: tag, openingTag: raw) else { return [] }
+        let lower = styleRange.lowerBound - tag.range.lowerBound
+        let source = raw.substring(lower..<(lower + styleRange.count))
         var segments: [(range: Range<String.Index>, delimiter: Range<String.Index>?)] = []
         var segmentStart = source.startIndex
         var cursor = source.startIndex
@@ -5584,10 +6071,7 @@ struct OpenGraphiteHTMLDocument {
             return removingInlineStyleProperties([normalizedProperty], for: tag)
         }
 
-        if let declaration = inlineStyleValues(
-            for: tag,
-            properties: [normalizedProperty]
-        )[normalizedProperty] {
+        if let declaration = inlineStyleValues(in: inlineStyleValueList(for: tag))[normalizedProperty] {
             guard declaration.value != normalizedValue else { return html }
             var result = html
             let escapedValue = Self.escapeAdoptionAttributeValue(normalizedValue)
@@ -6044,9 +6528,17 @@ struct OpenGraphiteHTMLDocument {
         attributeValueRange(named: "style", for: tag)
     }
 
-    /// 開始tag sourceを再直列化せず、指定属性値だけのglobal offset rangeを索引化します。
-    private func attributeValueRange(named targetName: String, for tag: OpenGraphiteHTMLTag) -> Range<Int>? {
-        let openingTag = html.substring(tag.range)
+    /// 論理名（日本語）: 属性値の原文範囲解決関数
+    /// 処理概要: 開始タグの字句を直接読み取り、文書先頭からの文字単位の範囲を求めます。
+    /// - Parameters:
+    ///   - targetName: 属性名。
+    ///   - tag: 対象の開始タグ。
+    ///   - raw: 取得済みの開始タグ。省略時には文書から取得します。
+    /// - Returns: 引用符を除いた属性値の範囲。属性がなければnil。
+    private func attributeValueRange(
+        named targetName: String, for tag: OpenGraphiteHTMLTag, openingTag raw: String? = nil
+    ) -> Range<Int>? {
+        let openingTag = raw ?? html.substring(tag.range)
         var cursor = openingTag.index(after: openingTag.startIndex)
         cursor = openingTag.index(cursor, offsetBy: tag.rawTagName.count, limitedBy: openingTag.endIndex)
             ?? openingTag.endIndex
@@ -6115,7 +6607,7 @@ struct OpenGraphiteHTMLDocument {
     private func belongsToRenderingScope(
         _ targetIndex: Int,
         wrapperIndex: Int,
-        records: [OpenGraphiteHTMLDOMRecord]
+        records: OpenGraphiteHTMLDOMRecords
     ) -> Bool {
         var cursor = records[targetIndex].parentIndex
         while let current = cursor {
@@ -6134,7 +6626,7 @@ struct OpenGraphiteHTMLDocument {
     private func relativeSelector(
         from wrapperIndex: Int,
         to targetIndex: Int,
-        records: [OpenGraphiteHTMLDOMRecord]
+        records: OpenGraphiteHTMLDOMRecords
     ) -> String {
         guard targetIndex != wrapperIndex else { return ":scope" }
         var segments: [String] = []
@@ -6156,7 +6648,7 @@ struct OpenGraphiteHTMLDocument {
         for targetIndex: Int,
         wrapperIndex: Int,
         relationSelector: String,
-        records: [OpenGraphiteHTMLDOMRecord]
+        records: OpenGraphiteHTMLDOMRecords
     ) -> String {
         if let selector = uniqueStandardIDSelector(for: targetIndex, records: records) {
             return selector
@@ -6178,14 +6670,14 @@ struct OpenGraphiteHTMLDocument {
     /// 一意な標準`id`を安全なCSS selectorとして返します。
     private func uniqueStandardIDSelector(
         for index: Int,
-        records: [OpenGraphiteHTMLDOMRecord]
+        records: OpenGraphiteHTMLDOMRecords
     ) -> String? {
         guard let idValue = records[index].tag.attributeValue(named: "id"),
               !records[index].tag.containsUnresolvedHTMLCharacterReference(named: "id")
         else { return nil }
         let id = idValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !id.isEmpty,
-              records.filter({ $0.tag.attributeValue(named: "id") == idValue }).count == 1,
+              records.idCounts[idValue] == 1,
               Self.isSafeCSSAttributeSelectorValue(idValue)
         else { return nil }
         if idValue == id,
@@ -6198,7 +6690,7 @@ struct OpenGraphiteHTMLDocument {
     /// authored classまたはcustom-element tagから一意でescape不要なselectorを返します。
     private func uniqueAuthoredSelector(
         for index: Int,
-        records: [OpenGraphiteHTMLDOMRecord]
+        records: OpenGraphiteHTMLDOMRecords
     ) -> String? {
         let record = records[index]
         let authoredClass = record.tag.attributeValue(named: "class") ?? ""
@@ -6207,19 +6699,10 @@ struct OpenGraphiteHTMLDocument {
             : authoredClass.split(whereSeparator: Self.isHTMLASCIIWhitespace).map(String.init)
         for className in classNames
         where className.range(of: #"^[A-Za-z_][A-Za-z0-9_-]*$"#, options: .regularExpression) != nil {
-            let matchingClassIndices = records.indices.filter { candidateIndex in
-                let candidateClasses = (records[candidateIndex].tag.attributeValue(named: "class") ?? "")
-                    .split(whereSeparator: Self.isHTMLASCIIWhitespace)
-                    .map(String.init)
-                return candidateClasses.contains(className)
-            }
-            if matchingClassIndices.count == 1 {
+            if records.classCounts[className] == 1 {
                 return ".\(className)"
             }
-            let matchingTagClassCount = matchingClassIndices.filter { candidateIndex in
-                records[candidateIndex].tag.tagName == record.tag.tagName
-            }.count
-            if matchingTagClassCount == 1,
+            if records.tagClassCounts[record.tag.tagName]?[className] == 1,
                Self.isConservativeCSSTypeSelector(record.tag.tagName) {
                 return "\(record.tag.tagName).\(className)"
             }
@@ -6227,7 +6710,7 @@ struct OpenGraphiteHTMLDocument {
 
         if record.tag.tagName.contains("-"),
            Self.isConservativeCSSTypeSelector(record.tag.tagName),
-           records.filter({ $0.tag.tagName == record.tag.tagName }).count == 1 {
+           records.tagCounts[record.tag.tagName] == 1 {
             return record.tag.tagName
         }
         return nil
@@ -6236,7 +6719,7 @@ struct OpenGraphiteHTMLDocument {
     /// wrapperに既にある一意なOpenGraphite参照selectorを返します。
     private func uniqueAnnotationSelector(
         for index: Int,
-        records: [OpenGraphiteHTMLDOMRecord]
+        records: OpenGraphiteHTMLDOMRecords
     ) -> String? {
         for name in ["data-og-internal-id", "data-og-id"] {
             if let selector = uniqueAnnotationSelector(named: name, for: index, records: records) {
@@ -6250,19 +6733,14 @@ struct OpenGraphiteHTMLDocument {
     private func uniqueAnnotationSelector(
         named name: String,
         for index: Int,
-        records: [OpenGraphiteHTMLDOMRecord]
+        records: OpenGraphiteHTMLDOMRecords
     ) -> String? {
         guard let value = records[index].tag.attributeValue(named: name),
               !records[index].tag.containsUnresolvedHTMLCharacterReference(named: name)
         else { return nil }
         let normalizedValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalizedValue.isEmpty else { return nil }
-        let normalizedMatches = records.filter { record in
-            record.tag.attributeValue(named: name)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) == normalizedValue
-        }
-        guard normalizedMatches.count == 1,
-              records.filter({ $0.tag.attributeValue(named: name) == value }).count == 1,
+        guard records.annotationCounts[name]?[normalizedValue] == 1,
               Self.isSafeCSSAttributeSelectorValue(value)
         else { return nil }
         return Self.attributeSelector(name: name, value: value)
@@ -6636,12 +7114,12 @@ struct OpenGraphiteHTMLDocument {
     /// - Parameters:
     ///   - index: 対象DOM record index。
     ///   - records: 解析済みDOM record一覧。
-    ///   - elementAtOffset: 開始offsetをkeyにした解析済み要素source範囲map。
+    ///   - source: 原文と解析済み要素の境界索引。
     /// - Returns: HTML character referenceを復号し、空白を正規化したtext content。
     private func textContent(
         for index: Int,
-        records: [OpenGraphiteHTMLDOMRecord],
-        elementAtOffset: [Int: OpenGraphiteHTMLTextElementRange]
+        records: OpenGraphiteHTMLDOMRecords,
+        source: OpenGraphiteHTMLSourceIndex
     ) -> String? {
         let record = records[index]
         guard let contentEnd = record.contentEnd, record.tag.range.upperBound < contentEnd else {
@@ -6650,11 +7128,26 @@ struct OpenGraphiteHTMLDocument {
         return textContent(
             for: record.tag,
             contentEnd: contentEnd,
-            elementAtOffset: elementAtOffset
+            source: source
         )
     }
 
-    private func textContent(for tag: OpenGraphiteHTMLTag) -> String? {
+    /// 論理名（日本語）: 正本の編集対象タグ取得関数
+    /// 処理概要: CSS評価を伴わない編集前の照合用に、内部IDの一致する一意な開始タグを返します。
+    ///
+    /// - Parameter internalID: 対象ノードの内部ID。
+    /// - Returns: 重複や未登録がなければ正本の開始タグ。
+    func authoredTag(forInternalID internalID: String) -> OpenGraphiteHTMLTag? {
+        guard !internalID.isEmpty else { return nil }
+        return uniqueTag(forNodeID: internalID).tag
+    }
+
+    /// 論理名（日本語）: 正本の要素テキスト取得関数
+    /// 処理概要: ノード一覧と同じHTMLテキスト抽出規則で指定要素だけを読み取ります。
+    ///
+    /// - Parameter tag: この文書から取得した開始タグ。
+    /// - Returns: 要素の正規化したテキスト。内容が空の場合はnil。
+    func textContent(for tag: OpenGraphiteHTMLTag) -> String? {
         let parsedElements = parsedElements()
         guard let parsedElement = parsedElements.first(where: {
             $0.tag.range == tag.range && $0.tag.tagName == tag.tagName
@@ -6665,19 +7158,10 @@ struct OpenGraphiteHTMLDocument {
             return nil
         }
 
-        let elementAtOffset = Dictionary(
-            uniqueKeysWithValues: parsedElements.map { parsedElement in
-                (
-                    parsedElement.tag.range.lowerBound,
-                    OpenGraphiteHTMLTextElementRange(
-                        tag: parsedElement.tag,
-                        contentEnd: parsedElement.contentEnd,
-                        fullEnd: parsedElement.fullEnd
-                    )
-                )
-            }
-        )
-        return textContent(for: tag, contentEnd: contentEnd, elementAtOffset: elementAtOffset)
+        let source = OpenGraphiteHTMLSourceIndex(html: html, ranges: parsedElements.map {
+            OpenGraphiteHTMLTextElementRange(tag: $0.tag, contentEnd: $0.contentEnd, fullEnd: $0.fullEnd)
+        })
+        return textContent(for: tag, contentEnd: contentEnd, source: source)
     }
 
     /// 論理名（日本語）: 解析済み要素mapテキスト抽出関数
@@ -6686,16 +7170,16 @@ struct OpenGraphiteHTMLDocument {
     /// - Parameters:
     ///   - tag: text抽出対象の開始tag。
     ///   - contentEnd: 対象要素のcontent終端offset。
-    ///   - elementAtOffset: 開始offsetをkeyにした解析済み要素source範囲map。
+    ///   - source: 原文と解析済み要素の境界索引。
     /// - Returns: HTML character referenceを復号し、空白を正規化したtext content。
     private func textContent(
         for tag: OpenGraphiteHTMLTag,
         contentEnd: Int,
-        elementAtOffset: [Int: OpenGraphiteHTMLTextElementRange]
+        source: OpenGraphiteHTMLSourceIndex
     ) -> String? {
         let contentRange = tag.range.upperBound..<contentEnd
         if Self.rawTextElementNames.contains(tag.tagName) {
-            let sourceText = html.substring(contentRange)
+            let sourceText = source[contentRange]
             return Self.normalizedTextContent(
                 Self.rcdataElementNames.contains(tag.tagName)
                     ? Self.decodingHTMLTextCharacterReferences(sourceText)
@@ -6704,8 +7188,8 @@ struct OpenGraphiteHTMLDocument {
         }
 
         var text = ""
-        var cursor = html.index(html.startIndex, offsetBy: contentRange.lowerBound)
-        let contentEndIndex = html.index(html.startIndex, offsetBy: contentRange.upperBound)
+        var cursor = source[contentRange.lowerBound]
+        let contentEndIndex = source[contentRange.upperBound]
 
         while cursor < contentEndIndex {
             guard let openIndex = html[cursor..<contentEndIndex].firstIndex(of: "<") else {
@@ -6740,20 +7224,16 @@ struct OpenGraphiteHTMLDocument {
                 continue
             }
 
-            let openOffset = html.distance(from: html.startIndex, to: openIndex)
-            if let child = elementAtOffset[openOffset],
+            if let child = source.elements[openIndex],
                Self.rawTextElementNames.contains(child.tag.tagName),
                let childContentEnd = child.contentEnd,
                let childFullEnd = child.fullEnd {
                 let childContentRange = child.tag.range.upperBound..<min(childContentEnd, contentRange.upperBound)
-                let childSourceText = html.substring(childContentRange)
+                let childSourceText = source[childContentRange]
                 text += Self.rcdataElementNames.contains(child.tag.tagName)
                     ? Self.decodingHTMLTextCharacterReferences(childSourceText)
                     : childSourceText
-                cursor = html.index(
-                    html.startIndex,
-                    offsetBy: min(childFullEnd, contentRange.upperBound)
-                )
+                cursor = source[min(childFullEnd, contentRange.upperBound)]
                 continue
             }
 
@@ -6958,10 +7438,40 @@ struct OpenGraphiteHTMLDocument {
         }
     }
 
-    /// standardized file URLが許可root自身またはdescendantかをpath component境界で判定します。
-    private static func isURL(_ url: URL, containedIn rootURL: URL) -> Bool {
-        let candidate = url.standardizedFileURL.resolvingSymlinksInPath().path
-        let root = rootURL.standardizedFileURL.resolvingSymlinksInPath().path
+    /// 論理名（日本語）: ローカルファイル URL 判定関数
+    /// 処理概要: file URL に解決されるネットワーク上のホストも外部参照として扱います。
+    ///
+    /// - Parameter url: 判定対象の URL。
+    /// - Returns: ローカルファイルの場合は true。
+    private static func isLocalFile(_ url: URL) -> Bool {
+        url.isFileURL && (url.host?.isEmpty != false || url.host?.lowercased() == "localhost")
+    }
+
+    /// 論理名（日本語）: ローカル参照範囲判定関数
+    /// 処理概要: シンボリックリンク解決後の URL が許可されたディレクトリに収まるかを調べます。
+    ///
+    /// - Parameters:
+    ///   - url: 候補ファイル。
+    ///   - rootURL: 読込を許可するルート。
+    /// - Returns: 許可範囲内なら true。
+    static func isURL(_ url: URL, containedIn rootURL: URL) -> Bool {
+        guard isLocalFile(url), isLocalFile(rootURL) else { return false }
+        // 未作成の末尾を含む URL は resolvingSymlinksInPath() だけでは親のリンクが解決されない。
+        func resolvedPath(_ target: URL) -> String? {
+            var existing = target.standardizedFileURL
+            var missing: [String] = []
+            while !FileManager.default.fileExists(atPath: existing.path) {
+                guard existing.path != "/", !existing.lastPathComponent.isEmpty,
+                      (try? FileManager.default.destinationOfSymbolicLink(atPath: existing.path)) == nil
+                else { return nil }
+                missing.append(existing.lastPathComponent)
+                existing.deleteLastPathComponent()
+            }
+            var resolved = existing.resolvingSymlinksInPath()
+            for component in missing.reversed() { resolved.appendPathComponent(component) }
+            return resolved.path
+        }
+        guard let candidate = resolvedPath(url), let root = resolvedPath(rootURL) else { return false }
         return candidate == root || candidate.hasPrefix(root.hasSuffix("/") ? root : root + "/")
     }
 
@@ -7208,8 +7718,10 @@ struct OpenGraphiteHTMLDocument {
     }
 
     private func containsStylesheetLink(href: String) -> Bool {
-        parsedTags().contains { tag in
-            guard tag.tagName == "link",
+        parsedElements().contains { element in
+            let tag = element.tag
+            guard element.shadowHostIndex == nil, isCSSStylesheetLinkTag(tag),
+                  !tag.attributes.contains(where: { $0.name.lowercased() == "disabled" }),
                   let rel = tag.attributeValue(named: "rel"),
                   let linkHref = tag.attributeValue(named: "href")
             else {
@@ -7219,7 +7731,7 @@ struct OpenGraphiteHTMLDocument {
                 .lowercased()
                 .split(whereSeparator: Self.isHTMLASCIIWhitespace)
                 .map(String.init)
-            return relTokens.contains("stylesheet") && linkHref == href
+            return !relTokens.contains("alternate") && linkHref == href
         }
     }
 
@@ -7298,6 +7810,12 @@ struct OpenGraphiteHTMLTag: Equatable {
     func attributeValue(named name: String) -> String? {
         let normalizedName = name.lowercased()
         return attributes.first { $0.name.lowercased() == normalizedName }?.value
+    }
+
+    /// コンポーネント定義の読込元を指す link 要素かどうかを返します。
+    var isComponentLink: Bool {
+        guard tagName == "link", let rel = attributeValue(named: "rel") else { return false }
+        return rel.lowercased().split(whereSeparator: \.isWhitespace).contains("opengraphite-components")
     }
 
     /// 論理名（日本語）: authored属性値取得関数

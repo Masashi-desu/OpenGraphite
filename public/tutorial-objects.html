@@ -19,6 +19,7 @@
         <GoalCard data-og-id="goal-card" data-og-internal-id="tutobjgoal001">
           <GoalLabel data-og-id="goal-label" data-og-internal-id="tutobjgoallbl">このセクションのゴール</GoalLabel>
           <GoalText data-og-id="goal-text" data-og-internal-id="tutobjgoaltxt">標準 source、capability、明示 Adopt の役割を理解する</GoalText>
+          <p class="preview-tip" data-og-id="preview-tip" data-og-internal-id="tutobjpreview">画面の近くから順にページを読み込みます。遠くのページは左の一覧から選択できます。Flow では全ページのリンクを確認できます。</p>
         </GoalCard>
       </TutorialHeader>
 
@@ -89,15 +90,17 @@
           </SourceContractStep>
           <SourceContractStep data-og-id="source-contract-verify" data-og-internal-id="tutobjmigstandard">
             <SourceContractStepIndex data-og-id="source-contract-verify-index" data-og-internal-id="tutobjmigstdidx">03 · VERIFY</SourceContractStepIndex>
-            <SourceContractStepTitle data-og-id="source-contract-verify-title" data-og-internal-id="tutobjmigstdtit">同じ source を検証して配布する</SourceContractStepTitle>
-            <SourceContractStepText data-og-id="source-contract-verify-text" data-og-internal-id="tutobjmigstdtxt">Canvas、CLI、MCP は登録済み Web source を共有します。validate・visual capture・build で確認し、preview state や editor-only metadata は配布HTMLへ混ぜません。</SourceContractStepText>
+            <SourceContractStepTitle data-og-id="source-contract-verify-title" data-og-internal-id="tutobjmigstdtit">CSS の参照先を確かめる</SourceContractStepTitle>
+            <SourceContractStepText data-og-id="source-contract-verify-text" data-og-internal-id="tutobjmigstdtxt">新規作成では登録済みの HTML と同名 CSS を保護し、参照できない CSS があれば保存を止めます。名前を変えると同名 CSS へのリンクも更新されます。配布前に <code>validate</code> で確認しましょう。</SourceContractStepText>
           </SourceContractStep>
         </SourceContractFlow>
         <SourceContractCommand data-og-id="source-contract-command" data-og-internal-id="tutobjmigcmd">App · Canvas → Layers → Inspector
 CLI · ogkiln node query Project.ogp --page-id &lt;page&gt; --capability edit-text --json
 CLI · ogkiln validate Project.ogp --json · ogkiln build Project.ogp --output dist
 MCP · query_nodes → get_node → build_project
-App / CLI / MCP は同じ登録済み Web source と capability evidence を読みます。</SourceContractCommand>
+&lt;base&gt; がある場合は、その位置を基準に CSS を編集します。あとから作成した CSS も反映されます。
+別ページを表示中に HTML が外部保存された場合、次の編集を ⌘Z で取り消すと外部保存後の状態に戻ります。
+.ogp を Web 資源と別の場所に置いても、同じ場所に作り直せば同期が再開します。</SourceContractCommand>
       </SourceContractPanel>
 
       <PracticePanel data-og-id="practice-panel" data-og-internal-id="tutobjpractice">
@@ -105,8 +108,8 @@ App / CLI / MCP は同じ登録済み Web source と capability evidence を読�
         <PracticeSteps data-og-id="practice-steps" data-og-internal-id="tutobjprsteps">
           <PracticeStep data-og-id="practice-step-1" data-og-internal-id="tutobjprstep1">1. capability と evidence を確認</PracticeStep>
           <PracticeStep data-og-id="practice-step-2" data-og-internal-id="tutobjprstep2">2. stable ref が必要な node だけ Adopt</PracticeStep>
-          <PracticeStep data-og-id="practice-step-3" data-og-internal-id="tutobjprstep3">3. HTML / CSS の役割と source を確認</PracticeStep>
-          <PracticeStep data-og-id="practice-step-4" data-og-internal-id="tutobjprstep4">4. 同じ project を validate / build</PracticeStep>
+          <PracticeStep data-og-id="practice-step-3" data-og-internal-id="tutobjprstep3">3. 参照先の CSS を保存して同期を確認</PracticeStep>
+          <PracticeStep data-og-id="practice-step-4" data-og-internal-id="tutobjprstep4">4. validate で警告を確認して build</PracticeStep>
         </PracticeSteps>
       </PracticePanel>
 

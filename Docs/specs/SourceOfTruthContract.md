@@ -166,11 +166,22 @@ app 内で編集可能な項目は、種別に関わらずこの規約に従い�
 
 永続化が未完了、失敗、または外部変更と競合した場合でも、surface ごとに別々の値を持たせません。必要な場合は pending、conflict、error の状態を cache に付随させ、ユーザーへ表示します。永続ファイルが最終的な正本であることと、app session 内の未確定編集を cache で一貫表示することは別の層として扱います。
 
+### キャンバスの読み込みと更新範囲
+
+- 通常表示では画面とその上下左右半画面に入るカードから WebView を起動します。画面外でも選択したカードは起動し、同じ面の移動中は起動済みのカードを維持します。Flow は全ページの接続を調べます。選択中のカードだけが Layers と選択詳細を通知します。
+- スクロール位置、倍率、選択枠とドラッグ中の矩形はセッション内で更新します。ドラッグ中の表示通知は描画ごとにまとめ、最後の移動量は描画待ちの有無にかかわらず確定します。SwiftUI の再描画ごとに全 WebView の寸法を再計測しません。
+- HTML と CSS の解析結果は件数とコストに上限のあるプロセス内キャッシュで再利用します。ページ単位の再利用には文書 URL、HTML と順序付き CSS の UTF-8 バイト列、各出典と編集可否、適用条件、契約と登録状態の一致が必要です。参照先の読み取りと検証は各要求で実施します。文書 URL と HTML が同一で CSS が変わった場合は DOM の位置や本文を再利用し、新しいメディア条件と宣言からスタイルと編集先を求め直します。画面用のノード索引は保存、外部変更、Undo / Redo で該当分を破棄します。
+- 登録済み HTML、同名 CSS、共通 CSS、ローカルリンクと script、コンポーネント、プロジェクト内の CSS import の参照関係をたどり、影響するページだけを再読込します。HTML の相対参照は CSS の解析と同じ `base` を基準に解決します。循環参照は一度だけ処理します。明示的な全更新は全ページを対象にします。
+- ファイル置換の通知は最初の通知から約 24 ms まとめます。直接上書きの通知が来た場合は最後の書き込みから約 100 ms 待ちます。これらは通知の集約時間です。再読み込みと表示の時間は文書によって変わります。ファイル置換後は監視を張り直します。プロジェクト内の参照先が未作成または削除済みのときは、最も近い既存の親ディレクトリの監視を共有します。途中のフォルダが作成されるたびに監視先を移し、対象ファイルが現れたら個別監視へ戻します。開いている `.ogp` が `repositoryRoot` の外にある場合も、その親フォルダで同じ `.ogp` の再作成を検出します。
+- 選択ページの HTML だけが変わった場合は DOM を置換できます。CSS や script も変わった場合はディスクから読み直し、同じ URL の古い内容を残しません。WebView への反映中に届いた変更は該当ページだけ保留し、反映完了後に最新の正本を使います。ページを離れた場合は保存済みのファイルを読み直せる状態にして、他ページの同期を継続します。非選択中の HTML の外部保存は取り消し操作として追加せず、その文書の古い Undo / Redo だけを破棄します。次の編集を取り消すと、外部保存後の内容に戻ります。
+
 ## Session History Presentation Contract
 
 左カラムは上部 window chrome の Objects / History アイコンセグメントで、Project / Pages / Components とそのオブジェクトを扱うナビゲーション表示と、editor 全体の統合 Undo / Redo 時系列を切り替えます。History は操作の確定時刻、対象オブジェクト名、操作種別、対象種別から生成した簡易プレビューを表示し、Undo 済み項目と現在適用済み項目を区別します。同じ操作が Undo / Redo 間を移動しても、記録時刻と対象情報は同じ履歴項目として維持します。
 
 履歴表示情報と Objects / History の選択は editor session の UI 状態です。HTML、companion CSS、locale JSON、`.ogp`、runtime、build 出力へ操作ログやサムネイルを永続化しません。project を開き直した場合、または外部変更との競合によって統合履歴を無効化した場合は表示一覧も同じ時系列とともに初期化します。簡易プレビューは履歴対象の種別・代表色・表示名から描画する識別用 UI であり、過去の WebKit render や source file の複製を新しい正本として保持しません。
+
+同一文書に対する一度の寸法変更や複数選択の CSS 編集は、対象の宣言数にかかわらず Undo / Redo 各一回で扱います。inline の HTML と companion CSS が同時に変わった場合は両方を復元し、再表示します。保存先が異なる場合の確定と履歴は文書ごとです。正本の UTF-8 バイト列が同じ場合はファイルを置換せず、変更履歴を増やしません。
 
 ## Project Metadata Contract
 
@@ -244,6 +255,8 @@ stable reference が必要な場合だけ明示 `adopt` を使います。adopt 
 
 OpenGraphite は、編集可能なデザイン値を標準 CSS property として authored CSS source に保持します。project library、HTML と同名の companion CSS、各local linked stylesheet、各embedded `<style>`、inline `style`は別々のsource identityとlossless ASTを持ちます。linked/embedded sourceはbrowser document orderに従い、unlinked project libraryは先頭、unlinked companionは末尾のfallback sourceとしてcascadeします。`public/index.html` の companion は `public/index.css`、`public/docs.html` の companion は `public/docs.css`、component canvas の companion は `_components/<name>.css` です。companionは新しいnode-scoped overrideの書き込み先ですが、inspectionは他sourceをcompanionへraw連結しません。
 
+アプリの同一文書に対する CSS 一括変更では、全対象の編集前の値、capability、適用元と宣言の構文を先に検証します。共有セレクタで同じ宣言に異なる値を要求した場合や、編集対象の一つが不正な場合は部分保存しません。同じ宣言に同じ値を指定した場合は変更を一つにまとめます。変更後の候補をまとめて評価し、要求した値が適用されることと、書き込み直前の HTML / companion CSS に競合がないことを確認します。
+
 CSS source parser は stylesheet、selector list、nested at-rule、declaration、comment / whitespace の source range を索引化しますが、無編集時に source を再serializeしません。selector の specificity、source order、inheritance、`!important`、custom property、shorthand、active `@media` scope を cascade trace として評価し、未対応 selector、CSS nesting、未知 at-rule / declaration、comment は opaque source として byte 保持します。
 
 各stylesheetではcandidateだけを抽出し、全source candidateと親computed値を合成した後にcustom property / `var()`を一度だけ解決します。`var()`を含む対応shorthandはraw shorthandと`authoredProperty`を保持し、最終置換後にlonghand componentへ展開します。展開不能なcomponentは該当node/propertyをincompleteにしてwrite-blockします。CSS-wide単一identifierはescapeをsemantic復号しますが、source spellingは変更しません。`revert` / `revert-layer`は同一author origin内の前candidateへ戻さず、継承propertyは親computed値を維持し、非継承propertyはauthor値を除いてUA fallbackへ委ね、該当propertyをincompleteにします。共有headless validatorは対応propertyのkeyword、box / inset geometry、標準length unit / percentage / unitless zero、typed `calc()` / `min()` / `max()` / `clamp()`、grid track、数値grammarを検証します。math resultはnumber / percentage / length / length-percentageを区別し、propertyが受け付ける型だけをresolved winnerにします。無効・未対応なauthored sourceはraw保持してwinnerを断定せず、該当node/propertyをincompleteにします。構文上有効な`env()` / `anchor()` / `anchor-size()`もraw authored valueを保持しますが、environment / layout依存値をheadlessで確定しないためresolved winnerを返しません。明示setの無効値、top-level `;`による別declaration、またはtop-level `!important`のvalue注入は`invalid-css-property-value`でatomicに書込前拒否します。environment依存値のsetはsyntax errorとはせず、node provenanceとpostconditionを安全に確定できないため`incomplete-css-node-provenance` / `incomplete-css-provenance-write-blocked`でatomic no-writeにします。`hidden="until-found"`はdeclaration不在時だけ`content-visibility:hidden`をheadless fallbackとし、authored `initial` / `unset` / `visible`はresolved `visible`として上書きしても標準`hidden` source intentを保ちます。
@@ -253,6 +266,14 @@ headless の `page graph` / `node query` / `node get` は media condition を推
 responsive winnerの`node style set/remove`（MCPは`set_css_variable` / `remove_css_variable`）にはinspectionと同じactive media集合を渡します。mutationはreview済みwinnerのat-rule provenanceへ書き戻し、base ruleや別conditionへ値を複製しません。
 
 node style mutation は `.ogp` の `cssLibrary` を直接変更しません。trace candidateは`sourceID` / `sourceKind` / `sourceEditable` / `stylesheetOrder` / source内`sourceOrder` / `inherited`を保持します。direct companion / inline winnerは既存declarationだけを最小差分更新できます。read-only project / linked / embedded winnerへのsetは、active media scope、`!important`、specificityを満たす安全なnode-scoped companion overrideを構成できる場合だけ許可します。安全なspecificityを構成できなければ`css-specificity-override-unsafe`、read-only winnerだけのremoveは`read-only-css-winner`、shorthand由来longhandのremoveは`shorthand-css-removal-unsupported`、set後のwinner postconditionを満たせない場合は`css-mutation-postcondition-failed`でno-writeになります。CSS libraryを変更するのは明示的なproject-level design token操作だけです。
+
+登録済みリソースの検証と生成では `.ogp` の `repositoryRoot` を共通の読込範囲とし、`cssLibrary` は読み取り専用です。単独 HTML の読込範囲はその親ディレクトリです。生成前には入力 HTML と空の同名 CSS を対で評価します。参照に使う URL はファイル名の予約文字をエンコードし、HTML の属性としてエスケープします。シンボリックリンクは未作成の子孫でも実在する親から解決します。共有 CSS を同名 CSS として上書きする作成要求は拒否します。ページやコンポーネントの新規作成では、別のパスでも登録済みの HTML や同名 CSS と実際の保存先が重なる場合は上書きできません。
+
+アプリで HTML のファイル名を変えると、同じ実ファイルを使う全カードの登録、同名 CSS、参照元の `link`、変更前後の編集履歴を同期します。HTML を解析し、`base` に対して該当ファイルに解決される参照だけを更新します。クエリやフラグメント、コメント内の例、スクリプトの文字列は保ちます。静的ビルドでも同じ URL 生成処理を使います。
+
+コンポーネントの先頭の直下 `template` と宣言的 Shadow DOM では、`style` と `link` をホスト単位で区別します。`:host` と `:host(複合セレクター)` はそのホスト、`::slotted(複合セレクター)` は対応する slot に直接割り当てられた要素、`::part(名前)` はホストの内部で公開された要素にだけ適用します。通常宣言は外側、`!important` は内側のスコープが優先されます。割り当てられた子の継承元は slot です。`::before` と `::after` の生成ボックスには HTML 本体の編集先を割り当てません。展開前の `og-instance` に別文書の内部ルールを書き戻すこともありません。未対応の疑似要素や不正な引数は引き続き診断します。
+
+Google Fonts は選択時にのみ CSS2 の定義を取得し、検査した `@font-face` を `htmlRoot/assets/fonts/` に保存します。CSS 自体を配布対象に含め、必要なフォントファイルは表示時に取得します。プロジェクトを開く操作、検証、ビルドはフォント配信サービスに接続しません。既存の外部リンクを自動変換しません。
 
 外部・root外・読取不能stylesheet、未解決`@import`、malformed CSS、未対応layer/property/selectorはsource-wide incomplete provenanceとしてwarning `incomplete-css-provenance` と既知source inspectionを返し、すべてのCSS mutationを`incomplete-css-provenance-write-blocked`でatomic no-writeにします。`@import`先を独立sourceとして解決したとは扱いません。matching `@supports` / `@container` / `@scope`等の未評価conditional、keyframes sourceとactive animation指定、headlessで確定できないCSS-wide値は、該当node/targetだけをread-onlyにし、mutation時は`incomplete-css-node-provenance`も返します。`@keyframes`定義だけはsource-wide incompleteにしません。pageの`hasIncompleteCSSProvenance`は該当nodeを集約しますが、完全な別nodeまでwrite-blockする意味ではありません。
 

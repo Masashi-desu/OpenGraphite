@@ -11,6 +11,7 @@ struct RootView: View {
                 WelcomeView()
             } else {
                 EditorShellView()
+                    .environmentObject(store.magnification)
             }
         }
         .alert(

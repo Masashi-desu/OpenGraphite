@@ -67,6 +67,369 @@ struct RuntimeSerializationTests {
         #expect(selectedDetail["renderingTargets"] != nil)
     }
 
+    /// 論理名（日本語）: 大規模な兄弟レイヤーの選択計測テスト
+    /// 概要: 1,000個の兄弟要素があるプレビューで一覧、末尾要素の詳細、選択切り替えの時間を記録します。
+    @Test("1,000個の兄弟要素から末尾の要素を特定し選択を繰り返しても一覧を再送しない")
+    func testLargeSiblingLayerSelection() async throws {
+        // コンディション：同じクラスを持つ兄弟要素とメッセージを記録する隔離WebViewを用意する（Given）
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let handler = DiscardingWebCanvasMessageHandler()
+        for name in ["openGraphiteNodes", "openGraphiteNodeDetails", "openGraphiteStaticFlowLinks",
+                     "openGraphiteSelection", "openGraphiteScrollState", "openGraphiteSelectionOverlay"] {
+            configuration.userContentController.add(handler, name: name)
+        }
+        let preview = WKWebView(frame: CGRect(x: 0, y: 0, width: 1180, height: 1080), configuration: configuration)
+        let rows = (0..<1000).map { index in
+            "<div class=\"repeated\" data-og-id=\"row-\(index)\" data-og-internal-id=\"n-\(index)\">Section \(index)</div>"
+        }.joined()
+        let waiter = WebViewNavigationWaiter()
+        try await waiter.load("<!doctype html><html><body><main>" + rows + "</main></body></html>", in: preview)
+        _ = try await preview.evaluateJavaScript(WebCanvasView.managedBridgeScript)
+        _ = try await preview.evaluateJavaScript("window.OpenGraphite.configurePreview(true);")
+
+        // 検証内容：レイヤー一覧を取得し、末尾の詳細を10回読み、先頭2件の選択を10回切り替える（When）
+        let raw = try await preview.evaluateJavaScript("""
+        (() => {
+          const api = window.OpenGraphite;
+          const start = performance.now();
+          const layers = api.collectLayerNodes();
+          const listTime = performance.now();
+          const last = layers[layers.length - 1];
+          let detail;
+          for (let i = 0; i < 10; i++) { detail = api.collectNodeDetails(last.id); }
+          const detailTime = performance.now();
+          for (let i = 0; i < 10; i++) { api.selectNode('row-' + (i % 2)); }
+          const finish = performance.now();
+          return { count: layers.length, id: detail.id, path: last.locator.domPath,
+                   listMs: listTime - start, detailMs: detailTime - listTime, selectMs: finish - detailTime };
+        })()
+        """)
+        let values = try #require(raw as? [String: Any])
+        let list = try #require(values["listMs"] as? NSNumber)
+        let details = try #require(values["detailMs"] as? NSNumber)
+        let selection = try #require(values["selectMs"] as? NSNumber)
+        print("CANVAS_PERF web-list-1000=\(list)ms web-detail-x10=\(details)ms web-select-x10=\(selection)ms")
+
+        // 期待値：mainを含む一覧と末尾のDOM位置が正しく、一覧の送信は起動時と明示取得時の2回だけになる（Then）
+        #expect(values["count"] as? Int == 1001)
+        #expect(values["id"] as? String == "row-999")
+        #expect((values["path"] as? String)?.hasSuffix("div:nth-of-type(1000)") == true)
+        #expect(handler.nodePayloads.count == 2)
+    }
+
+    /// 論理名（日本語）: 非選択プレビュー収集抑制テスト
+    /// 概要: 非選択時には静的リンクとフォーカスを保ち、選択時だけ最新のレイヤー一覧を通知することを確認します。
+    @Test("プレビューの選択切り替えで必要なときだけレイヤーを収集する")
+    func testManagedPreviewCollectsLayersOnlyWhileInteractive() async throws {
+        // コンディション：アプリ管理のbridgeをリンクとフォーカス対象のある文書へ組み込む（Given）
+        let configuration = WKWebViewConfiguration()
+        let handler = DiscardingWebCanvasMessageHandler()
+        for name in ["openGraphiteNodes", "openGraphiteStaticFlowLinks", "openGraphiteStaticFlowHover",
+                     "openGraphiteScrollState", "openGraphiteSelectionOverlay"] {
+            configuration.userContentController.add(handler, name: name)
+        }
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 500, height: 300), configuration: configuration)
+        let waiter = WebViewNavigationWaiter()
+        try await waiter.load(
+            #"<body><main data-og-id="page"><a href="./target.html" data-og-id="link">Link</a></main></body>"#,
+            in: webView
+        )
+        _ = try await webView.evaluateJavaScript(WebCanvasView.managedBridgeScript)
+
+        // 検証内容：非選択中の変更、選択、再び非選択にした後のリサイズとcomponent展開を通知する（When）
+        let preview = try await webView.evaluateJavaScript(
+            """
+            (() => {
+              const api = window.OpenGraphite;
+              api.configurePreview(false);
+              const links = api.collectStaticFlowLinks();
+              const focused = api.setFocusedNodes(['page']) && !!api.focusedNodeFrame('page');
+              api.setFocusedNodes([]);
+              document.querySelector('main').insertAdjacentHTML('beforeend', '<p data-og-id="added">Added</p>');
+              window.dispatchEvent(new Event('resize'));
+              document.dispatchEvent(new Event('opengraphite:components-ready'));
+              return focused && links.length === 1 && links[0].sourceNodeID === 'link';
+            })()
+            """
+        )
+        try await Task.sleep(for: .milliseconds(50))
+        let unselectedCount = handler.nodePayloads.count
+        _ = try await webView.evaluateJavaScript(
+            """
+            window.OpenGraphite.configurePreview(true);
+            window.dispatchEvent(new Event('resize'));
+            window.OpenGraphite.configurePreview(false);
+            window.dispatchEvent(new Event('resize'));
+            void document.dispatchEvent(new Event('opengraphite:components-ready'));
+            """
+        )
+        try await Task.sleep(for: .milliseconds(50))
+
+        // 期待値：非選択ページでも表示に必要な情報は揃い、一覧通知は選択した瞬間の一度に限られる（Then）
+        #expect(preview as? Bool == true)
+        #expect(unselectedCount == 0)
+        #expect(handler.nodePayloads.count == 1)
+        #expect(handler.nodePayloads.first?.compactMap { $0["id"] as? String } == ["page", "link", "added"])
+    }
+
+    /// 論理名（日本語）: 選択ガイドとドラッグ通知の更新量テスト
+    /// 概要: 無関係なフレームのガイドを維持し、移動中の通知を描画ごとに集約して保存後に古い位置を送らないことを確認します。
+    @Test("ガイド線を再利用しドラッグの位置を1フレームに1回だけ通知する")
+    func testManagedDragCoalescesPreviewAndReusesGuides() async throws {
+        // コンディション：可動要素と2つの隣接要素を用意し、描画のタイミングを制御する（Given）
+        let configuration = WKWebViewConfiguration()
+        let handler = DiscardingWebCanvasMessageHandler()
+        for name in ["openGraphiteNodes", "openGraphiteNodeDetails", "openGraphiteSelection",
+                     "openGraphiteStaticFlowLinks", "openGraphiteStaticFlowHover", "openGraphiteScrollState",
+                     "openGraphiteSelectionOverlay", "openGraphiteNodeDragPreview", "openGraphiteDocumentChange"] {
+            configuration.userContentController.add(handler, name: name)
+        }
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 500, height: 300), configuration: configuration)
+        let waiter = WebViewNavigationWaiter()
+        try await waiter.load(
+            """
+            <body style="margin:0"><main data-og-id="box" style="position:relative;height:250px">
+              <div data-og-id="a" data-og-internal-id="aa" style="position:absolute;left:10px;top:15px;width:50px;height:30px"></div>
+              <div data-og-id="b" style="height:10px"></div><div data-og-id="c" style="height:10px"></div>
+            </main></body>
+            """, in: webView
+        )
+        _ = try await webView.evaluateJavaScript(
+            """
+            window.framesToRun = [];
+            window.requestAnimationFrame = callback => window.framesToRun.push(callback);
+            window.drawFrame = () => window.framesToRun.splice(0).forEach(callback => callback(performance.now()));
+            true
+            """
+        )
+        _ = try await webView.evaluateJavaScript(WebCanvasView.managedBridgeScript)
+
+        // 検証内容：選択を変更し、描画間に多数の移動を送り、最後の描画を待たずに確定する（When）
+        let result = try await webView.evaluateJavaScript(
+            """
+            (() => {
+              const api = window.OpenGraphite;
+              api.configurePreview(true);
+              const [a,b,c] = document.querySelectorAll('div');
+              api.selectNode('a');
+              const guide = c.getAnimations()[0];
+              api.selectNode('b');
+              const reused = !!guide && c.getAnimations()[0] === guide &&
+                a.getAnimations().length > 0 && b.getAnimations().length === 0;
+              api.selectNode('a');
+              window.drawFrame();
+              const pointer = (type, x, buttons) => a.dispatchEvent(new PointerEvent(type, {
+                pointerId: 101, pointerType: 'mouse', bubbles: true, cancelable: true,
+                clientX: x, clientY: 20, button: type === 'pointerdown' ? 0 : -1, buttons
+              }));
+              pointer('pointerdown', 15, 1);
+              for (let x = 25; x <= 65; x++) { pointer('pointermove', x, 1); }
+              window.drawFrame();
+              pointer('pointermove', 85, 1);
+              pointer('pointerup', 85, 0);
+              window.drawFrame();
+              api.selectNode('');
+              return [reused, a.style.left === '80px', c.getAnimations().length === 0];
+            })()
+            """
+        )
+        for _ in 0..<50 where handler.dragPreviews.last?["active"] as? Bool != false {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        // 期待値：ガイドを維持して描画時の位置と終了だけを送り、仮のレイヤー一覧は送らない（Then）
+        #expect(result as? [Bool] == [true, true, true])
+        #expect(handler.nodePayloads.count == 1)
+        #expect(handler.dragPreviews.compactMap { $0["active"] as? Bool } == [true, false])
+        let previewX = try #require(handler.dragPreviews.first?["x"] as? NSNumber).doubleValue
+        #expect(previewX == 60)
+        #expect(handler.documentChanges.count == 1)
+        #expect((handler.documentChanges.first?["values"] as? [String: String])?["left"] == "80px")
+    }
+
+    /// 論理名（日本語）: WebCanvas選択索引更新テスト
+    /// 概要: 一覧収集時の索引がテンプレートの重複、同一タスク内の要素移動と識別子の変更を反映することを確認します。
+    @Test("WebCanvasの選択索引はDOM更新直後にも最新の対象を返す")
+    func testSelectionIndexTracksSynchronousDOMChanges() async throws {
+        // コンディション：同じクラスの兄弟・別タグ・template内の要素を用意する（Given）
+        let configuration = WKWebViewConfiguration()
+        let handler = DiscardingWebCanvasMessageHandler()
+        for name in ["openGraphiteNodes", "openGraphiteNodeDetails", "openGraphiteStaticFlowLinks",
+                     "openGraphiteScrollState", "openGraphiteSelectionOverlay"] {
+            configuration.userContentController.add(handler, name: name)
+        }
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 300), configuration: configuration)
+        let waiter = WebViewNavigationWaiter()
+        try await waiter.load(
+            """
+            <body>
+              <div class="item" data-og-id="first"></div><span class="target"></span>
+              <div class="target" data-og-id="last" data-og-internal-id="before"></div>
+              <template><div class="item"></div></template>
+            </body>
+            """,
+            in: webView
+        )
+        _ = try await webView.evaluateJavaScript(WebCanvasView.managedBridgeScript)
+
+        // 検証内容：同じターン内でtemplate、兄弟位置、スタイルとIDを順に書き換えて詳細を収集する（When）
+        let result = try await webView.evaluateJavaScript(
+            """
+            (() => {
+              const api = window.OpenGraphite;
+              const layers = api.collectLayerNodes();
+              const first = layers.find(node => node.id === 'first');
+              const last = layers.find(node => node.id === 'last');
+              document.querySelector('template').content.firstElementChild.className = 'copy';
+              const updated = api.collectNodeDetails('first');
+              document.querySelector('div').remove();
+              const moved = api.collectNodeDetails('last');
+              document.querySelector('div').style.display = 'flex';
+              const styled = api.collectNodeDetails('last');
+              document.querySelector('div').outerHTML = '<div data-og-id="last" data-og-internal-id="after"></div>';
+              const replaced = api.collectNodeDetails('last');
+              document.querySelector('div').setAttribute('data-og-id', 'new');
+              return [
+                first.locator.selector === null, last.locator.selector === 'div.target',
+                last.locator.domPath.endsWith('div:nth-of-type(2)'), updated.locator.selector === '.item',
+                moved.locator.domPath.endsWith('div:nth-of-type(1)'), styled.computedStyle.display === 'flex',
+                replaced.internalID === 'after', api.collectNodeDetails('last') === null,
+                api.collectNodeDetails('new').internalID === 'after'
+              ];
+            })()
+            """
+        )
+
+        // 期待値：重複を一意と扱わず、差し替え前の要素・位置や計算済みスタイルを返さない（Then）
+        #expect(result as? [Bool] == Array(repeating: true, count: 9))
+    }
+
+    /// 論理名（日本語）: ローカルCSSのメディア条件検証テスト
+    /// 概要: 許可範囲内で出所が完全なCSSだけを採用し、ファイル差し替え、外部参照と不完全な解析を拒否します。
+    @Test("WebKitの補助情報は読み取れるプロジェクト内CSSに限定する")
+    func testLocalMediaVerificationRejectsUnresolvedStylesheets() throws {
+        // コンディション：プロジェクト内にローカルのリンクとメディア条件を用意する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let root = fixture.htmlURL.deletingLastPathComponent()
+        let link = root.appendingPathComponent("responsive.css")
+        let outside = fixture.rootURL.appendingPathComponent("outside.css")
+        let html = #"<link rel="stylesheet" media="screen" href="responsive.css"><main></main>"#
+        let css = "@media (min-width: 400px) { main { height: 20px; } }"
+        try html.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        try css.write(to: link, atomically: true, encoding: .utf8)
+        let verified = WebCanvasLocalStylesheetMedia.verifiedConditions(htmlURL: fixture.htmlURL, rootURL: root)
+
+        // 検証内容：同じ場所のCSSをimport、許可外のリンク、未解決の外部参照へ順に差し替える（When）
+        try "@import 'unknown.css';".write(to: link, atomically: true, encoding: .utf8)
+        let imported = WebCanvasLocalStylesheetMedia.verifiedConditions(htmlURL: fixture.htmlURL, rootURL: root)
+        try FileManager.default.removeItem(at: link)
+        try css.write(to: outside, atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+        let escaped = WebCanvasLocalStylesheetMedia.verifiedConditions(htmlURL: fixture.htmlURL, rootURL: root)
+        try FileManager.default.removeItem(at: link)
+        try css.write(to: link, atomically: true, encoding: .utf8)
+        let mixedHTML = html + #"<link rel="stylesheet" href="https://example.invalid/a.css">"#
+        try mixedHTML.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        let remote = WebCanvasLocalStylesheetMedia.verifiedConditions(htmlURL: fixture.htmlURL, rootURL: root)
+
+        // 期待値：許可したリンクとmediaの組み合わせだけが一致し、不完全な場合は補完しない（Then）
+        #expect(verified.count == 1)
+        #expect(verified.first?.key.hasSuffix("/responsive.css\nscreen") == true)
+        #expect(verified.first?.value.contains("(min-width: 400px)") == true)
+        #expect(imported.isEmpty)
+        #expect(escaped.isEmpty)
+        #expect(remote.isEmpty)
+    }
+
+    /// 論理名（日本語）: 外観教材の一括編集履歴テスト
+    /// 概要: 実際の教材にある3本の棒の高さを一括編集し、一度の取り消しで復元できることを確認します。
+    @Test("外観教材の3本の棒をまとめて変更し一度で取り消せる")
+    func testTutorialAppearanceBatchUndo() async throws {
+        // コンディション：外観教材と共通CSSの複製を開き、教材が指定する3本を選択する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let html = try String(contentsOf: root.appendingPathComponent("public/tutorial-appearance.html"), encoding: .utf8)
+            .replacingOccurrences(of: "tutorial-appearance.css", with: "index.css")
+        let css = try String(contentsOf: root.appendingPathComponent("public/tutorial-appearance.css"), encoding: .utf8)
+        try html.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        try fixture.writeCompanionCSS(css)
+        let library = "CSS/OpenGraphite.css"
+        try Data(contentsOf: root.appendingPathComponent(library)).write(to: fixture.rootURL.appendingPathComponent(library))
+        let store = EditorStore()
+        store.openProject(at: fixture.projectURL)
+        let page = try #require(store.loadedProject?.project.chapters.first?.pages.first)
+        store.selectPage(internalID: page.internalID)
+        let coordinator = WebCanvasView.Coordinator(
+            store: store, isInteractive: true, pageInternalID: page.internalID,
+            focusedNodeIDs: [], onFocusedNodeFrame: nil
+        )
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let controller = configuration.userContentController
+        for name in ["openGraphiteNodes", "openGraphiteNodeDetails", "openGraphiteStaticFlowLinks",
+                     "openGraphiteScrollState", "openGraphiteSelectionOverlay"] {
+            controller.add(coordinator, name: name)
+        }
+        controller.addUserScript(WKUserScript(
+            source: WebCanvasView.managedBridgeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true
+        ))
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1180, height: 1080), configuration: configuration)
+        let waiter = WebViewNavigationWaiter()
+        coordinator.webView = webView
+        coordinator.loadedURL = fixture.htmlURL
+        coordinator.syncTarget = store.htmlSyncTarget(for: page, segment: .pages)
+        try await waiter.loadFile(fixture.htmlURL, allowingReadAccessTo: fixture.rootURL, in: webView)
+        coordinator.webView(webView, didFinish: nil)
+        for _ in 0..<250 where store.nodes.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        await store.waitForNodeSourceEnrichment()
+        let ids = (1...3).map { "space-bar-\($0)" }
+        let bars = store.nodes.filter { ids.contains($0.id) }
+        #expect(bars.count == 3)
+        #expect(bars.allSatisfy { !$0.hasIncompleteCSSProvenance })
+        store.selectNode(id: ids[0])
+        store.selectNodeRange(to: ids[2], visibleNodeIDs: store.nodes.map(\.id))
+
+        // 検証内容：Inspectorから高さを一括変更し、保存と取り消し後の実描画を確認してやり直す（When）
+        let heights = bars.map { $0.cssVariables["height"] ?? "" }
+        let readHeights = "Array.from(document.querySelectorAll('spacebar'), bar => bar.offsetHeight)"
+        let before = try await webView.evaluateJavaScript(readHeights)
+        let initialToken = store.reloadToken(for: fixture.htmlURL)
+        store.updateCSSVariable(key: "height", value: "24px")
+        let edited = try fixture.readCompanionCSS()
+        let editToken = store.reloadToken(for: fixture.htmlURL)
+        try await waiter.reloadFromOrigin(in: webView)
+        let after = try await webView.evaluateJavaScript(readHeights)
+        store.undoDocumentChange()
+        let restored = try fixture.readCompanionCSS()
+        let undoToken = store.reloadToken(for: fixture.htmlURL)
+        try await waiter.reloadFromOrigin(in: webView)
+        let undone = try await webView.evaluateJavaScript(readHeights)
+        store.redoDocumentChange()
+        try await waiter.reloadFromOrigin(in: webView)
+        let redone = try await webView.evaluateJavaScript(readHeights)
+
+        // 期待値：教材の3宣言のみが同時に変化し、履歴一件で元の正本まで復元できる（Then）
+        #expect(heights == ["12px", "22px", "36px"])
+        #expect(before as? [Int] == [12, 22, 36])
+        #expect(after as? [Int] == [24, 24, 24])
+        #expect(undone as? [Int] == [12, 22, 36])
+        #expect(redone as? [Int] == [24, 24, 24])
+        #expect(editToken == initialToken + 1)
+        #expect(undoToken == editToken + 1)
+        #expect(store.reloadToken(for: fixture.htmlURL) == undoToken + 1)
+        #expect(edited.components(separatedBy: "height: 24px;").count == css.components(separatedBy: "height: 24px;").count + 3)
+        #expect(Data(restored.utf8) == Data(css.utf8))
+        #expect(try fixture.readCompanionCSS() == edited)
+        #expect(try String(contentsOf: fixture.htmlURL, encoding: .utf8) == html)
+        #expect(store.historyItems.count == 1)
+        #expect(store.lastError == nil)
+    }
+
     /// 論理名（日本語）: Tutorial Objects選択収集性能テスト
     /// 概要: 実Tutorial pageでLayers一覧と選択node詳細を分離し、選択側が全node収集より十分小さい実行時間に収まることを確認します。
     @Test("Tutorial Objectsの選択詳細収集は全node収集より軽い")
@@ -3263,9 +3626,13 @@ private final class DiscardingWebCanvasMessageHandler: NSObject, WKScriptMessage
     private(set) var nodePayloads: [[[String: Any]]] = []
     /// `openGraphiteNodeDetails`から受信した選択node詳細payload履歴。
     private(set) var nodeDetailPayloads: [[String: Any]] = []
+    /// WebViewが通知したドラッグ位置と終了通知。
+    private(set) var dragPreviews: [[String: Any]] = []
+    /// WebViewが確定した編集操作。
+    private(set) var documentChanges: [[String: Any]] = []
 
     /// 論理名（日本語）: WebCanvas message受信関数
-    /// 処理概要: focused testではmessage bodyを検証せず、JavaScript bridgeの同期戻り値だけを利用します。
+    /// 処理概要: 一覧、詳細、ドラッグ位置と確定した編集だけを記録し、その他の通知を破棄します。
     ///
     /// - Parameters:
     ///   - userContentController: messageを配送したWebKit controller。
@@ -3278,6 +3645,12 @@ private final class DiscardingWebCanvasMessageHandler: NSObject, WKScriptMessage
         if message.name == "openGraphiteNodeDetails",
            let node = message.body as? [String: Any] {
             nodeDetailPayloads.append(node)
+        }
+        if message.name == "openGraphiteNodeDragPreview", let payload = message.body as? [String: Any] {
+            dragPreviews.append(payload)
+        }
+        if message.name == "openGraphiteDocumentChange", let payload = message.body as? [String: Any] {
+            documentChanges.append(payload)
         }
     }
 }

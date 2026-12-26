@@ -292,7 +292,8 @@
 }
 
 [data-og-internal-id="tutabsfloattext"] {
-  color: #b6c0c9;
+  color: #c8d1da;
+  font-variant-numeric: tabular-nums;
   font-size: 14px;
   line-height: 1.7;
 }
@@ -373,9 +374,10 @@
 }
 
 [data-og-internal-id="tutabsprtext"] {
-  color: #c2cad1;
-  font-size: 13px;
-  line-height: 1.6;
+  max-width: 820px;
+  color: #cbd3da;
+  font-size: 14px;
+  line-height: 1.65;
 }
 @media (max-width: 760px) {
   [data-og-internal-id="tutabsworkspace"],

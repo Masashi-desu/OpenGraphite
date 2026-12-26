@@ -260,6 +260,167 @@ struct OpenGraphiteAgentCoreTests {
         #expect(try fixture.readCompanionCSS() == companionCSS)
     }
 
+    /// 論理名（日本語）: 解析結果の参照条件照合テスト
+    /// 概要: 同一URLでも原文のバイト列、参照先CSS、メディアまたは編集契約が変わると最新の結果を返すことを確認します。
+    @Test("同じURLの再解析は正本のバイト列と参照条件の変更を見落とさない")
+    func testPageInspectionTracksExactSourcesAndContext() throws {
+        // コンディション：別ファイルのCSSとメディア条件を持つページの初期解析結果を取得する（Given）
+        let fixture = try AgentInterfaceFixture()
+        defer { fixture.cleanUp() }
+        let projectURL = fixture.rootURL.appendingPathComponent("Sample.ogp")
+        let linked = fixture.rootURL.appendingPathComponent("linked.css")
+        let html = """
+        <html><head><link rel="stylesheet" href="./linked.css"></head>
+        <body><div id="card" data-og-id="card" data-og-internal-id="stable">café</div></body></html>
+        """
+        try fixture.writeRawHTML(html)
+        try fixture.writeProject(to: projectURL)
+        try fixture.writeCSSLibrary("")
+        let css = "#card { width: 10px; } @media (max-width: 720px) { #card { width: 50px; } }"
+        try css.write(to: linked, atomically: true, encoding: .utf8)
+
+        /// 論理名（日本語）: 比較対象ノード抽出関数
+        /// 処理概要: 現在の原文、契約、メディア条件で同一のページを検査します。
+        ///
+        /// - Parameters:
+        ///   - core: 契約を保持した評価器。
+        ///   - media: 有効なメディア条件。
+        /// - Returns: カードのノード。
+        func card(_ core: OpenGraphiteAgentCore, media: [String] = []) throws -> OpenGraphiteAgentNode {
+            let graph = try core.pageGraph(projectURL: projectURL, pageID: fixture.homePageInternalID, activeMediaQueries: media)
+            return try #require(graph.nodes.first { $0.internalID == "stable" })
+        }
+        let initial = try card(fixture.core)
+        let repeated = try card(fixture.core)
+
+        // 検証内容：ファイルサイズを変えずにCSSを変更し、メディア、Unicodeの表現、契約を順に更新する（When）
+        try css.replacingOccurrences(of: "10px", with: "20px").write(to: linked, atomically: true, encoding: .utf8)
+        let external = try card(fixture.core)
+        let narrow = try card(fixture.core, media: ["(max-width: 720px)"])
+        try fixture.writeRawHTML(html.replacingOccurrences(of: "é", with: "e\u{301}"))
+        let decomposed = try card(fixture.core)
+        var contract = OpenGraphiteContract.builtIn
+        contract.cssVariables.removeAll { $0.name == "width" }
+        let restricted = try card(OpenGraphiteAgentCore(contract: contract))
+
+        // 期待値：再取得結果は元のものと一致し、変更後の各ノードにはそれぞれ最新の条件だけが反映される（Then）
+        #expect(initial == repeated)
+        #expect(initial.cssVariables["width"] == "10px")
+        #expect(external.cssVariables["width"] == "20px")
+        #expect(narrow.cssVariables["width"] == "50px")
+        #expect(decomposed.cssVariables["width"] == "20px")
+        #expect(Data((decomposed.textContent ?? "").utf8) == Data("cafe\u{301}".utf8))
+        #expect(restricted.cssVariables["width"] == nil)
+    }
+
+    /// 論理名（日本語）: 複数レイヤーの宣言追加・更新・削除テスト
+    /// 概要: インライン属性と同名CSSが混在する文書の各保存先、重要度、コメント、改行を確認します。
+    @Test("複数レイヤーの一括保存で追加・削除とインライン更新を同時に行う")
+    func testBatchStyleChangesPreserveSourceRanges() throws {
+        // コンディション：結合文字や絵文字を含む文書で引用符の異なる属性とコメント付きのCSSを用意する（Given）
+        let fixture = try AgentInterfaceFixture()
+        defer { fixture.cleanUp() }
+        let html = """
+        <main>か\u{3099} 👩‍🎨
+        <div data-og-id="a" data-og-internal-id="a" style="width:5px;width: 10px !important; height:20px;"></div>
+        <div data-og-id="b" data-og-internal-id="b" style=width:10px;height:20px;></div>
+        <div data-og-id="c" data-og-internal-id="c"></div>
+        <div data-og-id="d" data-og-internal-id="d"></div>
+        <div data-og-id="e" data-og-internal-id="e"></div></main>
+        """
+        let css = "/* 先頭 🌱 */\r\n[data-og-internal-id=\"c\"] { width:1px; /* 残す */ height:2px; }\r\n"
+            + "[data-og-internal-id=\"d\"] { width:3px; height:4px; }\r\n"
+            + "[data-og-internal-id=\"e\"] { color:red }\r\n"
+        try fixture.writeRawHTML(html)
+        try fixture.writeCompanionCSS(css)
+
+        // 検証内容：各要素へ2項目ずつの変更を同一の正本から適用する（When）
+        var edits: [OpenGraphiteAgentCore.StyleEdit] = []
+        for id in ["a", "b", "c", "d", "e"] {
+            let removing = id == "c" || id == "d"
+            edits.append(.init(nodeID: id, property: "width", value: removing ? "" : "calc(50% - 1px)"))
+            edits.append(.init(nodeID: id, property: "height", value: removing ? "" : "70px"))
+        }
+        let result = try fixture.core.setStyleDeclarations(
+            edits, htmlURL: fixture.htmlURL, projectURL: fixture.rootURL.appendingPathComponent("unused.ogp"),
+            pageID: nil, activeMediaQueries: [], expectedHTML: html, expectedCSS: css
+        )
+        let savedHTML = try String(contentsOf: fixture.htmlURL, encoding: .utf8)
+        let savedCSS = try fixture.readCompanionCSS()
+
+        // 期待値：コメントだけのルールと既存の優先度は残り、値の区切りと引用符は必要な箇所だけ補われる（Then）
+        #expect(result.updated, "\(result.diagnostics.map(\.code))")
+        let expected = html.replacingOccurrences(
+            of: "10px !important; height:20px;", with: "calc(50% - 1px) !important; height:70px;"
+        ).replacingOccurrences(
+            of: "style=width:10px;height:20px;", with: "style=\"width:calc(50% - 1px);height:70px;\""
+        )
+        #expect(Data(savedHTML.utf8) == Data(expected.utf8))
+        #expect(savedCSS.hasPrefix("/* 先頭 🌱 */\r\n[data-og-internal-id=\"c\"] {  /* 残す */  }\r\n\r\n"))
+        #expect(!savedCSS.contains("[data-og-internal-id=\"d\"]"))
+        #expect(savedCSS.contains("color:red ;\n  width: calc(50% - 1px);\n  height: 70px;\n}"))
+    }
+
+    /// 論理名（日本語）: ルール共有時の一括追記テスト
+    /// 概要: 同じセレクターを含む複数のルールとメディアがある場合に追加先と宣言順を確認します。
+    @Test("セレクターとメディアが一致する最後のルールだけに宣言をまとめる")
+    func testBatchStyleAdditionsRespectScopeAndSharedRules() {
+        // コンディション：同一セレクターが基本ルール、新旧のメディアルールの両方に存在する（Given）
+        let css = ".a { color:red; }\n@media (min-width: 320px) { .a { color:blue; } .a, .b { opacity:0.5; } }"
+        let scope = [OpenGraphiteCSSAtRuleContext(name: "media", prelude: "(min-width: 320px)")]
+        let document = OpenGraphiteCSSSourceDocument.parse(css)
+
+        // 検証内容：共有ルールへ2件、新しいルールへ2件を交互に追加する（When）
+        let updated = document.addingDeclarations([
+            .init(selector: ".a", atRules: scope, property: "width", value: "20px", important: true),
+            .init(selector: ".x", atRules: scope, property: "height", value: "30px", important: false),
+            .init(selector: ".b", atRules: scope, property: "height", value: "10px", important: false),
+            .init(selector: ".x", atRules: scope, property: "width", value: "12px", important: false)
+        ])
+        let rules = OpenGraphiteCSSSourceDocument.parse(updated).rules
+
+        // 期待値：同じ追加先の宣言は入力順でまとまり、以前のルールは変化しない（Then）
+        #expect(rules.count == 4)
+        #expect(Array(rules.prefix(2)) == Array(document.rules.prefix(2)))
+        #expect(rules.last?.atRules == scope)
+        #expect(rules.last?.declarations.map(\.name) == ["height", "width"])
+        #expect(updated.contains(".a, .b { opacity:0.5; \n  width: 20px !important;\n  height: 10px;\n}"))
+    }
+
+    /// 論理名（日本語）: CSS照合索引と継承テスト
+    /// 概要: 候補の逆引きが疑似クラス、兄弟、属性、同詳細度の宣言順、親で計算済みの変数を保つことを確認します。
+    @Test("セレクターの逆引きは宣言順と親で確定したCSS変数の値を保つ")
+    func testPreparedCascadeOrderAndInheritedVariables() throws {
+        // コンディション：異なる照合条件のルールが一つの要素で競合する文書を用意する（Given）
+        let fixture = try AgentInterfaceFixture()
+        defer { fixture.cleanUp() }
+        try fixture.writeRawHTML("""
+        <main class="outer"><i></i><span></span><div id="card" data-og-id="card" class="card alt" data-key="Mixed"></div></main>
+        """)
+        try fixture.writeCompanionCSS("""
+        .outer { --unit: 4px; --alias: var(--unit); }
+        .card { width: 3px; --unit: 8px; --local: var(--unit); }
+        [data-key="Mixed"] { width: 4px; height: var(--alias); }
+        [data-key="mixed" i] { width: 5px; }
+        :is(.none, .alt) { width: 6px; }
+        .outer > span + .card { top: var(--local); }
+        i ~ div:not(.absent) { left: 9px; }
+        #card { bottom: 15px; }
+        """)
+
+        // 検証内容：同じDOMで照合したノードの出典と計算値を得る（When）
+        let graph = try fixture.core.pageGraph(at: fixture.htmlURL)
+        let card = try #require(graph.nodes.first { $0.id == "card" })
+
+        // 期待値：一致した全候補を正本順に保ち、別々の階層で確定した変数、兄弟関係とIDも解決する（Then）
+        #expect(card.cssSourceTrace["width"]?.map(\.value) == ["3px", "4px", "5px", "6px"])
+        #expect(card.cssResolvedValues["width"] == "6px")
+        #expect(card.cssResolvedValues["height"] == "4px")
+        #expect(card.cssResolvedValues["top"] == "8px")
+        #expect(card.cssResolvedValues["left"] == "9px")
+        #expect(card.cssResolvedValues["bottom"] == "15px")
+    }
+
     /// 論理名（日本語）: Project CSS・responsive winner編集テスト
     /// 概要: project CSSとcompanion CSSを標準cascade順で評価し、active media winnerだけを最小差分更新します。
     @Test("project CSSとactive media layoutをgraphと編集で共有する")
@@ -1147,6 +1308,93 @@ struct OpenGraphiteAgentCoreTests {
         // 期待値：duplicate-data-og-id が error として返る
         #expect(result.valid == false)
         #expect(result.diagnostics.contains { $0.code == "duplicate-data-og-id" && $0.severity == .error })
+    }
+
+    /// 論理名（日本語）: CSS 診断と編集グラフの同等性テスト
+    /// 概要: 省略記法、inline、slot、継承と条件付きの宣言を区別し、実行時専用の宣言を同じ要素に報告します。
+    @Test("検証用の宣言名と診断が編集グラフと一致する")
+    func testValidationMatchesGraphForScopedAndExpandedDeclarations() throws {
+        // コンディション：実行時専用の宣言を共有 CSS、埋め込み CSS、inline へ分ける（Given）
+        let fixture = try AgentInterfaceFixture()
+        defer { fixture.cleanUp() }
+        var contract = OpenGraphiteContract.builtIn
+        for name in ["padding-left", "--test-runtime"] {
+            contract.cssVariables.removeAll { $0.name == name }
+            contract.cssVariables.append(.init(name: name, category: "runtime", syntax: "*", editable: false))
+        }
+        let core = OpenGraphiteAgentCore(contract: contract)
+        let html = """
+        <!doctype html><html><head>
+        <link rel="stylesheet" href="index.css">
+        <style>p::unknown { width: 10px } x-a::part(label) { padding: 1px 2px }</style>
+        </head><body>
+        <x-a data-og-component="card" data-og-id="host">
+          <span data-og-id="child" slot="item" data-og-role="old">本文</span>
+          <template><style>
+            :host { --test-runtime: value }
+            slot::slotted(span) { padding: 3px }
+            .inner::before { --test-runtime: ignored }
+          </style><slot name="item"></slot><b class="inner" part="label" data-og-id="label">ラベル</b></template>
+        </x-a>
+        <p data-og-id="inline" style="padding: 4px!important"><i data-og-id="inherited"></i></p>
+        </body></html>
+        """
+        try fixture.writeRawHTML(html)
+        let css = """
+        @media print { body { --test-runtime: ignored } }
+        @supports (display: grid) { i { padding: 2px } }
+        p { --test-runtime: local; padding: 2px; }
+        """
+        try fixture.writeCompanionCSS(css)
+        let document = OpenGraphiteHTMLDocument(html: html)
+        let resolution = document.stylesheetResolution(
+            documentURL: fixture.htmlURL, companionCSS: OpenGraphiteCompanionCSSDocument(css: css)
+        )
+
+        // 検証内容：同じ原文を検証専用処理と編集用グラフで解析する（When）
+        let graph = try core.pageGraph(at: fixture.htmlURL)
+        let validation = try core.validateHTML(at: fixture.htmlURL)
+        let names = document.validationCSSVariableNames(sources: resolution.sources, contract: contract)
+        let runtime = validation.diagnostics.filter { $0.code == "runtime-css-variable-persisted" }
+
+        // 期待値：すべての宣言名・診断が一致し、非適用の条件と継承値は正本の違反として扱わない（Then）
+        #expect(names == graph.nodes.map { $0.cssVariables.keys.sorted() })
+        #expect(!validation.valid)
+        #expect(validation.diagnostics == graph.diagnostics)
+        #expect(validation.diagnostics.contains { $0.code == "incomplete-css-provenance" })
+        #expect(validation.diagnostics.contains { $0.code == "unknown-data-og-role" })
+        #expect(runtime.compactMap(\.nodeID) == ["host", "child", "label", "inline", "inline"])
+    }
+
+    /// 論理名（日本語）: 同じファイルを指す複数ページの検証テスト
+    /// 概要: 言語別登録の診断は登録ごとに返し、次の検証ではファイルの修正を検出します。
+    @Test("同じHTMLの複数登録でも診断を維持し、再検査ではCSSを読み直す")
+    func testRepeatedPageValidationPreservesDiagnosticsAndRereadsFiles() throws {
+        // コンディション：二つのページを同じ HTML に登録し、同名 CSS に未対応のセレクターを置く（Given）
+        let fixture = try AgentInterfaceFixture()
+        defer { fixture.cleanUp() }
+        let url = fixture.rootURL.appendingPathComponent("Sample.ogp")
+        try fixture.writeHTML("<link rel=\"stylesheet\" href=\"index.css\"><p>本文</p>")
+        try fixture.writeCompanionCSS("p::unsupported { width: 1px }")
+        try fixture.writeCSSLibrary("")
+        try fixture.writeProject(to: url)
+        var project = try ProjectLoader().loadProject(at: url).project
+        var other = project.chapters[0].pages[0]
+        other.internalID = "b8e42e"
+        other.id = "home-eng"
+        project.chapters[0].pages.append(other)
+        try JSONEncoder().encode(project).write(to: url, options: .atomic)
+
+        // 検証内容：一度検証し、CSS だけを修正して再検証する（When）
+        let graph = try fixture.core.pageGraph(projectURL: url, pageID: "home")
+        let before = try fixture.core.validateProject(at: url)
+        try fixture.writeCompanionCSS("p::before { content: '本文'; }")
+        let after = try fixture.core.validateProject(at: url)
+
+        // 期待値：初回は二件の警告を返し、修正後の診断は空になる（Then）
+        #expect(graph.diagnostics.map(\.code) == ["incomplete-css-provenance"])
+        #expect(before.diagnostics == graph.diagnostics + graph.diagnostics)
+        #expect(after.diagnostics.isEmpty)
     }
 
     /// 論理名（日本語）: Optional annotation標準HTML inspectionテスト
@@ -2627,10 +2875,11 @@ struct OpenGraphiteAgentCoreTests {
         let sectionBefore = try #require(beforeGraph.nodes.first { $0.tagName == "section" })
         let spacedIDNode = try #require(beforeGraph.nodes.first { $0.tagName == "aside" })
         let normalizedIDNode = try #require(beforeGraph.nodes.first { $0.tagName == "div" })
+        let sectionSelector = try #require(sectionBefore.locator.selector)
         let dryRun = try fixture.core.adoptNode(
             projectURL: projectURL,
             pageID: fixture.homePageInternalID,
-            selector: try #require(sectionBefore.locator.selector)
+            selector: sectionSelector
         )
         let applied = try fixture.core.adoptNode(
             projectURL: projectURL,
@@ -3346,6 +3595,8 @@ struct OpenGraphiteAgentCoreTests {
         let loadedProject = try ProjectLoader().loadProject(at: projectURL)
 
         // 期待値：`.ogp` は output に、初期 HTML/CSS は root 配下に作成される（Then）
+        #expect(summary.diagnostics.isEmpty)
+        #expect(try fixture.core.validateProject(at: projectURL).diagnostics.isEmpty)
         #expect(exitCode == 0)
         #expect(stderr.isEmpty)
         #expect(summary.projectURL == projectURL.path)
@@ -5017,6 +5268,293 @@ struct OpenGraphiteAgentCoreTests {
         #expect(result.diagnostics.isEmpty)
     }
 
+    /// 論理名（日本語）: 単独 HTML の生成テスト
+    /// 概要: 共有 CSS を指定しない単独作成では参照先のない link を作らず、同名 CSS を読み込めることを確認します。
+    @Test("単独作成のHTMLに空のstylesheet参照を残さない")
+    func testStandalonePageOmitsUnspecifiedLibrary() throws {
+        // コンディション：共有 CSS を持たない空ディレクトリを用意する（Given）
+        let fixture = try AgentInterfaceFixture()
+        defer { fixture.cleanUp() }
+
+        // 検証内容：共有 CSS を省略した単独 HTML を作成して検証する（When）
+        let result = try fixture.core.createPage(
+            at: fixture.htmlURL, title: "Test", lang: "ja", bodyHTML: "<p>Hello</p>", overwrite: false
+        )
+        let document = OpenGraphiteHTMLDocument(html: try String(contentsOf: fixture.htmlURL, encoding: .utf8))
+        let links = document.parsedTags().filter { $0.tagName == "link" }
+
+        // 期待値：同名 CSS への参照だけを保存し、単独検査でも警告がない（Then）
+        #expect(result.created && result.diagnostics.isEmpty)
+        #expect(links.compactMap { $0.attributeValue(named: "href") } == ["index.css"])
+        #expect(try fixture.core.validateHTML(at: fixture.htmlURL).diagnostics.isEmpty)
+    }
+
+    /// 論理名（日本語）: 共有 CSS と同名 CSS の衝突防止テスト
+    /// 概要: 新しい HTML の同名 CSS が共有ライブラリを指す場合は、上書き指定でも生成を止めます。
+    @Test("共有CSSと同名になるページを作成してもライブラリは書き換わらない")
+    func testCreationCannotOverwriteProjectStylesheet() throws {
+        // コンディション：HTML ルートの直下に共有 CSS を置く（Given）
+        let fixture = try AgentInterfaceFixture()
+        defer { fixture.cleanUp() }
+        let projectURL = fixture.rootURL.appendingPathComponent("Sample.ogp")
+        try fixture.writeProject(to: projectURL)
+        try fixture.writeHTML("<p>Home</p>")
+        let shared = "p { color: green; }"
+        try fixture.writeCSSLibrary(shared)
+        let previousManifest = try Data(contentsOf: projectURL)
+
+        // 検証内容：共有 CSS の名前に対応する新規ページを上書きモードで作ろうとする（When）
+        let result = try fixture.core.createProjectPage(
+            projectURL: projectURL, id: "collision", path: "OpenGraphite.html",
+            canvas: OpenGraphiteCanvas(x: 0, y: 0, width: 600, height: 400),
+            title: "Test", lang: "ja", stylesheetPath: nil, bodyHTML: "<p>Hello</p>", overwrite: true
+        )
+
+        // 期待値：競合を報告してファイルの作成前に止まり、共有 CSS とプロジェクトを維持する（Then）
+        #expect(!result.created)
+        #expect(result.diagnostics.contains { $0.code == "incomplete-css-provenance" && $0.severity == .error })
+        #expect(!FileManager.default.fileExists(atPath: result.htmlPath))
+        #expect(try fixture.readCSSLibrary() == shared)
+        #expect(try Data(contentsOf: projectURL) == previousManifest)
+    }
+
+    /// 論理名（日本語）: 登録済みファイルへの別経路からの上書き防止テスト
+    /// 概要: ページとコンポーネントの生成で、登録済みの HTML と同名 CSS を別名から保護します。
+    @Test("上書き指定でも登録済みのHTMLや同名CSSを別経路から再作成できない")
+    func testCreationProtectsRegisteredFilesThroughAliases() throws {
+        // コンディション：登録済みのページにディレクトリ経由と CSS 単体の別名がある（Given）
+        let fixture = try AgentInterfaceFixture()
+        defer { fixture.cleanUp() }
+        let projectURL = fixture.rootURL.appendingPathComponent("Sample.ogp")
+        try fixture.writeProject(to: projectURL)
+        try fixture.writeHTML("<p>Home</p>")
+        try fixture.writeCSSLibrary("")
+        try fixture.writeCompanionCSS("p { color: green; }")
+        let css = OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: fixture.htmlURL)
+        let aliasCSS = fixture.rootURL.appendingPathComponent("card.css")
+        try FileManager.default.createSymbolicLink(at: aliasCSS, withDestinationURL: css)
+        try FileManager.default.createSymbolicLink(
+            at: fixture.rootURL.appendingPathComponent("alias"), withDestinationURL: fixture.rootURL
+        )
+        let files = [projectURL, fixture.htmlURL, css]
+        let original = try files.map { try Data(contentsOf: $0) }
+        let canvas = OpenGraphiteCanvas(x: 0, y: 0, width: 200, height: 100)
+
+        // 検証内容：別名や大文字小文字の違いから既存のファイルに上書き作成を試す（When）
+        var paths = ["alias/index.html"]
+        if FileManager.default.fileExists(atPath: fixture.rootURL.appendingPathComponent("INDEX.html").path) {
+            paths.append("INDEX.html")
+        }
+        for (index, path) in paths.enumerated() {
+            #expect(throws: OpenGraphiteAgentCoreError.self) {
+                try fixture.core.createProjectPage(
+                    projectURL: projectURL, id: "another-\(index)", path: path, canvas: canvas, title: "New",
+                    lang: "ja", stylesheetPath: nil, bodyHTML: "<p>New</p>", overwrite: true
+                )
+            }
+        }
+        #expect(throws: OpenGraphiteAgentCoreError.self) {
+            try fixture.core.createProjectComponent(
+                projectURL: projectURL, collectionID: nil, id: "card", path: "card.html", canvas: canvas,
+                title: "Card", lang: "ja", stylesheetPath: nil, bodyHTML: "<p>Card</p>", overwrite: true
+            )
+        }
+
+        // 期待値：すべての原文とリンクを保ち、コンポーネントの HTML も作らない（Then）
+        let current = try files.map { try Data(contentsOf: $0) }
+        #expect(current == original)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: aliasCSS.path) == css.path)
+        #expect(!FileManager.default.fileExists(atPath: fixture.rootURL.appendingPathComponent("card.html").path))
+    }
+
+    /// 論理名（日本語）: 書き込み前のプロジェクト範囲検査テスト
+    /// 概要: 存在しない保存先でも途中のシンボリックリンクをたどり、外部への生成を止めます。
+    @Test("未作成フォルダを経由してもHTMLとCSSをプロジェクト外へ生成しない")
+    func testGeneratedFilesStayInsideProjectEvenThroughLinkedParents() throws {
+        // コンディション：外部を指すリンクの先に、まだない下位ディレクトリを設ける（Given）
+        let fixture = try AgentInterfaceFixture()
+        defer { fixture.cleanUp() }
+        let projectURL = fixture.rootURL.appendingPathComponent("Sample.ogp")
+        try fixture.writeHTML("<p>Home</p>")
+        try fixture.writeCSSLibrary("")
+        try fixture.writeProject(to: projectURL)
+        let outside = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: outside) }
+        try FileManager.default.createSymbolicLink(at: fixture.rootURL.appendingPathComponent("assets"), withDestinationURL: outside)
+        let keep = try Data(contentsOf: projectURL)
+
+        // 検証内容：生成先の確認とページ作成を実行する（When）
+        let path = "assets/fonts/nested.html"
+        let contained = OpenGraphiteHTMLDocument.isURL(fixture.rootURL.appendingPathComponent(path), containedIn: fixture.rootURL)
+        #expect(throws: OpenGraphiteAgentCoreError.self) {
+            try fixture.core.createProjectPage(
+                projectURL: projectURL, id: "outside", path: path,
+                canvas: OpenGraphiteCanvas(x: 0, y: 0, width: 100, height: 100),
+                title: "Test", lang: "ja", stylesheetPath: nil, bodyHTML: "<main></main>", overwrite: false
+            )
+        }
+
+        // 期待値：外部フォルダに一切書き込まず、マニフェストも保持する（Then）
+        #expect(!contained)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: outside.path).isEmpty)
+        #expect(try Data(contentsOf: projectURL) == keep)
+    }
+
+    /// 論理名（日本語）: コンポーネントの登録失敗テスト
+    /// 概要: 登録先が存在しない場合、上書き前の HTML と CSS が対で戻ることを確認します。
+    @Test("コンポーネントを登録できなければHTMLと同名CSSを共に復元する")
+    func testFailedComponentRegistrationRestoresBothFiles() throws {
+        // コンディション：上書き対象の HTML、同名 CSS と未登録の Collection を用意する（Given）
+        let fixture = try AgentInterfaceFixture()
+        defer { fixture.cleanUp() }
+        let projectURL = fixture.rootURL.appendingPathComponent("Sample.ogp")
+        try fixture.writeHTML("<p>Home</p>")
+        try fixture.writeProject(to: projectURL)
+        try fixture.writeCSSLibrary("")
+        let html = fixture.rootURL.appendingPathComponent("card.html")
+        let css = fixture.rootURL.appendingPathComponent("card.css")
+        try "old".write(to: html, atomically: true, encoding: .utf8)
+        try "p { width: 3px; }".write(to: css, atomically: true, encoding: .utf8)
+        let manifest = try Data(contentsOf: projectURL)
+
+        // 検証内容：存在しない Collection を指定して上書き作成を試す（When）
+        #expect(throws: OpenGraphiteAgentCoreError.self) {
+            try fixture.core.createProjectComponent(
+                projectURL: projectURL, collectionID: "missing", id: "card", path: "card.html",
+                canvas: OpenGraphiteCanvas(x: 0, y: 0, width: 100, height: 100),
+                title: "Card", lang: "ja", stylesheetPath: nil, bodyHTML: "<main></main>", overwrite: true
+            )
+        }
+
+        // 期待値：既存のファイルとマニフェストを保持する（Then）
+        #expect(try String(contentsOf: html, encoding: .utf8) == "old")
+        #expect(try String(contentsOf: css, encoding: .utf8) == "p { width: 3px; }")
+        #expect(try Data(contentsOf: projectURL) == manifest)
+    }
+
+    /// 論理名（日本語）: CSS のリンクと基準 URL の共通解決テスト
+    /// 概要: 原文の表記や似た文字列に左右されず、検査と参照の書き換えで同じ基準 URL を使います。
+    @Test("コメントとテンプレートのbaseを除外し先頭の有効なbaseからCSSを解決する")
+    func testStylesheetBaseMatchesReferenceRewriting() throws {
+        // コンディション：有効な大文字タグの前に、コメントと Shadow DOM 内の基準 URL を置く（Given）
+        let fixture = try AgentInterfaceFixture()
+        defer { fixture.cleanUp() }
+        let folder = fixture.rootURL.appendingPathComponent("css", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let theme = folder.appendingPathComponent("theme.css")
+        try "p { width: 38px; }".write(to: theme, atomically: true, encoding: .utf8)
+        let html = """
+        <!-- <base href="missing/"> -->
+        <x-box data-og-component="box"><template><base href="shadow/"></template></x-box>
+        <base target="_blank"><BASE HREF="css/"><base href="ignored/">
+        <LINK rel="stylesheet" HREF="theme.css?v=1#fragment"><p>本文</p>
+        """
+        try fixture.writeRawHTML(html)
+        let document = OpenGraphiteHTMLDocument(html: html)
+
+        // 検証内容：グラフと検証の結果を取得し、同じ参照のファイル名を変更する（When）
+        let graph = try fixture.core.pageGraph(at: fixture.htmlURL)
+        let validation = try fixture.core.validateHTML(at: fixture.htmlURL)
+        let rewritten = document.rewritingLocalReferences(at: fixture.htmlURL) { _, target in
+            target.path == theme.path ? folder.appendingPathComponent("main #.css") : nil
+        }
+
+        // 期待値：実際のリンクだけを更新し、未変更の本文とクエリ・フラグメントを保つ（Then）
+        #expect(graph.diagnostics.isEmpty)
+        #expect(validation.diagnostics.isEmpty)
+        #expect(graph.nodes.first { $0.tagName == "p" }?.cssResolvedValues["width"] == "38px")
+        #expect(rewritten == html.replacingOccurrences(of: "theme.css", with: "main%20%23.css"))
+    }
+
+    /// 論理名（日本語）: プロジェクト内のCSS参照範囲テスト
+    /// 概要: 入れ子のページから共有 CSS を解決し、単独検査では読込範囲を拡張しないことを検証します。
+    @Test("共通CSSと記号を含む同名CSSを生成時と再検査時に同じ範囲で解決する")
+    func testProjectStylesheetResolutionOnCreation() throws {
+        // コンディション：共有 CSS、別ディレクトリの .ogp、URL 予約文字を含むページ名を用意する（Given）
+        let fixture = try AgentInterfaceFixture()
+        defer { fixture.cleanUp() }
+        try fixture.writeCSSLibrary("p { width: 17px; }")
+        let projectURL = try ProjectCreator(cssLibrarySourceURL: {
+            fixture.rootURL.appendingPathComponent("OpenGraphite.css")
+        }).createProject(
+            at: fixture.rootURL.appendingPathComponent("Meta/New.ogp"),
+            projectRootURL: fixture.rootURL.appendingPathComponent("Web Root"),
+            copyCSSLibraryWhenPublicExists: true
+        )
+        let path = "docs/深い階層/a #?%&+.html"
+        let htmlURL = fixture.rootURL.appendingPathComponent("Web Root/public").appendingPathComponent(path)
+
+        // 検証内容：ページを作り、登録済みと単独の両方でグラフを取得する（When）
+        let result = try fixture.core.createProjectPage(
+            projectURL: projectURL, id: "nested", path: path,
+            canvas: OpenGraphiteCanvas(x: 0, y: 0, width: 960, height: 800),
+            title: "Nested", lang: "ja", stylesheetPath: nil,
+            bodyHTML: #"<p data-og-internal-id="subject">Text</p>"#, overwrite: false
+        )
+        let html = try String(contentsOf: htmlURL, encoding: .utf8)
+        let scoped = try fixture.core.pageGraph(projectURL: projectURL, pageID: "nested")
+        let standalone = try fixture.core.pageGraph(at: htmlURL)
+
+        // 期待値：生成直後から共有宣言を追跡でき、単独検査でのみ上位ディレクトリへの参照を警告する（Then）
+        #expect(result.created)
+        #expect(result.diagnostics.isEmpty)
+        #expect(html.contains(#"href="../../../CSS/OpenGraphite.css""#))
+        #expect(html.contains(#"href="a%20%23%3F%25&amp;+.css""#))
+        #expect(scoped.diagnostics.isEmpty)
+        let node = try #require(scoped.nodes.first { $0.internalID == "subject" })
+        #expect(node.cssResolvedValues["width"] == "17px")
+        #expect(node.cssSourceTrace["width"]?.first?.sourceEditable == false)
+        #expect(node.cssSourceTrace["width"]?.first?.sourceKind == "project")
+        #expect(try fixture.core.validateProject(at: projectURL).diagnostics.isEmpty)
+        #expect(standalone.diagnostics.contains { $0.code == "incomplete-css-provenance" && $0.message.contains("root外") })
+    }
+
+    /// 論理名（日本語）: 不正なCSS依存を持つページの生成拒否テスト
+    /// 概要: CSS 参照の読込失敗や評価不能な記法がある場合に、上書きと新規登録を行わないことを検証します。
+    @Test("CSSの解決に失敗した場合は既存のHTML、CSS、manifestを一切変更しない")
+    func testProjectCreationRejectsIncompleteStylesheetBeforeWrite() throws {
+        // コンディション：上書き対象と、プロジェクト外を指すリンクを含む不正な参照を用意する（Given）
+        let fixture = try AgentInterfaceFixture()
+        defer { fixture.cleanUp() }
+        let projectURL = fixture.rootURL.appendingPathComponent("Sample.ogp")
+        try fixture.writeProject(to: projectURL)
+        try fixture.writeHTML("<p>Home</p>")
+        try fixture.writeCSSLibrary("")
+        let manifest = try Data(contentsOf: projectURL)
+        let htmlURL = fixture.rootURL.appendingPathComponent("keep.html")
+        let cssURL = fixture.rootURL.appendingPathComponent("keep.css")
+        try "Existing".write(to: htmlURL, atomically: true, encoding: .utf8)
+        try "p { color: red; }".write(to: cssURL, atomically: true, encoding: .utf8)
+        let outside = fixture.rootURL.deletingLastPathComponent().appendingPathComponent("\(UUID()).css")
+        defer { try? FileManager.default.removeItem(at: outside) }
+        try "p { color: purple; }".write(to: outside, atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(
+            at: fixture.rootURL.appendingPathComponent("escape.css"), withDestinationURL: outside
+        )
+
+        // 検証内容：外部 CSS、欠損、ルート外、空 href、未知の擬似要素をそれぞれ渡す（When）
+        for href in [
+            "https://example.org/style.css", "missing.css", "escape.css", "", "OpenGraphite.css",
+            "file://example.invalid" + fixture.rootURL.appendingPathComponent("OpenGraphite.css").path
+        ] {
+            let result = try fixture.core.createProjectPage(
+                projectURL: projectURL, id: "keep", path: "keep.html",
+                canvas: OpenGraphiteCanvas(x: 0, y: 0, width: 900, height: 750),
+                title: "Keep", lang: "ja", stylesheetPath: href,
+                bodyHTML: href == "OpenGraphite.css" ? "<style>p::unknown { color: red; }</style>" : "<p>New</p>",
+                overwrite: true
+            )
+
+            // 期待値：CSS の原因を明示して作成を止め、三ファイルとも元の内容を保つ（Then）
+            #expect(!result.created)
+            #expect(result.diagnostics.contains { $0.severity == .error && $0.code == "incomplete-css-provenance" })
+            #expect(try Data(contentsOf: projectURL) == manifest)
+            #expect(try String(contentsOf: htmlURL, encoding: .utf8) == "Existing")
+            #expect(try String(contentsOf: cssURL, encoding: .utf8) == "p { color: red; }")
+        }
+    }
+
     /// 論理名（日本語）: プロジェクトページ追加テスト
     /// 概要: `.ogp` の既定 Chapter pages に新しい page entry を追加できることを確認します。
     @Test("project page addでページ定義を追加できる")
@@ -5302,6 +5840,7 @@ struct OpenGraphiteAgentCoreTests {
         defer { fixture.cleanUp() }
         let projectURL = fixture.rootURL.appendingPathComponent("Sample.ogp")
         try fixture.writeHTML("<!doctype html><html><body><Page data-og-id=\"page\" data-og-type=\"page\"></Page></body></html>")
+        try fixture.writeCSSLibrary("body { margin: 0; }")
         try fixture.writeProject(to: projectURL)
         let bodyHTML = """
             <ComponentLibrary data-og-id="component-page" data-og-type="page" data-og-layout="vertical">
@@ -5329,6 +5868,8 @@ struct OpenGraphiteAgentCoreTests {
         let summary = try fixture.core.inspectProject(at: projectURL)
 
         // 期待値：HTML file と `.ogp` の component entry が両方作成される
+        #expect(result.diagnostics.isEmpty)
+        #expect(try fixture.core.validateProject(at: projectURL).diagnostics.isEmpty)
         #expect(result.created == true)
         #expect(FileManager.default.fileExists(atPath: componentURL.path))
         #expect(componentHTML.contains("<title>Cards</title>"))
@@ -5453,6 +5994,7 @@ struct OpenGraphiteAgentCoreTests {
         defer { fixture.cleanUp() }
         let projectURL = fixture.rootURL.appendingPathComponent("Sample.ogp")
         try fixture.writeHTML("<!doctype html><html><body><Page data-og-id=\"page\" data-og-type=\"page\"></Page></body></html>")
+        try fixture.writeCSSLibrary("body { margin: 0; }")
         try fixture.writeProject(to: projectURL)
         let bodyHTML = """
             <OpenGraphitePage data-og-id="docs-page" data-og-type="page" data-og-layout="vertical">
@@ -5477,6 +6019,8 @@ struct OpenGraphiteAgentCoreTests {
         let summary = try fixture.core.inspectProject(at: projectURL)
 
         // 期待値：HTML file と `.ogp` の page entry が両方作成される
+        #expect(result.diagnostics.isEmpty)
+        #expect(try fixture.core.validateProject(at: projectURL).diagnostics.isEmpty)
         #expect(result.created == true)
         #expect(FileManager.default.fileExists(atPath: docsURL.path))
         #expect(docsHTML.contains("<title>Docs</title>"))
@@ -6291,6 +6835,30 @@ struct OpenGraphiteAgentCoreTests {
         #expect(resolvedURL == projectURL.standardizedFileURL)
     }
 
+    /// 論理名（日本語）: 契約ファイル再読込テスト
+    /// 概要: 同じファイル名とサイズで契約が更新されても最新の内容をデコードします。
+    @Test("契約の再利用はファイル内容が一致するときだけ行う")
+    func testContractReloadUsesExactContents() throws {
+        // コンディション：一時ファイルに契約を書き込み、同じ内容を二回読み込む（Given）
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        var contract = OpenGraphiteContract.builtIn
+        contract.version = "1.0.0"
+        try JSONEncoder().encode(contract).write(to: url)
+        let first = try OpenGraphiteContract.load(from: url)
+        let second = try OpenGraphiteContract.load(from: url)
+
+        // 検証内容：同じサイズで契約を更新し、再び読み込む（When）
+        contract.version = "1.0.1"
+        try JSONEncoder().encode(contract).write(to: url)
+        let latest = try OpenGraphiteContract.load(from: url)
+
+        // 期待値：新しい版を取得でき、以前の結果は変わらない（Then）
+        #expect(first == second)
+        #expect(first.version == "1.0.0")
+        #expect(latest.version == "1.0.1")
+    }
+
     /// 論理名（日本語）: 契約ファイル読み込みテスト
     /// 概要: リポジトリの `OpenGraphite.contract.json` を探索して読み込めることを確認します。
     @Test("OpenGraphite.contract.jsonを読み込める")
@@ -6737,6 +7305,107 @@ struct OpenGraphiteAgentCoreTests {
         #expect(unannotated.annotationStatus == OpenGraphiteNodeAnnotationStatus.none)
         #expect(unannotated.referenceStability == .session)
         #expect(afterHTML == componentHTML)
+    }
+
+    /// 論理名（日本語）: Shadow DOM の出典別編集テスト
+    /// 概要: ホスト、内部要素、スロット、公開パーツの編集が同名 CSS の適切な宣言だけを更新することを確認します。
+    @Test("コンポーネントのCSSを編集しても疑似要素と別の対象は書き換えない")
+    func testShadowCSSWritesFollowTheResolvedDeclaration() throws {
+        // コンディション：同じ CSS を文書とテンプレートから参照し、異なる適用先に幅と高さを設定する（Given）
+        let fixture = try AgentInterfaceFixture()
+        defer { fixture.cleanUp() }
+        let projectURL = fixture.rootURL.appendingPathComponent("Sample.ogp")
+        try fixture.writeProjectWithComponents(to: projectURL)
+        try fixture.writeCSSLibrary("")
+        try fixture.writeRawHTML("<p>Page</p>")
+        let htmlURL = fixture.rootURL.appendingPathComponent("cards.html")
+        let cssURL = fixture.rootURL.appendingPathComponent("cards.css")
+        let html = """
+        <html><head><link rel="stylesheet" href="cards.css"></head><body>
+        <x-card data-og-component="card" data-og-internal-id="host" class="mini">
+          <template><link rel="stylesheet" href="cards.css">
+            <div part="label" data-og-internal-id="label">Label</div><slot name="nav"></slot>
+          </template>
+          <a slot="nav" data-og-internal-id="action">Link</a>
+        </x-card></body></html>
+        """
+        let css = """
+        x-card::before { content: 'A'; width: 40px; }
+        :host(.mini) { width: 60px; }
+        :host(.mini) > [part~="label"] { height: 50px; }
+        ::slotted(a) { height: 21px; }
+        x-card::part(label) { width: 52px; }
+        """
+        try fixture.writeRawHTML(html, to: htmlURL)
+        try css.write(to: cssURL, atomically: true, encoding: .utf8)
+        var expected = css
+
+        // 検証内容：各宣言を別の値に変更し、その都度ディスクから再解決する（When）
+        for (id, property, old, value) in [
+            ("host", "width", "60px", "82px"), ("label", "height", "50px", "83px"),
+            ("action", "height", "21px", "84px"), ("label", "width", "52px", "85px")
+        ] {
+            let result = try fixture.core.setCSSVariable(
+                property, value: value, nodeID: id, projectURL: projectURL, pageID: fixture.componentPageInternalID
+            )
+            let graph = try fixture.core.pageGraph(projectURL: projectURL, pageID: fixture.componentPageInternalID)
+            let node = try #require(graph.nodes.first { $0.internalID == id })
+            expected = expected.replacingOccurrences(of: old, with: value)
+
+            // 期待値：宣言の値だけが変わり、生成ボックスの幅・元 HTML・他の宣言はそのまま残る（Then）
+            #expect(result.updated && result.diagnostics.isEmpty)
+            #expect(graph.diagnostics.isEmpty)
+            #expect(node.cssResolvedValues[property] == value)
+            #expect(try String(contentsOf: cssURL, encoding: .utf8) == expected)
+            #expect(try String(contentsOf: htmlURL, encoding: .utf8) == html)
+        }
+        #expect(try fixture.core.validateProject(at: projectURL).diagnostics.isEmpty)
+    }
+
+    /// 論理名（日本語）: 静的ビルドのローカル参照テスト
+    /// 概要: パスに予約文字を含むコンポーネントを展開し、公開先で共有 CSS とテンプレート内の CSS を読み込めることを確認します。
+    @Test("記号入りのコンポーネントと共有CSSをデコードして静的出力へ再配置する")
+    func testBuildPreservesEncodedStylesheetReferences() throws {
+        // コンディション：予約文字と実体参照を含む二つの CSS とマスター HTML を用意する（Given）
+        let fixture = try AgentInterfaceFixture()
+        defer { fixture.cleanUp() }
+        let styles = fixture.rootURL.appendingPathComponent("Style #?&.css")
+        let component = fixture.rootURL.appendingPathComponent("card #?&.html")
+        try fixture.writeRawHTML("""
+        <x-card data-og-component="card"><template>
+          <link rel="stylesheet" href="card%20%23%3F&amp;.css?v=1&amp;b=2#top"><p>Card</p>
+        </template></x-card>
+        """, to: component)
+        let html = """
+        <html><head><link rel="stylesheet" href="../Style%20%23%3F&amp;.css">
+        <link rel="opengraphite-components" href="../card%20%23%3F&amp;.html"></head>
+        <body><og-instance data-og-component="card"></og-instance></body></html>
+        """
+        let outputURL = fixture.rootURL.appendingPathComponent("out")
+        let pageURL = outputURL.appendingPathComponent("pages/home.html")
+        let library = outputURL.appendingPathComponent("Style #?&.css")
+        try FileManager.default.createDirectory(at: pageURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "p { color: red; }".write(to: library, atomically: true, encoding: .utf8)
+        try ":host { width: 90px; }".write(
+            to: outputURL.appendingPathComponent("card #?&.css"), atomically: true, encoding: .utf8
+        )
+        var diagnostics: [OpenGraphiteDiagnostic] = []
+
+        // 検証内容：マスターを展開して公開 HTML 内の stylesheet を解決する（When）
+        let result = try OpenGraphiteComponentBuilder().buildPageHTML(
+            html, pageURL: fixture.rootURL.appendingPathComponent("pages/home.html"), diagnostics: &diagnostics,
+            outputPageURL: pageURL, sourceCSSURL: styles, outputCSSURL: library
+        )
+        let resolution = OpenGraphiteHTMLDocument(html: result).stylesheetResolution(
+            documentURL: pageURL, allowedRootURL: outputURL
+        )
+
+        // 期待値：クエリ・フラグメントを維持し、公開先で両方の CSS を読み込める（Then）
+        #expect(diagnostics.isEmpty)
+        #expect(result.contains(#"href="../Style%20%23%3F&amp;.css""#))
+        #expect(result.contains(#"href="../card%20%23%3F&amp;.css?v=1&amp;b=2#top""#))
+        #expect(resolution.diagnostics.isEmpty)
+        #expect(resolution.sources.count == 2)
     }
 
     /// 論理名（日本語）: component buildテスト
@@ -8150,9 +8819,10 @@ struct OpenGraphiteAgentCoreTests {
         let graph = try fixture.core.pageGraph(at: fixture.htmlURL)
         let target = try #require(graph.nodes.first { $0.attributes["id"] == "target" })
         let dryRun = try fixture.core.migrateProject(projectURL: projectURL)
+        let proposal = try #require(dryRun.proposalReference)
         let applied = try fixture.core.migrateProject(
             projectURL: projectURL,
-            proposalReference: try #require(dryRun.proposalReference),
+            proposalReference: proposal,
             apply: true
         )
         let repeated = try fixture.core.migrateProject(projectURL: projectURL)
@@ -8946,9 +9616,10 @@ struct OpenGraphiteAgentCoreTests {
         let embedded = try embeddedFixture.core.migrateProject(projectURL: embeddedProjectURL)
         let externalText = try externalTextFixture.core.migrateProject(projectURL: externalTextProjectURL)
         let clean = try cleanFixture.core.migrateProject(projectURL: cleanProjectURL)
+        let externalTextProposal = try #require(externalText.proposalReference)
         let externalTextApplied = try externalTextFixture.core.migrateProject(
             projectURL: externalTextProjectURL,
-            proposalReference: try #require(externalText.proposalReference),
+            proposalReference: externalTextProposal,
             apply: true
         )
         let externalTextRepeated = try externalTextFixture.core.migrateProject(projectURL: externalTextProjectURL)
@@ -9065,15 +9736,17 @@ struct OpenGraphiteAgentCoreTests {
         let wholeResult = try wholeFixture.core.migrateProject(projectURL: whole.projectURL)
         let fieldsResult = try fieldsFixture.core.migrateProject(projectURL: fields.projectURL)
         let cleanResult = try cleanFixture.core.migrateProject(projectURL: clean.projectURL)
+        let existingProposal = try #require(existingResult.proposalReference)
         let existingApplied = try existingFixture.core.migrateProject(
             projectURL: existing.projectURL,
-            proposalReference: try #require(existingResult.proposalReference),
+            proposalReference: existingProposal,
             apply: true
         )
         let existingRepeated = try existingFixture.core.migrateProject(projectURL: existing.projectURL)
+        let fieldsProposal = try #require(fieldsResult.proposalReference)
         let fieldsApplied = try fieldsFixture.core.migrateProject(
             projectURL: fields.projectURL,
-            proposalReference: try #require(fieldsResult.proposalReference),
+            proposalReference: fieldsProposal,
             apply: true
         )
         let fieldsRepeated = try fieldsFixture.core.migrateProject(projectURL: fields.projectURL)
@@ -9161,15 +9834,17 @@ struct OpenGraphiteAgentCoreTests {
         let embedded = try embeddedFixture.core.migrateProject(projectURL: embeddedProjectURL)
         let unrelated = try unrelatedFixture.core.migrateProject(projectURL: unrelatedProjectURL)
         let clean = try cleanFixture.core.migrateProject(projectURL: cleanProjectURL)
+        let embeddedProposal = try #require(embedded.proposalReference)
         let embeddedApplied = try embeddedFixture.core.migrateProject(
             projectURL: embeddedProjectURL,
-            proposalReference: try #require(embedded.proposalReference),
+            proposalReference: embeddedProposal,
             apply: true
         )
         let embeddedRepeated = try embeddedFixture.core.migrateProject(projectURL: embeddedProjectURL)
+        let unrelatedProposal = try #require(unrelated.proposalReference)
         let unrelatedApplied = try unrelatedFixture.core.migrateProject(
             projectURL: unrelatedProjectURL,
-            proposalReference: try #require(unrelated.proposalReference),
+            proposalReference: unrelatedProposal,
             apply: true
         )
         let unrelatedRepeated = try unrelatedFixture.core.migrateProject(projectURL: unrelatedProjectURL)
@@ -9311,9 +9986,10 @@ struct OpenGraphiteAgentCoreTests {
         let module = try moduleFixture.core.migrateProject(projectURL: moduleProjectURL)
         let period = try periodFixture.core.migrateProject(projectURL: periodProjectURL)
         let unresolved = try unresolvedFixture.core.migrateProject(projectURL: unresolvedProjectURL)
+        let opaqueProposal = try #require(opaque.proposalReference)
         let opaqueApplied = try opaqueFixture.core.migrateProject(
             projectURL: opaqueProjectURL,
-            proposalReference: try #require(opaque.proposalReference),
+            proposalReference: opaqueProposal,
             apply: true
         )
         let opaqueRepeated = try opaqueFixture.core.migrateProject(projectURL: opaqueProjectURL)
@@ -9641,9 +10317,10 @@ struct OpenGraphiteAgentCoreTests {
 
         // 検証内容：両projectをdry-runし、safe proposalだけApplyして冪等性を確認する（When）
         let safe = try safeFixture.core.migrateProject(projectURL: safeProjectURL)
+        let safeProposal = try #require(safe.proposalReference)
         let safeApplied = try safeFixture.core.migrateProject(
             projectURL: safeProjectURL,
-            proposalReference: try #require(safe.proposalReference),
+            proposalReference: safeProposal,
             apply: true
         )
         let safeRepeated = try safeFixture.core.migrateProject(projectURL: safeProjectURL)

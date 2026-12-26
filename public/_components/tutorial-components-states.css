@@ -518,6 +518,13 @@
   font-size: 13px;
   line-height: 1.6;
 }
+
+[data-og-internal-id="tutcmpstatasktx"] code {
+  color: #f3d2ff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.94em;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 760px) {
   [data-og-internal-id="tutcmpstaroot"] {
     padding: 24px;

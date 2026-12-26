@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tutorial 03 — Absolute Layout</title>
+    <title>Tutorial 03 — Absolute Layout & Drag</title>
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
     <link rel="stylesheet" href="./tutorial-absolute-layout.css">
@@ -13,7 +13,7 @@
       <TutorialHeader data-og-id="tutorial-header" data-og-internal-id="tutabsheader03">
         <StepLabel data-og-id="step-label" data-og-internal-id="tutabsstep003">PAGES TUTORIAL · 03</StepLabel>
         <TutorialTitle data-og-id="tutorial-title" data-og-internal-id="tutabstitle03">Absolute で自由配置する</TutorialTitle>
-        <TutorialLead data-og-id="tutorial-lead" data-og-internal-id="tutabslead003">Absolute Layout は直下の子を X / Y 座標で配置します。Flow と違い、重なり順や親の範囲を意識して構成します。</TutorialLead>
+        <TutorialLead data-og-id="tutorial-lead" data-og-internal-id="tutabslead003">親の左上を基準に、子要素を X / Y 座標で配置します。重なり順は z-index で指定できます。</TutorialLead>
       </TutorialHeader>
 
       <Workspace data-og-id="absolute-workspace" data-og-internal-id="tutabsworkspace">
@@ -31,20 +31,20 @@
             <ControlLabel data-og-id="control-layer-label" data-og-internal-id="tutabslayerlbl">LAYER</ControlLabel>
             <ControlValue data-og-id="control-layer-value" data-og-internal-id="tutabslayerval">z-index</ControlValue>
           </ControlItem>
-          <RailNote data-og-id="rail-note" data-og-internal-id="tutabsrailnote">親を Vertical / Horizontal に切り替えると、直下の position と inset は削除されて Flow に戻ります。</RailNote>
+          <RailNote data-og-id="rail-note" data-og-internal-id="tutabsrailnote">移動中はカードと選択枠が一緒に動きます。ボタンを離すと、最後の位置が left と top に保存されます。</RailNote>
         </ControlRail>
 
         <AbsoluteStage data-og-id="absolute-stage" data-og-internal-id="tutabsstage003">
           <StageGrid data-og-id="stage-grid" data-og-internal-id="tutabsgrid003"></StageGrid>
-          <StageLabel data-og-id="stage-label" data-og-internal-id="tutabsstagelbl">ABSOLUTE STAGE · 760 × 500</StageLabel>
+          <StageLabel data-og-id="stage-label" data-og-internal-id="tutabsstagelbl">ABSOLUTE STAGE · 32 PX GRID</StageLabel>
           <AccentCircle data-og-id="accent-circle" data-og-internal-id="tutabscircle03"></AccentCircle>
           <FloatingCard data-og-id="floating-card" data-og-internal-id="tutabsfloatcard">
             <FloatingIndex data-og-id="floating-index" data-og-internal-id="tutabsfloatidx">OBJECT 01</FloatingIndex>
-            <FloatingTitle data-og-id="floating-title" data-og-internal-id="tutabsfloattitle">ドラッグして位置を変える</FloatingTitle>
-            <FloatingText data-og-id="floating-text" data-og-internal-id="tutabsfloattext">このカードは left: 88px / top: 120px。Inspector の Position でも数値編集できます。</FloatingText>
+            <FloatingTitle data-og-id="floating-title" data-og-internal-id="tutabsfloattitle">ドラッグで移動</FloatingTitle>
+            <FloatingText data-og-id="floating-text" data-og-internal-id="tutabsfloattext">左から 88px、上から 120px が出発点です。カードの余白をつかみ、右へひとマス動かしてみましょう。</FloatingText>
           </FloatingCard>
           <CoordinateBadge data-og-id="coordinate-badge" data-og-internal-id="tutabscoord003">
-            <CoordinateText data-og-id="coordinate-x" data-og-internal-id="tutabscoordx03">X 88</CoordinateText>
+            <CoordinateText data-og-id="coordinate-x" data-og-internal-id="tutabscoordx03">START · X 88</CoordinateText>
             <CoordinateText data-og-id="coordinate-y" data-og-internal-id="tutabscoordy03">Y 120</CoordinateText>
           </CoordinateBadge>
           <OverlayCard data-og-id="overlay-card" data-og-internal-id="tutabsoverlay03">
@@ -57,7 +57,7 @@
 
       <PracticePanel data-og-id="practice-panel" data-og-internal-id="tutabspractice">
         <PracticeTitle data-og-id="practice-title" data-og-internal-id="tutabsprtitle">3分チャレンジ</PracticeTitle>
-        <PracticeText data-og-id="practice-text" data-og-internal-id="tutabsprtext">Floating Card を動かす → Overlay Card の z-index を変える → 親 Stage を Vertical に切り替えて Flow へ戻す。</PracticeText>
+        <PracticeText data-og-id="practice-text" data-og-internal-id="tutabsprtext">左の一覧で floating-card を選び、右へ 32px 移動。Inspector で left が 120px になったら ⌘Z で戻します。</PracticeText>
       </PracticePanel>
     </TutorialAbsolute>
   </body>

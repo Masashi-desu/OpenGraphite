@@ -2,13 +2,15 @@ import Darwin
 import Foundation
 
 /// 論理名（日本語）: OpenGraphiteファイル変更監視
-/// 概要: 表示中 HTML ファイルの外部変更を DispatchSource で監視します。
+/// 概要: プロジェクトの正本ファイルと、未作成ファイルがあるディレクトリを DispatchSource で監視します。
 ///
 /// メソッド:
 /// - `start(url:onChange:)`: 指定ファイルの変更監視を開始します。
 /// - `cancel()`: 監視を停止します。
 final class OpenGraphiteFileChangeMonitor {
     private var source: DispatchSourceFileSystemObject?
+    /// ファイルが存在せず監視を開始できなかった場合に限り、親ディレクトリでの作成待ちに切り替えます。
+    private(set) var isMissing = false
 
     deinit {
         cancel()
@@ -19,19 +21,25 @@ final class OpenGraphiteFileChangeMonitor {
     ///
     /// - Parameters:
     ///   - url: 監視対象ファイル URL。
-    ///   - onChange: 変更検出時に呼び出す処理。
-    func start(url: URL, onChange: @escaping () -> Void) {
+    ///   - onChange: 監視していたファイルが移動または削除され、同じパスを開き直す必要があるかを通知する処理。
+    func start(url: URL, onChange: @escaping (_ replaced: Bool) -> Void) {
         cancel()
 
         let descriptor = open(url.path, O_EVTONLY)
-        guard descriptor >= 0 else { return }
+        guard descriptor >= 0 else {
+            isMissing = errno == ENOENT
+            return
+        }
 
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: descriptor,
             eventMask: [.write, .delete, .rename, .extend, .attrib],
             queue: DispatchQueue.global(qos: .utility)
         )
-        source.setEventHandler(handler: onChange)
+        source.setEventHandler { [weak source] in
+            guard let events = source?.data else { return }
+            onChange(events.contains(.delete) || events.contains(.rename))
+        }
         source.setCancelHandler {
             close(descriptor)
         }
@@ -44,5 +52,6 @@ final class OpenGraphiteFileChangeMonitor {
     func cancel() {
         source?.cancel()
         source = nil
+        isMissing = false
     }
 }

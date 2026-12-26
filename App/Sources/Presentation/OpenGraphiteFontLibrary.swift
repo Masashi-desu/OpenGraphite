@@ -66,7 +66,7 @@ enum OpenGraphiteExternalFontProviderID: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .googleFonts:
-            return "Adds a stylesheet link"
+            return "Saves font CSS in assets/fonts"
         }
     }
 }
@@ -538,9 +538,16 @@ enum OpenGraphiteFontLibrary {
         )
     }
 
+    /// 論理名（日本語）: Google Fonts 要求 URL 生成関数
+    /// 処理概要: 書体名の記号を値として符号化し、空白だけを + に変換します。
+    ///
+    /// - Parameter familyName: 書体名。
+    /// - Returns: CSS2 の取得先 URL。
     private static func googleStylesheetHref(familyName: String) -> String {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
         let encodedFamily = familyName
             .split(whereSeparator: { $0.isWhitespace })
+            .map { String($0).addingPercentEncoding(withAllowedCharacters: allowed) ?? "" }
             .joined(separator: "+")
         return "https://fonts.googleapis.com/css2?family=\(encodedFamily)&display=swap"
     }
@@ -1052,7 +1059,7 @@ struct OpenGraphiteFontBrowserView: View {
                 .disabled(customCSSValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
 
-            TextField("Stylesheet URL or embed <link>", text: $customStylesheetInput)
+            TextField("Local CSS path or Google Fonts link", text: $customStylesheetInput)
                 .textFieldStyle(.roundedBorder)
                 .font(.caption2.monospaced())
                 .controlSize(.small)
@@ -1093,7 +1100,7 @@ struct OpenGraphiteFontBrowserView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
 
-            Text("Stylesheet URL or embed <link>")
+            Text("Local CSS path or Google Fonts link")
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .padding(.top, 2)

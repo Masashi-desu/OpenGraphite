@@ -157,26 +157,27 @@ struct OpenGraphiteComponentBuilder {
         outputCSSURL: URL? = nil
     ) throws -> String {
         var components: [String: ComponentMaster] = [:]
-        for href in componentHrefs(in: html) {
-            let componentURL = resolveComponentURL(href, relativeTo: pageURL)
+        let document = OpenGraphiteHTMLDocument(html: html)
+        let page = try document.extractingComponentLinks(at: pageURL)
+        for componentURL in page.urls {
             let componentHTML = try String(contentsOf: componentURL, encoding: .utf8)
             for (componentID, masterHTML) in componentMasters(in: componentHTML) {
                 components[componentID] = ComponentMaster(html: masterHTML, sourceURL: componentURL)
             }
         }
 
-        let expandedHTML = expandInstances(in: html, components: components, pageURL: pageURL, diagnostics: &diagnostics)
+        let expandedHTML = expandInstances(
+            in: page.html, components: components, pageURL: document.resourceBaseURL(at: pageURL), diagnostics: &diagnostics
+        )
         let staticHTML = stripRuntimeReferences(from: expandedHTML)
         guard let outputPageURL, let sourceCSSURL, let outputCSSURL else {
             return staticHTML
         }
-        return rewriteStylesheetReferences(
-            in: staticHTML,
-            pageURL: pageURL,
-            outputPageURL: outputPageURL,
-            sourceCSSURL: sourceCSSURL,
-            outputCSSURL: outputCSSURL
-        )
+        let output = OpenGraphiteHTMLDocument(html: staticHTML)
+        return output.rewritingLocalReferences(at: pageURL, relativeTo: outputPageURL) { tag, target in
+            guard output.isCSSStylesheetLinkTag(tag), target.path == sourceCSSURL.standardizedFileURL.path else { return nil }
+            return outputCSSURL
+        }
     }
 
     /// 論理名（日本語）: HTML root assetコピー関数
@@ -256,15 +257,6 @@ struct OpenGraphiteComponentBuilder {
             try fileManager.removeItem(at: outputURL)
         }
         try fileManager.copyItem(at: sourceURL, to: outputURL)
-    }
-
-    /// 論理名（日本語）: component link抽出関数
-    /// 処理概要: `rel="opengraphite-components"` の link href を HTML から取り出します。
-    private func componentHrefs(in html: String) -> [String] {
-        matches(pattern: #"<link\b[^>]*>"#, in: html).compactMap { tag in
-            guard attribute("rel", in: tag) == "opengraphite-components" else { return nil }
-            return attribute("href", in: tag)
-        }
     }
 
     /// 論理名（日本語）: 標準component master抽出関数
@@ -461,27 +453,9 @@ struct OpenGraphiteComponentBuilder {
         componentURL: URL,
         pageURL: URL
     ) -> String {
-        let pattern = #"(?is)<[A-Za-z][\w:.-]*\b[^>]*(?:href|src)\s*=\s*(["']).*?\1[^>]*>"#
-        var result = html
-        for match in regexMatches(pattern: pattern, in: html).reversed() {
-            guard let range = Range(match.range(at: 0), in: html) else { continue }
-            var tag = String(html[range])
-            for attributeName in ["href", "src"] {
-                guard let authoredValue = attribute(attributeName, in: tag),
-                      !authoredValue.hasPrefix("#"),
-                      !authoredValue.hasPrefix("data:"),
-                      !authoredValue.contains("://")
-                else { continue }
-                let targetURL = resolveURL(authoredValue, relativeTo: componentURL)
-                let pageRelativeValue = Self.relativePath(
-                    from: pageURL.deletingLastPathComponent(),
-                    to: targetURL
-                )
-                tag = setAttribute(attributeName, value: pageRelativeValue, in: tag)
-            }
-            result.replaceSubrange(range, with: tag)
-        }
-        return result
+        OpenGraphiteHTMLDocument(html: html).rewritingLocalReferences(
+            at: componentURL, relativeTo: pageURL, includeElementURLs: true
+        ) { _, target in target }
     }
 
     /// 論理名（日本語）: root属性設定関数
@@ -558,71 +532,15 @@ struct OpenGraphiteComponentBuilder {
     }
 
     /// 論理名（日本語）: runtime参照削除関数
-    /// 処理概要: 静的 build 出力から component source link と runtime script を除去します。
+    /// 処理概要: 静的 build 出力から runtime script を除去します。
     private func stripRuntimeReferences(from html: String) -> String {
         var result = html
-        for tag in matches(pattern: #"<link\b[^>]*>"#, in: html).reversed() where attribute("rel", in: tag) == "opengraphite-components" {
-            if let range = result.range(of: tag) {
-                result.removeSubrange(range)
-            }
-        }
         let scriptPattern = #"(?is)<script\b(?=[^>]*\bsrc=(["'])[^"']*OpenGraphite\.runtime\.js\1)[^>]*>\s*</script>"#
         for match in regexMatches(pattern: scriptPattern, in: result).reversed() {
             guard let range = Range(match.range(at: 0), in: result) else { continue }
             result.removeSubrange(range)
         }
         return result
-    }
-
-    /// 論理名（日本語）: stylesheet参照書き換え関数
-    /// 処理概要: build 出力 HTML の OpenGraphite.css 参照を dist 内へ向け直します。
-    private func rewriteStylesheetReferences(
-        in html: String,
-        pageURL: URL,
-        outputPageURL: URL,
-        sourceCSSURL: URL,
-        outputCSSURL: URL
-    ) -> String {
-        var result = html
-        let tags = matches(pattern: #"<link\b[^>]*>"#, in: html)
-        for tag in tags.reversed() {
-            guard attribute("rel", in: tag) == "stylesheet",
-                  let href = attribute("href", in: tag)
-            else { continue }
-            let resolvedHref = resolveURL(href, relativeTo: pageURL)
-            guard resolvedHref.standardizedFileURL.path == sourceCSSURL.standardizedFileURL.path else {
-                continue
-            }
-
-            let outputHref = Self.relativePath(
-                from: outputPageURL.deletingLastPathComponent(),
-                to: outputCSSURL
-            )
-            let replacement = setAttribute("href", value: outputHref, in: tag)
-            if let range = result.range(of: tag) {
-                result.replaceSubrange(range, with: replacement)
-            }
-        }
-        return result
-    }
-
-    private func resolveComponentURL(_ href: String, relativeTo pageURL: URL) -> URL {
-        let hrefWithoutFragment = href.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? href
-        if hrefWithoutFragment.hasPrefix("/") {
-            return URL(fileURLWithPath: hrefWithoutFragment).standardizedFileURL
-        }
-        return pageURL.deletingLastPathComponent().appendingPathComponent(hrefWithoutFragment).standardizedFileURL
-    }
-
-    private func resolveURL(_ href: String, relativeTo pageURL: URL) -> URL {
-        let hrefWithoutFragment = href.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? href
-        if hrefWithoutFragment.hasPrefix("/") {
-            return URL(fileURLWithPath: hrefWithoutFragment).standardizedFileURL
-        }
-        if hrefWithoutFragment.contains("://") {
-            return URL(string: hrefWithoutFragment) ?? pageURL.deletingLastPathComponent().appendingPathComponent(hrefWithoutFragment)
-        }
-        return pageURL.deletingLastPathComponent().appendingPathComponent(hrefWithoutFragment).standardizedFileURL
     }
 
     /// 論理名（日本語）: 相対パス生成関数
@@ -672,13 +590,6 @@ struct OpenGraphiteComponentBuilder {
     private func removeAttribute(_ name: String, from html: String) -> String {
         let escapedName = NSRegularExpression.escapedPattern(for: name)
         return html.replacingOccurrences(of: #"(?i)\s+\#(escapedName)\s*=\s*(["']).*?\1"#, with: "", options: .regularExpression)
-    }
-
-    private func matches(pattern: String, in text: String) -> [String] {
-        regexMatches(pattern: pattern, in: text).compactMap { match in
-            guard let range = Range(match.range(at: 0), in: text) else { return nil }
-            return String(text[range])
-        }
     }
 
     private func regexMatches(pattern: String, in text: String) -> [NSTextCheckingResult] {

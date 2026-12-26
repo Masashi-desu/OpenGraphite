@@ -190,6 +190,13 @@
   line-height: 1.7;
 }
 
+[data-og-internal-id="tutcmpsltlead"] code {
+  color: #bcf1b0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.94em;
+  overflow-wrap: anywhere;
+}
+
 [data-og-internal-id="tutcmpsltdiag"] {
   display: flex;
   flex-direction: row;
@@ -313,6 +320,10 @@
   color: #bdc7be;
   font-size: 15px;
   line-height: 1.72;
+}
+
+::slotted([slot="name"]) {
+  letter-spacing: -0.02em;
 }
 
 [data-og-internal-id="tutcmpprofaction"] {

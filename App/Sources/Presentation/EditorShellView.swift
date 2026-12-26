@@ -542,7 +542,7 @@ private struct PathBadgeFullPathTip: View {
 /// プロパティ:
 /// - `isSidebarVisible`: 左カラムが表示中か。
 /// - `isInspectorVisible`: 右カラムが表示中か。
-private struct CanvasPaneView: View {
+struct CanvasPaneView: View {
     @EnvironmentObject private var store: EditorStore
     @AppStorage(CanvasDisplayPreferences.showsRulersKey)
     private var showsRulers = CanvasDisplayPreferences.showsRulersByDefault
@@ -550,7 +550,9 @@ private struct CanvasPaneView: View {
     private var showsGuides = CanvasDisplayPreferences.showsGuidesByDefault
     @AppStorage(CanvasDisplayPreferences.showsGridKey)
     private var showsGrid = CanvasDisplayPreferences.showsGridByDefault
-    @State private var canvasViewport = CanvasViewportState()
+    @State private var canvasViewport = CanvasViewportModel()
+    @State private var canvasLayout = CanvasProjectLayoutCache()
+    @EnvironmentObject private var magnification: CanvasMagnification
     var isSidebarVisible: Bool
     var isInspectorVisible: Bool
     var sidebarWidth: CGFloat
@@ -571,46 +573,49 @@ private struct CanvasPaneView: View {
                 .padding(.trailing, overlayAvoidance.trailing)
                 .padding(.top, overlayAvoidance.top + CanvasFocusedPreviewMetrics.modePickerClearance)
             } else if let loadedProject = store.loadedProject, hasSelectedCanvasContainer {
-                let contentOrigin = canvasContentOrigin(
-                    for: store.selectedCanvasPages,
+                let layout = canvasLayout.resolve(
+                    project: loadedProject,
+                    segment: store.selectedCanvasSegment,
+                    pages: store.selectedCanvasPages,
                     annotations: store.selectedCanvasAnnotations,
                     references: store.selectedCanvasReferences
                 )
+                let contentOrigin = layout.bounds.origin
 
                 if showsGrid {
                     CanvasGridOverlay(
-                        viewport: canvasViewport,
+                        viewportModel: canvasViewport,
                         canvasOrigin: contentOrigin,
-                        zoom: store.zoom,
+                        zoom: magnification.zoom,
                         overlayAvoidance: overlayAvoidance,
                         showsRulers: showsRulers
                     )
                 }
 
                 ZoomableCanvasScrollView(
-                    zoom: $store.zoom,
-                    viewport: $canvasViewport,
-                    documentID: canvasDocumentID(for: loadedProject, segment: store.selectedCanvasSegment, pages: store.selectedCanvasPages),
-                    contentRevisionID: canvasContentRevisionID(
-                        for: loadedProject,
-                        segment: store.selectedCanvasSegment,
-                        pages: store.selectedCanvasPages,
-                        annotations: store.selectedCanvasAnnotations,
-                        references: store.selectedCanvasReferences
-                    ),
+                    zoom: $magnification.zoom,
+                    viewport: canvasViewport,
+                    contentSize: layout.bounds.documentSize(zoom: magnification.zoom),
+                    documentID: layout.documentID,
+                    contentRevisionID: layout.contentRevisionID,
                     contentCanvasOrigin: contentOrigin,
                     overlayAvoidance: overlayAvoidance,
                     onEmptyCanvasClick: {
                         store.clearCanvasSelection()
                     }
                 ) {
-                    canvasContent(for: loadedProject)
+                    CanvasProjectView(
+                        store: store,
+                        layout: layout,
+                        viewport: canvasViewport,
+                        zoom: magnification.zoom
+                    )
                 }
 
                 CanvasRulerGuideOverlay(
-                    viewport: canvasViewport,
+                    viewportModel: canvasViewport,
                     canvasOrigin: contentOrigin,
-                    zoom: store.zoom,
+                    zoom: magnification.zoom,
                     overlayAvoidance: overlayAvoidance,
                     showsRulers: showsRulers,
                     showsGuides: showsGuides,
@@ -650,9 +655,9 @@ private struct CanvasPaneView: View {
             if store.loadedProject != nil,
                store.focusedPreviewTarget != nil || hasSelectedCanvasContainer {
                 CanvasZoomHUD(
-                    zoom: store.zoom,
-                    canZoomOut: store.zoom > CanvasZoom.range.lowerBound,
-                    canZoomIn: store.zoom < CanvasZoom.range.upperBound,
+                    zoom: magnification.zoom,
+                    canZoomOut: magnification.zoom > CanvasZoom.range.lowerBound,
+                    canZoomIn: magnification.zoom < CanvasZoom.range.upperBound,
                     onZoomOut: {
                         adjustZoom(by: -CanvasZoom.buttonStep)
                     },
@@ -696,88 +701,116 @@ private struct CanvasPaneView: View {
         return CanvasAidLayout.rulerThickness
     }
 
-    /// 論理名（日本語）: キャンバス表示内容生成関数
-    /// 処理概要: Normal / Flow のキャンバス全体を、現在の配置とズーム倍率で表示します。
-    ///
-    /// - Parameter project: 表示中の読み込み済みプロジェクト。
-    /// - Returns: 現在のプレビュモードに対応するキャンバス内容。
-    private func canvasContent(for project: LoadedOpenGraphiteProject) -> some View {
-        CanvasProjectView(
-            store: store,
-            loadedProject: project,
-            pages: store.selectedCanvasPages,
-            zoom: store.zoom
-        )
-    }
-
-    /// 論理名（日本語）: キャンバスドキュメントID生成関数
-    /// 処理概要: 選択セグメントのページ構成が変わったときだけスクロール document を作り直す識別子を生成します。
-    ///
-    /// - Parameters:
-    ///   - project: 表示中の読み込み済みプロジェクト。
-    ///   - segment: 表示中の Pages / Components セグメント。
-    ///   - pages: 表示対象ページ一覧。
-    /// - Returns: キャンバス構成を表す安定 ID。
-    private func canvasDocumentID(for project: LoadedOpenGraphiteProject, segment: OpenGraphiteCanvasSegment, pages: [OpenGraphitePage]) -> String {
-        CanvasDocumentIdentityResolver.viewportID(
-            projectPath: project.fileURL.path,
-            segment: segment,
-            pages: pages
-        )
-    }
-
-    /// 論理名（日本語）: キャンバス内容Revision ID生成関数
-    /// 処理概要: page 配置や preview context の変更時に、表示領域を維持したまま SwiftUI content を更新する識別子を生成します。
-    ///
-    /// - Parameters:
-    ///   - project: 表示中の読み込み済みプロジェクト。
-    ///   - segment: 表示中の Pages / Components セグメント。
-    ///   - pages: 表示対象ページ一覧。
-    /// - Returns: キャンバス内容を表す revision ID。
-    private func canvasContentRevisionID(
-        for project: LoadedOpenGraphiteProject,
-        segment: OpenGraphiteCanvasSegment,
-        pages: [OpenGraphitePage],
-        annotations: [OpenGraphiteCanvasAnnotation],
-        references: [OpenGraphiteCanvasReference]
-    ) -> String {
-        CanvasDocumentIdentityResolver.contentRevisionID(
-            projectPath: project.fileURL.path,
-            segment: segment,
-            pages: pages,
-            annotations: annotations,
-            references: references
-        )
-    }
-
-    /// 論理名（日本語）: キャンバス内容原点取得関数
-    /// 処理概要: page 配置を document 座標へ写すときに使う canvas bounds 原点を取得します。
-    ///
-    /// - Parameter pages: 表示対象ページ一覧。
-    /// - Returns: 現在の canvas content 原点。
-    private func canvasContentOrigin(
-        for pages: [OpenGraphitePage],
-        annotations: [OpenGraphiteCanvasAnnotation],
-        references: [OpenGraphiteCanvasReference]
-    ) -> CGPoint {
-        return CanvasProjectBounds(
-            pages: pages,
-            annotations: annotations,
-            references: references,
-            interactionMargin: CanvasMetrics.annotationInteractionMargin
-        ).origin
-    }
-
     /// 論理名（日本語）: ズーム調整関数
     /// 処理概要: HUD ボタン操作に応じてズーム倍率を許容範囲内で増減します。
     ///
     /// - Parameter delta: 追加するズーム倍率差分。
     private func adjustZoom(by delta: Double) {
         withAnimation(.easeOut(duration: 0.12)) {
-            store.zoom = CanvasZoom.stepped(store.zoom, by: delta)
+            magnification.zoom = CanvasZoom.stepped(magnification.zoom, by: delta)
         }
     }
 
+}
+
+/// 論理名（日本語）: キャンバス配置の再利用処理
+/// 概要: 表示中の一面に限り、倍率や選択の影響を受けない配置と静的フローの計算を共有します。
+final class CanvasProjectLayoutCache {
+    /// 論理名（日本語）: キャンバス配置情報
+    /// 概要: プロジェクトの参照先、表示カード、注釈、参照が同じ間は範囲と識別子を維持します。
+    final class Layout {
+        let project: LoadedOpenGraphiteProject
+        let segment: OpenGraphiteCanvasSegment
+        let pages: [OpenGraphitePage]
+        let annotations: [OpenGraphiteCanvasAnnotation]
+        let references: [OpenGraphiteCanvasReference]
+        let documentID: String
+        let contentRevisionID: String
+        let bounds: CanvasProjectBounds
+        private var lastPageLinks: [String: [OpenGraphiteStaticFlowLink]] = [:]
+        private var lastURLLinks: [URL: [OpenGraphiteStaticFlowLink]] = [:]
+        private var connections: [OpenGraphiteStaticFlowConnection] = []
+
+        /// 論理名（日本語）: キャンバス配置初期化関数
+        /// 処理概要: 表示範囲、スクロール位置の識別子と描画内容の識別子を一緒に計算します。
+        /// - Parameters:
+        ///   - project: 参照先を解決するプロジェクト。
+        ///   - segment: 表示中のセグメント。
+        ///   - pages: 表示するページ。
+        ///   - annotations: 表示する注釈。
+        ///   - references: 表示するオブジェクト参照。
+        fileprivate init(
+            project: LoadedOpenGraphiteProject, segment: OpenGraphiteCanvasSegment,
+            pages: [OpenGraphitePage], annotations: [OpenGraphiteCanvasAnnotation],
+            references: [OpenGraphiteCanvasReference]
+        ) {
+            self.project = project
+            self.segment = segment
+            self.pages = pages
+            self.annotations = annotations
+            self.references = references
+            bounds = CanvasProjectBounds(
+                pages: pages, annotations: annotations, references: references,
+                interactionMargin: CanvasMetrics.annotationInteractionMargin
+            )
+            let path = project.fileURL.path
+            documentID = CanvasDocumentIdentityResolver.viewportID(projectPath: path, segment: segment, pages: pages)
+            contentRevisionID = CanvasDocumentIdentityResolver.contentRevisionID(
+                projectPath: path, segment: segment, pages: pages, annotations: annotations, references: references
+            ) + "#root#" + project.rootURL.appendingPathComponent(project.project.htmlRoot).path
+        }
+
+        /// 論理名（日本語）: フロー接続取得関数
+        /// 処理概要: リンクの内容が変わったときだけ遷移先を解決し、全接続に共通の表示オフセットを適用します。
+        /// - Parameters:
+        ///   - pageLinks: ページ内部IDごとのリンク。
+        ///   - urlLinks: URLごとのリンク。
+        /// - Returns: 表示座標へ変換した接続一覧。
+        func flowConnections(
+            pageLinks: [String: [OpenGraphiteStaticFlowLink]],
+            urlLinks: [URL: [OpenGraphiteStaticFlowLink]]
+        ) -> [OpenGraphiteStaticFlowConnection] {
+            guard lastPageLinks != pageLinks || lastURLLinks != urlLinks else { return connections }
+            lastPageLinks = pageLinks
+            lastURLLinks = urlLinks
+            let offset = CanvasStaticFlowCoordinateResolver.visualOffset(
+                pages: pages, bounds: bounds, visualYOffset: CanvasMetrics.pageNameCardOutsideOffset
+            )
+            connections = OpenGraphiteStaticFlowResolver.connections(
+                pages: pages, loadedProject: project,
+                linksByPageInternalID: pageLinks, linksByPageURL: urlLinks
+            ).map { CanvasStaticFlowCoordinateResolver.visualConnection($0, offset: offset) }
+            return connections
+        }
+    }
+
+    private var current: Layout?
+
+    /// 論理名（日本語）: 表示中の配置取得関数
+    /// 処理概要: 同じ表示対象なら既存の配置を返し、変更時は直前の一面を入れ替えます。
+    /// - Parameters:
+    ///   - project: 参照先を解決するプロジェクト。
+    ///   - segment: 表示中のセグメント。
+    ///   - pages: 非表示のカードを除いたページ。
+    ///   - annotations: 注釈一覧。
+    ///   - references: オブジェクト参照一覧。
+    /// - Returns: 現在の入力に対応する配置。
+    func resolve(
+        project: LoadedOpenGraphiteProject, segment: OpenGraphiteCanvasSegment,
+        pages: [OpenGraphitePage], annotations: [OpenGraphiteCanvasAnnotation],
+        references: [OpenGraphiteCanvasReference]
+    ) -> Layout {
+        if let current, current.project.fileURL == project.fileURL, current.project.rootURL == project.rootURL,
+           current.project.project.htmlRoot == project.project.htmlRoot, current.segment == segment,
+           current.pages == pages, current.annotations == annotations, current.references == references {
+            return current
+        }
+        let next = Layout(
+            project: project, segment: segment, pages: pages, annotations: annotations, references: references
+        )
+        current = next
+        return next
+    }
 }
 
 /// 論理名（日本語）: キャンバスドキュメント識別子解決器
@@ -821,6 +854,7 @@ enum CanvasDocumentIdentityResolver {
                 [
                     pageIdentity(for: page),
                     page.id,
+                    page.title ?? "",
                     page.canvas.name,
                     String(page.canvas.x),
                     String(page.canvas.y),
@@ -936,17 +970,12 @@ enum CanvasStaticFlowCoordinateResolver {
     ///
     /// - Parameters:
     ///   - connection: page 最小座標基準の静的フロー接続。
-    ///   - pages: flow resolver が座標計算に使った page 一覧。
-    ///   - bounds: 現在の Canvas 表示境界。
-    ///   - visualYOffset: ページ名カードによる Y 表示オフセット。
+    ///   - offset: 全接続で共有する表示座標の差。
     /// - Returns: Canvas 表示座標へ変換した接続。
     static func visualConnection(
         _ connection: OpenGraphiteStaticFlowConnection,
-        pages: [OpenGraphitePage],
-        bounds: CanvasProjectBounds,
-        visualYOffset: CGFloat
+        offset: CGSize
     ) -> OpenGraphiteStaticFlowConnection {
-        let offset = visualOffset(pages: pages, bounds: bounds, visualYOffset: visualYOffset)
         var adjusted = connection
         adjusted.sourcePoint.x += offset.width
         adjusted.sourcePoint.y += offset.height
@@ -1135,12 +1164,13 @@ private enum CanvasFocusedPreviewMetrics {
 /// 論理名（日本語）: フォーカス対象プレビュー
 /// 概要: 右クリックで固定したobjectまたはpage全体を、通常キャンバスから独立したZoom可能な有限表示領域へ描画します。
 private struct CanvasFocusedObjectPreviewView: View {
+    @EnvironmentObject private var magnification: CanvasMagnification
     @ObservedObject var store: EditorStore
     var loadedProject: LoadedOpenGraphiteProject
     var target: OpenGraphiteFocusedPreviewTarget
 
     var body: some View {
-        let zoom = CanvasZoom.clamped(store.zoom)
+        let zoom = CanvasZoom.clamped(magnification.zoom)
         if let page = focusedPage,
            let cropRect = CanvasFocusCropResolver.cropRect(
                pageSize: CGSize(width: CGFloat(page.canvas.width), height: CGFloat(page.canvas.height)),
@@ -1151,7 +1181,7 @@ private struct CanvasFocusedObjectPreviewView: View {
                zoom: zoom
            ) {
             CanvasFocusedPreviewScrollView(
-                zoom: $store.zoom,
+                zoom: $magnification.zoom,
                 documentID: target.id,
                 contentSize: scaledContentSize
             ) {
@@ -1239,47 +1269,83 @@ private struct CanvasFocusedObjectDocumentView: View {
     }
 }
 
+/// 論理名（日本語）: キャンバスのページ読み込み範囲解決器
+/// 概要: ページを初めて表示する直前にWebViewを準備し、読み込み済みのページはスクロール時も保持します。
+enum CanvasPagePreviewResolver {
+    /// 論理名（日本語）: プレビューを追加するページの取得関数
+    /// 処理概要: 定規と共通の変換で画面周辺をワールド座標に戻し、選択ページとFlowに必要なページを加えます。
+    /// - Parameters:
+    ///   - pages: 現在の面に配置されたページ。
+    ///   - loaded: WebViewを用意済みのページ内部ID。
+    ///   - selectedID: 選択ページの内部ID。
+    ///   - needsLinks: 全ページから静的フローを取得するか。
+    ///   - viewport: スクロール領域の実測値。
+    ///   - origin: 注釈余白を含む面の原点。
+    ///   - zoom: 現在の倍率。
+    /// - Returns: 今回新たにプレビューが必要になったページ内部ID。
+    static func additions(
+        pages: [OpenGraphitePage], loaded: Set<String>, selectedID: String?, needsLinks: Bool,
+        viewport: CanvasViewportState, origin: CGPoint, zoom: Double
+    ) -> Set<String> {
+        guard !pages.isEmpty, loaded.count < pages.count else { return [] }
+        if needsLinks { return Set(pages.map(\.internalID)).subtracting(loaded) }
+        var next: Set<String> = []
+        if let selectedID, !loaded.contains(selectedID), pages.contains(where: { $0.internalID == selectedID }) {
+            next.insert(selectedID)
+        }
+        guard viewport.isReady,
+              let x = CanvasAidCoordinateResolver.worldPosition(
+                  viewportPosition: 0, visibleOrigin: viewport.visibleOrigin.x, hostingOrigin: viewport.hostingOrigin.x,
+                  canvasOrigin: origin.x, zoom: zoom, contentPadding: CanvasMetrics.documentPadding
+              ),
+              let y = CanvasAidCoordinateResolver.worldPosition(
+                  viewportPosition: 0, visibleOrigin: viewport.visibleOrigin.y, hostingOrigin: viewport.hostingOrigin.y,
+                  canvasOrigin: origin.y, zoom: zoom, contentPadding: CanvasMetrics.documentPadding,
+                  contentOffset: CanvasMetrics.pageNameCardOutsideOffset
+              ) else {
+            if let first = pages.first, !loaded.contains(first.internalID) { next.insert(first.internalID) }
+            return next
+        }
+        let visible = CGRect(
+            x: x, y: y, width: viewport.viewportSize.width / zoom, height: viewport.viewportSize.height / zoom
+        )
+        // 画面の半分まで先読みし、高速スクロールや端に一部だけ見えるカードに備える。
+        let nearby = visible.insetBy(dx: -visible.width / 2, dy: -visible.height / 2)
+        for page in pages where !loaded.contains(page.internalID) {
+            let canvas = page.canvas
+            let frame = CGRect(x: canvas.x, y: canvas.y, width: max(1, canvas.width), height: max(1, canvas.height))
+            if nearby.intersects(frame) { next.insert(page.internalID) }
+        }
+        return next
+    }
+}
+
 /// 論理名（日本語）: キャンバスプロジェクトビュー
 /// 概要: 選択 Chapter のページを canvas 座標に従って一つのスクロール可能な面へ配置します。
 ///
 /// プロパティ:
 /// - `store`: エディター状態ストア。
-/// - `loadedProject`: 表示対象プロジェクト。
-/// - `pages`: 表示対象 Chapter のページ一覧。
+/// - `layout`: 表示するページと配置範囲。
+/// - `viewport`: 画面内と周辺の初回表示判定に使うスクロール情報。
 /// - `zoom`: 現在の表示倍率。
 private struct CanvasProjectView: View {
     @ObservedObject var store: EditorStore
-    var loadedProject: LoadedOpenGraphiteProject
-    var pages: [OpenGraphitePage]
+    var layout: CanvasProjectLayoutCache.Layout
+    var viewport: CanvasViewportModel
     var zoom: Double
+    @State private var loadedPageIDs: Set<String> = []
     @State private var hoveredFlowTargetPageInternalID: String?
 
     var body: some View {
-        let annotations = store.selectedCanvasAnnotations
-        let references = store.selectedCanvasReferences
-        let bounds = CanvasProjectBounds(
-            pages: pages,
-            annotations: annotations,
-            references: references,
-            interactionMargin: CanvasMetrics.annotationInteractionMargin
-        )
+        let pages = layout.pages
+        let bounds = layout.bounds
+        let references = layout.references
         let scale = CGFloat(zoom)
-        let visualHeight = bounds.height + CanvasMetrics.pageNameCardOutsideOffset
+        let visualHeight = bounds.visualHeight
+        let selectedPageID = store.selectedCanvasReferenceID == nil ? store.selectedPage?.internalID : nil
         let isFlowHoverEnabled = store.previewDisplayMode == .flow && store.selectedCanvasSegment == .pages
         let flowConnections = isFlowHoverEnabled
-            ? OpenGraphiteStaticFlowResolver.connections(
-                pages: pages,
-                loadedProject: loadedProject,
-                linksByPageInternalID: store.staticFlowLinksByPageInternalID,
-                linksByPageURL: store.staticFlowLinksByPageURL
-            ).map { connection in
-                CanvasStaticFlowCoordinateResolver.visualConnection(
-                    connection,
-                    pages: pages,
-                    bounds: bounds,
-                    visualYOffset: CanvasMetrics.pageNameCardOutsideOffset
-                )
-            }
+            ? layout.flowConnections(pageLinks: store.staticFlowLinksByPageInternalID, urlLinks: store.staticFlowLinksByPageURL)
             : []
 
         ZStack(alignment: .topLeading) {
@@ -1293,14 +1359,15 @@ private struct CanvasProjectView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             ForEach(pages, id: \.internalID) { page in
+                let pageURL = layout.project.htmlURL(for: page)
                 CanvasDocumentView(
                     store: store,
                     page: page,
-                    pageURL: loadedProject.htmlURL(for: page),
-                    isSelected: store.selectedCanvasReferenceID == nil
-                        && page.internalID == store.selectedPage?.internalID,
+                    pageURL: pageURL,
+                    isSelected: page.internalID == selectedPageID,
+                    loadsPreview: isFlowHoverEnabled || loadedPageIDs.contains(page.internalID),
                     zoom: zoom,
-                    reloadToken: store.reloadToken(for: loadedProject.htmlURL(for: page)),
+                    reloadToken: store.reloadToken(for: pageURL),
                     isFlowHoverEnabled: isFlowHoverEnabled,
                     onFlowTargetPageHover: handleFlowTargetPageHover
                 )
@@ -1353,6 +1420,7 @@ private struct CanvasProjectView: View {
         .frame(width: bounds.width, height: visualHeight, alignment: .topLeading)
         .coordinateSpace(name: CanvasMetrics.projectCoordinateSpaceName)
         .onContinuousHover(coordinateSpace: .named(CanvasMetrics.projectCoordinateSpaceName)) { phase in
+            guard isFlowHoverEnabled else { return }
             switch phase {
             case .active(let location):
                 updateFlowHover(location: location, connections: flowConnections, pages: pages, bounds: bounds)
@@ -1363,7 +1431,15 @@ private struct CanvasProjectView: View {
         .scaleEffect(scale, anchor: .topLeading)
         .frame(width: bounds.width * scale, height: visualHeight * scale, alignment: .topLeading)
         .padding(CanvasMetrics.documentPadding)
+        .onReceive(viewport.$state) { preparePreviews(in: $0) }
+        .onChange(of: zoom) { _, _ in preparePreviews(in: viewport.state) }
+        .onChange(of: selectedPageID) { _, _ in preparePreviews(in: viewport.state) }
+        .onChange(of: layout.contentRevisionID) { _, _ in
+            loadedPageIDs.formIntersection(pages.map(\.internalID))
+            preparePreviews(in: viewport.state)
+        }
         .onChange(of: store.previewDisplayMode) { _, mode in
+            preparePreviews(in: viewport.state)
             if mode != .flow {
                 clearFlowHoverState()
             }
@@ -1373,6 +1449,21 @@ private struct CanvasProjectView: View {
                 clearFlowHoverState()
             }
         }
+    }
+
+    /// 論理名（日本語）: 画面周辺のプレビュー準備関数
+    /// 処理概要: スクロールで新たに必要になったカードがある場合だけ表示対象を更新します。
+    /// - Parameter state: スクロール位置と画面内の表示寸法。
+    private func preparePreviews(in state: CanvasViewportState) {
+        guard loadedPageIDs.count < layout.pages.count else { return }
+        let additional = CanvasPagePreviewResolver.additions(
+            pages: layout.pages,
+            loaded: loadedPageIDs,
+            selectedID: store.selectedCanvasReferenceID == nil ? store.selectedPage?.internalID : nil,
+            needsLinks: store.previewDisplayMode == .flow && layout.segment == .pages,
+            viewport: state, origin: layout.bounds.origin, zoom: zoom
+        )
+        if !additional.isEmpty { loadedPageIDs.formUnion(additional) }
     }
 
     /// 論理名（日本語）: フローhover座標更新関数
@@ -1397,7 +1488,7 @@ private struct CanvasProjectView: View {
         if let sourceConnection = connections.first(where: { connection in
             sourceHoverRect(for: connection).insetBy(dx: -6, dy: -6).contains(location)
         }) {
-            hoveredFlowTargetPageInternalID = nil
+            if hoveredFlowTargetPageInternalID != nil { hoveredFlowTargetPageInternalID = nil }
             store.ingestStaticFlowSourceHoverPayload(
                 [
                     "id": sourceConnection.link.id,
@@ -1410,9 +1501,10 @@ private struct CanvasProjectView: View {
         }
 
         store.clearStaticFlowSourceHover()
-        hoveredFlowTargetPageInternalID = pages.first { page in
+        let target = pages.first { page in
             pageRect(for: page, in: bounds).contains(location)
         }?.internalID
+        if hoveredFlowTargetPageInternalID != target { hoveredFlowTargetPageInternalID = target }
     }
 
     /// 論理名（日本語）: フロー遷移先ページホバー処理関数
@@ -1437,7 +1529,7 @@ private struct CanvasProjectView: View {
     /// 論理名（日本語）: フローhover状態解除関数
     /// 処理概要: フロー表示から離れたときに source/target の hover 強調状態をまとめて解除します。
     private func clearFlowHoverState() {
-        hoveredFlowTargetPageInternalID = nil
+        if hoveredFlowTargetPageInternalID != nil { hoveredFlowTargetPageInternalID = nil }
         store.clearStaticFlowSourceHover()
     }
 
@@ -2176,6 +2268,19 @@ private struct CanvasResolvedNodePreview: View {
     }
 }
 
+/// 論理名（日本語）: キャンバス選択枠表示部
+/// 概要: 選択中のカードでのみ実測値を購読し、矩形の変化を枠に描画します。
+///
+/// プロパティ:
+/// - `geometry`: 選択枠とドラッグ矩形。
+/// - `content`: 計測値を反映するビュー。
+private struct CanvasSelectionGeometryReader<Content: View>: View {
+    @ObservedObject var geometry: CanvasSelectionGeometry
+    @ViewBuilder var content: (CanvasSelectionGeometry) -> Content
+
+    var body: some View { content(geometry) }
+}
+
 /// 論理名（日本語）: キャンバスドキュメントビュー
 /// 概要: 単一ページのキャンバスサイズを反映し、その上に WKWebView ベースの HTML プレビューを配置します。
 ///
@@ -2184,6 +2289,7 @@ private struct CanvasResolvedNodePreview: View {
 /// - `page`: 表示対象ページ。
 /// - `pageURL`: 表示対象 HTML URL。
 /// - `isSelected`: 現在の編集対象ページか。
+/// - `loadsPreview`: 画面付近で一度でも表示されたか、Flowでリンク取得が必要なページか。
 /// - `zoom`: 現在の表示倍率。
 /// - `reloadToken`: 外部変更時に WebView を再読み込みするためのトークン。
 /// - `isFlowHoverEnabled`: フロー表示用の受け側 page hover を通知するか。
@@ -2193,6 +2299,7 @@ private struct CanvasDocumentView: View {
     var page: OpenGraphitePage
     var pageURL: URL
     var isSelected: Bool
+    var loadsPreview: Bool
     var zoom: Double
     var reloadToken: Int
     var isFlowHoverEnabled: Bool
@@ -2214,62 +2321,68 @@ private struct CanvasDocumentView: View {
             width: CGFloat(displayedCanvas.x - page.canvas.x),
             height: CGFloat(displayedCanvas.y - page.canvas.y)
         )
-        let baseSelectedNodeOverlay = selectedNodeOverlayFrame(pageSize: pageSize)
-        let selectedNodeOverlay = displayedSelectedNodeOverlayFrame(
-            baseOverlay: baseSelectedNodeOverlay,
-            pageSize: pageSize
-        )
         let showsSelectedPageOverlay = isSelected && store.selectedNodeID == nil
 
         ZStack(alignment: .topLeading) {
             CanvasDocumentBody(size: pageSize) {
-                WebCanvasView(
-                    store: store,
-                    pageURL: pageURL,
-                    pageInternalID: page.internalID,
-                    syncTarget: store.htmlSyncTarget(for: page, segment: store.selectedCanvasSegment),
-                    isInteractive: isSelected,
-                    reloadToken: reloadToken,
-                    previewContext: page.canvas.previewContext,
-                    allowsComponentPlacements: store.selectedCanvasSegment == .components
-                )
-                .frame(width: width, height: height)
-                .allowsHitTesting(isSelected)
+                if loadsPreview || isSelected {
+                    WebCanvasView(
+                        store: store,
+                        pageURL: pageURL,
+                        pageInternalID: page.internalID,
+                        syncTarget: isSelected ? store.htmlSyncTarget(for: page, segment: store.selectedCanvasSegment) : nil,
+                        isInteractive: isSelected,
+                        reloadToken: reloadToken,
+                        previewContext: page.canvas.previewContext,
+                        allowsComponentPlacements: store.selectedCanvasSegment == .components
+                    )
+                    .frame(width: width, height: height)
+                    .allowsHitTesting(isSelected)
+                }
 
-                if let selectedNodeOverlay {
-                    CanvasSelectedNodeOverlay(
-                        id: selectedNodeOverlay.id,
-                        rect: selectedNodeOverlay.rect,
-                        pageSize: pageSize,
-                        zoom: zoom,
-                        isMovable: selectedNodeOverlay.nodeIDs.count > 1 && canEditSelectedNodeIDs(selectedNodeOverlay.nodeIDs),
-                        isResizable: canEditSelectedNodeIDs(selectedNodeOverlay.nodeIDs),
-                        onMoveChanged: { rect in
-                            handleNodeResizeChanged(id: selectedNodeOverlay.id, rect: rect)
-                        },
-                        onMoveEnded: { finalRect, originalRect in
-                            handleNodeMoveEnded(
-                                nodeIDs: selectedNodeOverlay.nodeIDs,
-                                nodeRectsByID: selectedNodeOverlay.nodeRectsByID,
-                                finalRect: finalRect,
-                                originalRect: originalRect,
-                                pageSize: pageSize
-                            )
-                        },
-                        onResizeChanged: { rect in
-                            handleNodeResizeChanged(id: selectedNodeOverlay.id, rect: rect)
-                        },
-                        onResizeEnded: { handle, finalRect, originalRect in
-                            handleNodeResizeEnded(
-                                nodeIDs: selectedNodeOverlay.nodeIDs,
-                                nodeRectsByID: selectedNodeOverlay.nodeRectsByID,
-                                handle: handle,
-                                finalRect: finalRect,
-                                originalRect: originalRect,
-                                pageSize: pageSize
+                if isSelected {
+                    CanvasSelectionGeometryReader(geometry: store.selectionGeometry) { geometry in
+                        let selectedNodeOverlay = displayedSelectedNodeOverlayFrame(
+                            baseOverlay: selectedNodeOverlayFrame(pageSize: pageSize, geometry: geometry),
+                            pageSize: pageSize
+                        )
+                        if let selectedNodeOverlay {
+                            let canEdit = canEditSelectedNodeIDs(selectedNodeOverlay.nodeIDs)
+                            CanvasSelectedNodeOverlay(
+                                id: selectedNodeOverlay.id,
+                                rect: selectedNodeOverlay.rect,
+                                pageSize: pageSize,
+                                zoom: zoom,
+                                isMovable: selectedNodeOverlay.nodeIDs.count > 1 && canEdit,
+                                isResizable: canEdit,
+                                onMoveChanged: { rect in
+                                    handleNodeResizeChanged(id: selectedNodeOverlay.id, rect: rect)
+                                },
+                                onMoveEnded: { finalRect, originalRect in
+                                    handleNodeMoveEnded(
+                                        nodeIDs: selectedNodeOverlay.nodeIDs,
+                                        nodeRectsByID: selectedNodeOverlay.nodeRectsByID,
+                                        finalRect: finalRect,
+                                        originalRect: originalRect,
+                                        pageSize: pageSize
+                                    )
+                                },
+                                onResizeChanged: { rect in
+                                    handleNodeResizeChanged(id: selectedNodeOverlay.id, rect: rect)
+                                },
+                                onResizeEnded: { handle, finalRect, originalRect in
+                                    handleNodeResizeEnded(
+                                        nodeIDs: selectedNodeOverlay.nodeIDs,
+                                        nodeRectsByID: selectedNodeOverlay.nodeRectsByID,
+                                        handle: handle,
+                                        finalRect: finalRect,
+                                        originalRect: originalRect,
+                                        pageSize: pageSize
+                                    )
+                                }
                             )
                         }
-                    )
+                    }
                 }
             }
             .offset(x: layout.pageBodyFrame.minX, y: layout.pageBodyFrame.minY)
@@ -2499,22 +2612,24 @@ private struct CanvasDocumentView: View {
     /// 論理名（日本語）: 選択ノードオーバーレイ矩形生成関数
     /// 処理概要: drag preview または WebView 実測値から、選択中 object を page 内座標の矩形へ変換します。
     ///
-    /// - Parameter pageSize: page canvas の表示サイズ。
+    /// - Parameters:
+    ///   - pageSize: page canvas の表示サイズ。
+    ///   - geometry: 選択中のカードだけが購読する実測値。
     /// - Returns: Canvas 上で描画する選択 node overlay。対象外または寸法が不正な場合は `nil`。
-    private func selectedNodeOverlayFrame(pageSize: CGSize) -> CanvasSelectedNodeOverlayFrame? {
+    private func selectedNodeOverlayFrame(pageSize: CGSize, geometry: CanvasSelectionGeometry) -> CanvasSelectedNodeOverlayFrame? {
         guard isSelected,
               let selectedNodeID = store.selectedNodeID
         else {
             return nil
         }
 
-        if let dragPreview = store.nodeDragPreview,
+        if let dragPreview = geometry.drag,
            dragPreview.nodeID == selectedNodeID,
            dragPreview.pageInternalID == page.internalID {
             return CanvasSelectedNodeOverlayFrame(id: dragPreview.nodeID, rect: dragPreview.rect, pageSize: pageSize)
         }
 
-        guard let selectionOverlayFrame = store.selectionOverlayFrame,
+        guard let selectionOverlayFrame = geometry.frame,
               selectionOverlayFrame.nodeIDs.contains(selectedNodeID),
               selectionOverlayFrame.pageInternalID == nil || selectionOverlayFrame.pageInternalID == page.internalID
         else {
@@ -2531,7 +2646,7 @@ private struct CanvasDocumentView: View {
     private func canEditSelectedNodeIDs(_ ids: [String]) -> Bool {
         guard !ids.isEmpty else { return false }
         return ids.allSatisfy { id in
-            guard let selectedNode = store.nodes.first(where: { $0.id == id }) else { return false }
+            guard let selectedNode = store.node(id: id) else { return false }
             return !selectedNode.capabilityEvidence.isProjectResourceRoot
                 && selectedNode.supports(.editLayout)
                 && !selectedNode.isLocked
@@ -3975,6 +4090,19 @@ struct CanvasProjectBounds {
         CGPoint(x: minX, y: minY)
     }
 
+    /// キャプションを含む、拡大前の高さです。
+    var visualHeight: CGFloat { height + CanvasMetrics.pageNameCardOutsideOffset }
+
+    /// 論理名（日本語）: 表示ドキュメント寸法計算関数
+    /// 処理概要: CanvasProjectView と同じ固定 frame と外側余白から、WebView の再レイアウトを待たず寸法を求めます。
+    ///
+    /// - Parameter zoom: キャンバスの表示倍率。
+    /// - Returns: 拡大縮小と左右上下の固定余白を含む寸法。
+    func documentSize(zoom: Double) -> CGSize {
+        let padding = CanvasMetrics.documentPadding * 2
+        return CGSize(width: width * zoom + padding, height: visualHeight * zoom + padding)
+    }
+
     /// 論理名（日本語）: キャンバスプロジェクト境界初期化関数
     /// 処理概要: ページ、参照 viewport、注釈の world 矩形を union し、Canvas 表示範囲を計算します。
     ///
@@ -5191,7 +5319,8 @@ private final class CanvasFinitePreviewScrollView: NSScrollView {
 /// - `content`: スクロールビュー内に表示する SwiftUI content。
 private struct ZoomableCanvasScrollView<Content: View>: NSViewRepresentable {
     @Binding var zoom: Double
-    @Binding var viewport: CanvasViewportState
+    var viewport: CanvasViewportModel
+    var contentSize: CGSize
     var documentID: String
     var contentRevisionID: String
     var contentCanvasOrigin: CGPoint
@@ -5204,7 +5333,8 @@ private struct ZoomableCanvasScrollView<Content: View>: NSViewRepresentable {
     ///
     /// - Parameters:
     ///   - zoom: キャンバス倍率のバインディング。
-    ///   - viewport: 補助表示と同期する viewport 状態のバインディング。
+    ///   - contentSize: 拡大後のキャンバス寸法。
+    ///   - viewport: 補助表示と同期する表示領域モデル。
     ///   - documentID: 表示中ドキュメントの識別子。
     ///   - contentRevisionID: 表示内容の更新要否を表す識別子。
     ///   - contentCanvasOrigin: canvas content を document 座標へ写すときの原点。
@@ -5213,7 +5343,8 @@ private struct ZoomableCanvasScrollView<Content: View>: NSViewRepresentable {
     ///   - content: スクロールビュー内に表示する SwiftUI content。
     init(
         zoom: Binding<Double>,
-        viewport: Binding<CanvasViewportState>,
+        viewport: CanvasViewportModel,
+        contentSize: CGSize,
         documentID: String,
         contentRevisionID: String,
         contentCanvasOrigin: CGPoint,
@@ -5222,7 +5353,8 @@ private struct ZoomableCanvasScrollView<Content: View>: NSViewRepresentable {
         @ViewBuilder content: @escaping () -> Content
     ) {
         self._zoom = zoom
-        self._viewport = viewport
+        self.viewport = viewport
+        self.contentSize = contentSize
         self.documentID = documentID
         self.contentRevisionID = contentRevisionID
         self.contentCanvasOrigin = contentCanvasOrigin
@@ -5238,7 +5370,8 @@ private struct ZoomableCanvasScrollView<Content: View>: NSViewRepresentable {
     func makeCoordinator() -> Coordinator {
         Coordinator(
             zoom: $zoom,
-            viewport: $viewport,
+            viewport: viewport,
+            contentSize: contentSize,
             documentID: documentID,
             contentRevisionID: contentRevisionID,
             contentCanvasOrigin: contentCanvasOrigin,
@@ -5279,7 +5412,8 @@ private struct ZoomableCanvasScrollView<Content: View>: NSViewRepresentable {
     ///   - context: SwiftUI が提供する representable context。
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.zoom = $zoom
-        context.coordinator.viewport = $viewport
+        context.coordinator.viewport = viewport
+        context.coordinator.contentSize = contentSize
         context.coordinator.onEmptyCanvasClick = onEmptyCanvasClick
         context.coordinator.updateContent(
             documentID: documentID,
@@ -5318,7 +5452,8 @@ private struct ZoomableCanvasScrollView<Content: View>: NSViewRepresentable {
     /// - `pendingZoomAnchor`: 次のズーム反映時に使う基準点。
     final class Coordinator: NSObject {
         var zoom: Binding<Double>
-        var viewport: Binding<CanvasViewportState>
+        var viewport: CanvasViewportModel
+        var contentSize: CGSize
         var content: () -> Content
         var onEmptyCanvasClick: () -> Void
         let hostingView: CanvasZeroSafeAreaHostingView<Content>
@@ -5340,7 +5475,8 @@ private struct ZoomableCanvasScrollView<Content: View>: NSViewRepresentable {
         ///
         /// - Parameters:
         ///   - zoom: キャンバス倍率のバインディング。
-        ///   - viewport: 補助表示と同期する viewport 状態のバインディング。
+        ///   - contentSize: 拡大後のキャンバス寸法。
+        ///   - viewport: 補助表示と同期する表示領域モデル。
         ///   - documentID: 表示中ドキュメントの識別子。
         ///   - contentRevisionID: 表示内容の更新要否を表す識別子。
         ///   - contentCanvasOrigin: canvas content を document 座標へ写すときの原点。
@@ -5348,7 +5484,8 @@ private struct ZoomableCanvasScrollView<Content: View>: NSViewRepresentable {
         ///   - content: 初期表示する SwiftUI content。
         init(
             zoom: Binding<Double>,
-            viewport: Binding<CanvasViewportState>,
+            viewport: CanvasViewportModel,
+            contentSize: CGSize,
             documentID: String,
             contentRevisionID: String,
             contentCanvasOrigin: CGPoint,
@@ -5357,6 +5494,7 @@ private struct ZoomableCanvasScrollView<Content: View>: NSViewRepresentable {
         ) {
             self.zoom = zoom
             self.viewport = viewport
+            self.contentSize = contentSize
             self.content = content
             self.onEmptyCanvasClick = onEmptyCanvasClick
             self.renderedDocumentID = documentID
@@ -5444,7 +5582,7 @@ private struct ZoomableCanvasScrollView<Content: View>: NSViewRepresentable {
         }
 
         /// 論理名（日本語）: ドキュメントサイズ更新関数
-        /// 処理概要: hosting view の fittingSize と viewport をもとに documentView サイズを強制更新します。
+        /// 処理概要: キャンバスの計算済み寸法 と viewport をもとに documentView サイズを強制更新します。
         func refreshDocumentSize() {
             refreshDocumentSize(force: true)
         }
@@ -5472,8 +5610,8 @@ private struct ZoomableCanvasScrollView<Content: View>: NSViewRepresentable {
                     hostingOrigin: documentView.hostingView.frame.origin,
                     viewportSize: scrollView.contentView.bounds.size
                 )
-                if viewport.wrappedValue != nextState {
-                    viewport.wrappedValue = nextState
+                if viewport.state != nextState {
+                    viewport.state = nextState
                 }
             }
         }
@@ -5523,9 +5661,7 @@ private struct ZoomableCanvasScrollView<Content: View>: NSViewRepresentable {
             let viewportSize = scrollView.contentView.bounds.size
             guard force || viewportSize != lastViewportSize else { return }
 
-            hostingView.layoutSubtreeIfNeeded()
-            let fittingSize = hostingView.fittingSize
-            documentView.updateContentSize(fittingSize, viewportSize: viewportSize)
+            documentView.updateContentSize(contentSize, viewportSize: viewportSize)
             lastViewportSize = viewportSize
             (scrollView as? CanvasOverlayScrollView)?.refreshScrollIndicators()
         }
@@ -5843,10 +5979,10 @@ enum CanvasWindowFrameResolver {
     /// - `adjustCanvasIfNeeded(visibleRect:scrollIntent:allowsExpansion:allowsContraction:)`: スクロール位置に応じてキャンバス余白を調整する。
 private protocol CanvasInfiniteDocumentContainer: AnyObject {
     /// 論理名（日本語）: コンテンツサイズ更新関数
-    /// 処理概要: SwiftUI content の fitting size と viewport をもとに documentView を再配置します。
+    /// 処理概要: SwiftUI content の計算済み寸法 と viewport をもとに documentView を再配置します。
     ///
     /// - Parameters:
-    ///   - contentSize: SwiftUI content の fitting size。
+    ///   - contentSize: SwiftUI content の計算済み寸法。
     ///   - viewportSize: `NSScrollView` の表示領域サイズ。
     func updateContentSize(_ contentSize: NSSize, viewportSize: NSSize)
 
@@ -5992,10 +6128,10 @@ private final class CanvasInfiniteDocumentView<Content: View>: NSView, CanvasInf
     }
 
     /// 論理名（日本語）: コンテンツサイズ更新関数
-    /// 処理概要: SwiftUI content の fitting size と viewport をもとに documentView の最小サイズを更新します。
+    /// 処理概要: SwiftUI content の計算済み寸法 と viewport をもとに documentView の最小サイズを更新します。
     ///
     /// - Parameters:
-    ///   - contentSize: SwiftUI content の fitting size。
+    ///   - contentSize: SwiftUI content の計算済み寸法。
     ///   - viewportSize: `NSScrollView` の表示領域サイズ。
     func updateContentSize(_ contentSize: NSSize, viewportSize: NSSize) {
         self.contentSize = contentSize

@@ -10,6 +10,8 @@ node MCP/OpenGraphite/server.mjs
 
 write tool は OpenGraphite app に直接命令しない。すべて `Scripts/ogkiln` へ委譲し、CLI と MCP が同じ validation / diagnostics / HTML / companion CSS write path を共有する。
 
+CSS 宣言の出典を含むページ全体のグラフを扱うため、CLI の標準出力と標準エラーはそれぞれ 256 MiB まで受け取る。一部のノードだけを調べる場合は `get_node` または条件付きの `query_nodes` で応答量を抑えられる。
+
 ## Project Scope
 
 MCP tool の対象 project は常に `projectPath` で指定する。`projectPath` は `.ogp` path または `current` を受け付ける。`current` は OpenGraphite.app が最後に開いた `.ogp` を Application Support のレコードから解決する。
@@ -140,6 +142,8 @@ node payload はさらに `renderingTargets: [OpenGraphiteAgentRenderingTarget]`
 `add_project_page.path`、`create_project_page.path`、`add_project_component.path`、`create_project_component.path` は `.ogp` の `htmlRoot` から見た相対 HTML path であり、絶対 path、`..`、HTML 以外の拡張子は invalid である。`add_project_component.collectionID` と `create_project_component.collectionID` は Collection ID / 内部 ID / `ogref:collection` を受け取り、省略時は先頭または既定 Collection を使う。
 
 `create_project_page` は page 登録と初期 canvas 配置を同時に扱える。`create_project_component` は component HTML の作成と Collection 登録を行い、配置変更は `place_project_component` で行う。
+
+両方の作成ツールで `stylesheet` を省略すると、対象 HTML からプロジェクトの共有 CSS への相対 URL を生成する。指定する場合はプロジェクト内の読み取れる CSS を使う。本文を含め CSS の出典が解決できない場合は `created: false` と診断を返し、`overwrite` が true でも HTML・同名 CSS・登録内容を保持する。登録済みの HTML や同名 CSS は、別のパスから同じファイルを指定しても上書きできない。
 
 `place_project_page` と `place_project_component` の `name`、`x`、`y`、`width`、`height` は任意であり、省略した値は `.ogp` 内の現在値を維持する。`name` はフロー解決用の canvas 配置名として保存され、空文字または空白だけを指定すると名前なしとして保存する。`previewMocks` は `.ogp` の canvas metadata に保存する canvas 全体の runtime Mock State であり、空文字値も有効な override として扱う。`previewPlacementMocks` は `place_project_component` のみで受け取り、component canvas 内 placement ID ごとの runtime Mock State を `previewContext.placementMocks` へ部分更新する。placement ID は internal ID を正本とし、その entry がなければ display ID へ fallback する。両方の entry がある場合は internal ID 側だけを使い、field を merge しない。
 

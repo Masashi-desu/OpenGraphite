@@ -7,6 +7,43 @@ import Testing
 /// 概要: HTML の静的リンクと Pages の配置名から、フロー接続が正しく絞り込まれることを確認します。
 @Suite("静的フロー解決関連のテストスイート")
 struct OpenGraphiteStaticFlowTests {
+    /// 論理名（日本語）: 複数の遷移先候補の順序テスト
+    /// 概要: URLと旧タイトルの両方に候補があっても自身を除外し、元のページ順を維持します。
+    @Test("複数の参照キーが一致するときは自身を除いた先頭カードを優先する")
+    func testConnectionsRespectOriginalOrderAcrossReferenceKeys() throws {
+        // コンディション：同じタイトルの送信元と候補、URLが一致する別候補を用意する（Given）
+        let root = URL(fileURLWithPath: "/tmp/FlowOrder", isDirectory: true)
+        let pages = ["home", "first", "target"].enumerated().map { index, id in
+            OpenGraphitePage(
+                id: id, internalID: id, title: "target.html", path: id + ".html",
+                canvas: OpenGraphiteCanvas(name: "desktop", x: Double(index * 200), y: 0, width: 150, height: 100)
+            )
+        }
+        let project = OpenGraphiteProject(version: "1", name: "Order", repositoryRoot: nil,
+                                          htmlRoot: "public", cssLibrary: "CSS/OpenGraphite.css", pages: pages)
+        let loaded = LoadedOpenGraphiteProject(
+            project: project, fileURL: root.appendingPathComponent("Project.ogp"), rootURL: root
+        )
+        let link = OpenGraphiteStaticFlowLink(
+            id: "link", sourceNodeID: "nav", sourceLabel: "Next",
+            targetHref: "./target.html?from=nav#title", targetURL: "",
+            sourceRect: CGRect(x: 1, y: 2, width: 20, height: 30)
+        )
+
+        // 検証内容：送信元以外のカードの順序だけを逆にして接続先を再計算する（When）
+        let first = OpenGraphiteStaticFlowResolver.connections(
+            pages: pages, loadedProject: loaded, linksByPageInternalID: ["home": [link]], linksByPageURL: [:]
+        )
+        let reordered = OpenGraphiteStaticFlowResolver.connections(
+            pages: [pages[0], pages[2], pages[1]], loadedProject: loaded,
+            linksByPageInternalID: ["home": [link]], linksByPageURL: [:]
+        )
+
+        // 期待値：正規化したキーの列挙順に依存せず、表示順の先頭が遷移先になる（Then）
+        #expect(first.map(\.targetPageInternalID) == ["first"])
+        #expect(reordered.map(\.targetPageInternalID) == ["target"])
+    }
+
     /// 論理名（日本語）: 同名配置フロー解決テスト
     /// 概要: 同じ HTML path を持つ複数配置がある場合、遷移元と同じ配置名の page だけを接続することを検証します。
     @Test("同じ配置名のPages同士だけで静的フローを解決する")

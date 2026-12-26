@@ -120,7 +120,18 @@ struct OpenGraphiteContract: Codable, Equatable {
     /// - Parameter name: 判定する CSS property または custom property 名。
     /// - Returns: 契約で扱える CSS 宣言であれば `true`。
     func isKnownCSSVariable(_ name: String) -> Bool {
-        if cssVariableSet.contains(name) {
+        isKnownCSSVariable(name, knownNames: cssVariableSet)
+    }
+
+    /// 論理名（日本語）: CSS宣言名一括判定関数
+    /// 処理概要: 文書の全宣言を調べるときに固定名集合を共有し、動的な名前にだけパターンを適用します。
+    ///
+    /// - Parameters:
+    ///   - name: 照合するCSS宣言名。
+    ///   - knownNames: 同じ契約のcssVariableSet。
+    /// - Returns: 固定名または動的パターンに一致する場合はtrue。
+    func isKnownCSSVariable(_ name: String, knownNames: Set<String>) -> Bool {
+        if knownNames.contains(name) {
             return true
         }
         return cssVariablePatterns.contains { pattern in
@@ -138,6 +149,24 @@ struct OpenGraphiteContract: Codable, Equatable {
             && name.range(of: designTokens.namePattern, options: [.regularExpression]) != nil
     }
 
+    /// 論理名（日本語）: デコード済み契約の保管型
+    /// 概要: 同じ内容の契約を複数のInspectorや解析処理から値として取得できるようにします。
+    private final class DecodedContract {
+        let value: OpenGraphiteContract
+
+        /// 論理名（日本語）: デコード済み契約の初期化関数
+        /// 処理概要: ファイルから復元した契約を保持します。
+        /// - Parameter value: デコードに成功した契約。
+        init(_ value: OpenGraphiteContract) { self.value = value }
+    }
+
+    private static let decodedContracts: NSCache<NSData, DecodedContract> = {
+        let cache = NSCache<NSData, DecodedContract>()
+        cache.countLimit = 4
+        cache.totalCostLimit = 512 * 1024
+        return cache
+    }()
+
     /// 論理名（日本語）: 契約ファイル読み込み関数
     /// 処理概要: 指定 URL の JSON をデコードして OpenGraphite の機械可読契約を返します。
     ///
@@ -145,7 +174,11 @@ struct OpenGraphiteContract: Codable, Equatable {
     /// - Returns: デコード済み契約。
     static func load(from url: URL) throws -> OpenGraphiteContract {
         let data = try Data(contentsOf: url)
-        return try JSONDecoder().decode(OpenGraphiteContract.self, from: data)
+        let key = data as NSData
+        if let cached = decodedContracts.object(forKey: key) { return cached.value }
+        let value = try JSONDecoder().decode(OpenGraphiteContract.self, from: data)
+        decodedContracts.setObject(DecodedContract(value), forKey: key, cost: data.count)
+        return value
     }
 
     /// 論理名（日本語）: デフォルト契約読み込み関数

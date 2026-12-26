@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import { commandForTool, toolsList } from "./server.mjs";
@@ -439,4 +443,66 @@ test("progressive adoption delegates dry-run and explicit apply to the shared CL
     }),
     /targetReference returned by dry-run/
   );
+});
+
+test("page and component creation keep the shared project stylesheet defaults and preflight", () => {
+  const schemas = new Map(toolsList().map(tool => [tool.name, tool.inputSchema]));
+  for (const resource of ["page", "component"]) {
+    // コンディション：同じ HTML とプロジェクトを二種類の作成ツールに渡す（Given）
+    const tool = "create_project_" + resource;
+    const input = {
+      projectPath: "Test.ogp", [resource + "ID"]: "demo", path: "nested/demo.html",
+      title: "Demo", bodyHTML: "<main>Demo</main>"
+    };
+
+    // 検証内容：省略時と明示指定時に ogkiln へ渡す引数を比較する（When）
+    const defaults = commandForTool(tool, input);
+    const custom = commandForTool(tool, {
+      ...input, stylesheet: "../../CSS/Theme.css", overwrite: true
+    });
+
+    // 期待値：既定値は共通処理に任せ、明示した相対 URL と上書き指定だけを追加する（Then）
+    assert.match(schemas.get(tool).properties.stylesheet.description, /project-local/);
+    assert.deepEqual(defaults.slice(0, 4), ["project", resource, "create", "Test.ogp"]);
+    assert.ok(!defaults.includes("--stylesheet"));
+    assert.equal(custom[custom.indexOf("--stylesheet") + 1], "../../CSS/Theme.css");
+    assert.ok(custom.includes("--overwrite"));
+  }
+});
+
+test("MCP returns the complete CSS source trace when the graph exceeds one MiB", (t) => {
+  // Given a standalone server and a local CLI fixture with a large, multibyte JSON response.
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "opengraphite-mcp-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const server = join(dir, "MCP", "OpenGraphite", "server.mjs");
+  mkdirSync(join(dir, "MCP", "OpenGraphite"), { recursive: true });
+  mkdirSync(join(dir, "Scripts"));
+  copyFileSync(new URL("server.mjs", import.meta.url), server);
+  writeFileSync(join(dir, "Scripts", "ogkiln"), [
+    "#!/usr/bin/env node",
+    'const value = "書体".repeat(200000);',
+    "process.stdout.write(JSON.stringify({ nodes: [{ cssSourceTrace: { color: [value] } }], diagnostics: [] }));"
+  ].join("\n"), { mode: 0o755 });
+
+  // When an MCP client requests the graph using the normal stdio transport.
+  const body = JSON.stringify({
+    jsonrpc: "2.0", id: 1, method: "tools/call",
+    params: { name: "list_nodes", arguments: { projectPath: "Test.ogp", pageID: "home" } }
+  });
+  const result = spawnSync(process.execPath, [server], {
+    input: "Content-Length: " + Buffer.byteLength(body) + "\r\n\r\n" + body,
+    encoding: "utf8", maxBuffer: 2 * 1024 * 1024
+  });
+
+  // Then the complete payload length and final CSS value are preserved.
+  assert.equal(result.status, 0, result.stderr);
+  const [header, payload] = result.stdout.split("\r\n\r\n");
+  assert.ok(payload, "MCP server should send a JSON-RPC response");
+  assert.equal(header, "Content-Length: " + Buffer.byteLength(payload));
+  const message = JSON.parse(payload);
+  assert.equal(message.error, undefined);
+  assert.equal(message.result.isError, false);
+  const graph = JSON.parse(message.result.content[0].text);
+  assert.equal(graph.nodes[0].cssSourceTrace.color[0].length, 400000);
+  assert.deepEqual(graph.diagnostics, []);
 });

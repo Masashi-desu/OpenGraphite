@@ -906,6 +906,7 @@ struct EditorStoreTests {
         ])
         store.selectNode(id: "hero")
         store.selectNodeRange(to: "card", visibleNodeIDs: ["hero", "card"])
+        let originalCSS = try fixture.readCompanionCSS()
         let initialReloadToken = store.reloadToken(for: fixture.htmlURL)
 
         // 検証内容：Inspector 相当で gap を同じ値へ更新する（When）
@@ -921,6 +922,11 @@ struct EditorStoreTests {
         #expect(diskCSS.contains(#"[data-og-internal-id="card-node"]"#))
         #expect(diskCSS.components(separatedBy: "gap: 24px;").count == 3)
         #expect(store.lastError == nil)
+        #expect(store.historyItems.count == 1)
+        store.undoDocumentChange()
+        #expect(try fixture.readCompanionCSS() == originalCSS)
+        store.redoDocumentChange()
+        #expect(try fixture.readCompanionCSS() == diskCSS)
     }
 
     /// 論理名（日本語）: ページ選択解除テスト
@@ -1326,6 +1332,9 @@ struct EditorStoreTests {
         let addedHTML = try String(contentsOf: addedHTMLURL, encoding: .utf8)
         let addedCSS = try String(contentsOf: addedCompanionCSSURL, encoding: .utf8)
 
+        let graph = try OpenGraphiteAgentCore(contract: .builtIn).pageGraph(projectURL: fixture.projectURL, pageID: addedPage.id)
+        #expect(graph.diagnostics.isEmpty)
+        #expect(addedHTML.contains(#"href="../CSS/OpenGraphite.css""#))
         #expect(addedChapter.id == "chapter-1")
         #expect(addedPage.id == "page-1")
         #expect(addedPage.displayName == "page-1.html")
@@ -1675,6 +1684,70 @@ struct EditorStoreTests {
         #expect(store.lastError?.contains("既に登録されています") == true)
     }
 
+    /// 論理名（日本語）: 新規ページの名前変更と履歴の参照整合テスト
+    /// 概要: 予約文字のあるファイル名に変更しても、取り消しとやり直しで CSS の参照先が戻らないことを確認します。
+    @Test("新規ページの名前変更、取り消し、やり直しの全段階でCSS警告がない")
+    func testCreatedPageRenameKeepsCompanionLinkInUndoAndRedoHistory() throws {
+        // コンディション：アプリでページを新規作成し、前後に編集履歴がある状態にする（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let core = OpenGraphiteAgentCore(contract: .builtIn)
+        let store = EditorStore()
+        store.openProject(at: fixture.projectURL)
+        store.addPage()
+        let page = try #require(store.selectedPage)
+        let sourceURL = fixture.publicURL.appendingPathComponent(page.path)
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+        store.syncCurrentHTML(source + "\n<!-- one -->")
+        store.syncCurrentHTML(source + "\n<!-- two -->")
+        store.undoDocumentChange()
+        store.markDocumentReplacementApplied(sequence: try #require(store.documentReplacementRequest?.sequence))
+
+        // 検証内容：予約文字を含む名前に変更し、取り消し後に二度やり直す（When）
+        store.updatePageFilename(internalID: page.internalID, segment: .pages, value: "a #?%&+.html")
+        let url = fixture.publicURL.appendingPathComponent("a #?%&+.html")
+        let renamed = source.replacingOccurrences(of: "page-1.css", with: "a%20%23%3F%25&amp;+.css")
+        for (index, suffix) in ["\n<!-- one -->", "", "\n<!-- one -->", "\n<!-- two -->"].enumerated() {
+            if index == 1 { store.undoDocumentChange() }
+            if index > 1 { store.redoDocumentChange() }
+
+            // 期待値：各時点で同名 CSS の参照だけが更新され、読み戻したプロジェクトの診断が空になる（Then）
+            #expect(store.lastError == nil)
+            #expect(try String(contentsOf: url, encoding: .utf8) == renamed + suffix)
+            #expect(try core.validateProject(at: fixture.projectURL).diagnostics.isEmpty)
+        }
+    }
+
+    /// 論理名（日本語）: 共有 HTML の名称変更テスト
+    /// 概要: 同じファイルを複数の言語で登録していても、すべての登録が同じ変更先を指すことを確認します。
+    @Test("同じファイルを参照する複数のページ登録をまとめて移行する")
+    func testRenamingSharedHTMLKeepsEveryRegistrationAndOnlyRewritesRealLinks() throws {
+        // コンディション：同じ HTML を二つのカードに登録し、コメントと script にも同じ記述を置く（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        try fixture.writeProject(pages: ["home", "home-en"].map {
+            OpenGraphitePage(id: $0, path: "index.html", canvas: OpenGraphiteCanvas(x: 0, y: 0, width: 100, height: 100))
+        })
+        let link = #"<link rel='stylesheet' href='index.css?v=1&amp;a=2#top'>"#
+        let literal = #"<script>const example = "\#(link)"</script><!-- \#(link) -->"#
+        let html = "<html><head><base href='./'>\(literal)\(link)</head><body></body></html>"
+        try html.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        try fixture.writeCompanionCSS("p { color: red; }")
+        let store = EditorStore()
+        store.openProject(at: fixture.projectURL)
+        let page = try selectFirstPage(in: store)
+
+        // 検証内容：片方のカードから実ファイル名を変更する（When）
+        store.updatePageFilename(internalID: page.internalID, segment: .pages, value: "home.html")
+        let result = try String(contentsOf: fixture.publicURL.appendingPathComponent("home.html"), encoding: .utf8)
+        let project = try ProjectLoader().loadProject(at: fixture.projectURL)
+
+        // 期待値：実際の link の URL 部分だけ変わり、クエリ・フラグメントと文字列リテラルを保持する（Then）
+        #expect(project.project.allPages.map(\.path) == ["home.html", "home.html"])
+        #expect(result.contains(literal + link.replacingOccurrences(of: "index.css", with: "home.css")))
+        #expect(try OpenGraphiteAgentCore(contract: .builtIn).validateProject(at: fixture.projectURL).diagnostics.isEmpty)
+    }
+
     /// 論理名（日本語）: Componentファイル名参照更新テスト
     /// 概要: Component master の HTML ファイル名を変更した場合、参照元 Page の component link と同名 CSS link も更新されることを検証します。
     @Test("Componentファイル名変更は参照元HTMLのcomponent linkとCSS linkも更新する")
@@ -1686,7 +1759,12 @@ struct EditorStoreTests {
         let componentHTMLURL = componentDirectory.appendingPathComponent("design-system.html")
         let componentCSSURL = OpenGraphiteCompanionCSSDocument.companionURL(forHTMLURL: componentHTMLURL)
         try FileManager.default.createDirectory(at: componentDirectory, withIntermediateDirectories: true)
-        try "<!doctype html>\n<html><body>component</body></html>".write(to: componentHTMLURL, atomically: true, encoding: .utf8)
+        try """
+        <!doctype html>
+        <html><body><x-card data-og-component="card">
+        <template><link rel="stylesheet" href="design-system.css"><p>component</p></template>
+        </x-card></body></html>
+        """.write(to: componentHTMLURL, atomically: true, encoding: .utf8)
         try "body { color: blue; }".write(to: componentCSSURL, atomically: true, encoding: .utf8)
         try """
         <!doctype html>
@@ -1738,6 +1816,8 @@ struct EditorStoreTests {
         let renamedComponent = try #require(reloadedProject.project.components.first)
 
         // 期待値：component 実ファイル、同名 CSS、`.ogp` path、参照元 link が同時に更新される（Then）
+        let updatedComponent = try String(contentsOf: renamedComponentHTMLURL, encoding: .utf8)
+        #expect(updatedComponent.contains(#"<template><link rel="stylesheet" href="tokens.css">"#))
         #expect(renamedComponent.path == "_components/tokens.html")
         #expect(renamedComponent.title == nil)
         #expect(store.selectedPage?.displayName == "tokens.html")
@@ -3268,15 +3348,30 @@ struct EditorStoreTests {
     /// 論理名（日本語）: フォント候補適用テスト
     /// 概要: フォントブラウザの候補適用で CSS declaration と stylesheet link が HTML 正本へ保存されることを検証します。
     @Test("フォント候補適用でCSS宣言とstylesheetを保存する")
-    func testApplyFontCandidatePersistsCSSVariableAndStylesheet() throws {
-        // コンディション：head と text node を持つ一時プロジェクトを開く
+    func testApplyFontCandidatePersistsCSSVariableAndStylesheet() async throws {
+        // コンディション：head と text node を持つ一時プロジェクトを開く（Given）
         let fixture = try EditorStoreHistoryFixture()
         defer { fixture.cleanUp() }
         try """
         <!doctype html>
         <html><head><title>Fixture</title></head><body><h1 data-og-id="title" data-og-internal-id="title-node">OpenGraphite</h1></body></html>
         """.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
-        let store = EditorStore()
+        var requests = 0
+        let store = EditorStore(loadFontStylesheet: { url in
+            requests += 1
+            let family = url.absoluteString.contains("Roboto") ? "Roboto" : "Noto Sans JP"
+            return """
+            /* latin */
+            @font-face {
+              font-family: '\(family)';
+              font-style: normal;
+              font-weight: 400;
+              font-display: swap;
+              src: url(https://fonts.gstatic.com/s/test/v1/font.woff2) format('woff2');
+              unicode-range: U+0000-00FF, U+0131;
+            }
+            """
+        })
         store.openProject(at: fixture.projectURL)
         _ = try selectFirstPage(in: store)
         store.ingestNodePayload([
@@ -3296,23 +3391,33 @@ struct EditorStoreTests {
         )
         let initialReloadToken = store.reloadToken(for: fixture.htmlURL)
 
-        // 検証内容：Google Fonts 候補を適用する
-        store.applyFontCandidate(candidate)
+        // 検証内容：Google Fonts 候補を二度適用する（When）
+        await store.applyFontCandidate(candidate)
+        await store.applyFontCandidate(candidate)
         let diskHTML = try String(contentsOf: fixture.htmlURL, encoding: .utf8)
         let diskCSS = try fixture.readCompanionCSS()
 
-        // 期待値：node の CSS declaration と head の stylesheet link が保存される
+        // 期待値：node の CSS とローカルのフォント定義を保存し、二度目は通信せず再利用する（Then）
         #expect(store.nodes[0].cssVariables["font-family"] == "\"Roboto\", sans-serif")
         #expect(!diskHTML.contains("font-family"))
         #expect(diskCSS.contains("font-family: \"Roboto\", sans-serif;"))
-        #expect(diskHTML.contains("<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Roboto&amp;display=swap\">"))
+        #expect(requests == 1)
+        #expect(store.lastError == nil)
+        #expect(!diskHTML.contains("fonts.googleapis.com"))
+        let key = OpenGraphiteHTMLDocument.contentHash(try #require(candidate.stylesheetHref))
+        let fontPath = "assets/fonts/google-\(key).css"
+        #expect(diskHTML.components(separatedBy: fontPath).count == 2)
+        let fontCSS = try String(contentsOf: fixture.publicURL.appendingPathComponent(fontPath), encoding: .utf8)
+        #expect(fontCSS.contains("font-family:'Roboto'"))
+        #expect(fontCSS.contains("unicode-range:U+0000-00FF,U+0131"))
+        #expect(try OpenGraphiteAgentCore(contract: .builtIn).validateProject(at: fixture.projectURL).diagnostics.isEmpty)
         #expect(store.reloadToken(for: fixture.htmlURL) == initialReloadToken + 2)
     }
 
     /// 論理名（日本語）: 標準locale typography編集テスト
     /// 概要: Page InspectorがShared core経由でroot `font-family`と任意BCP 47 `:lang()`を最小差分保存することを検証します。
     @Test("標準locale typographyをselector scope保持で保存してWebViewを再読み込みする")
-    func testLocaleTypographyPersistsStandardRulesAndStylesheet() throws {
+    func testLocaleTypographyPersistsStandardRulesAndStylesheet() async throws {
         // コンディション：標準ID root、default / locale / element overrideと未移行legacy helperを持つpageを開く（Given）
         let fixture = try EditorStoreHistoryFixture()
         defer { fixture.cleanUp() }
@@ -3340,7 +3445,22 @@ struct EditorStoreTests {
             }
             """
         )
-        let store = EditorStore()
+        var requests = 0
+        let store = EditorStore(loadFontStylesheet: { url in
+            requests += 1
+            let family = url.absoluteString.contains("Roboto") ? "Roboto" : "Noto Sans JP"
+            return """
+            /* latin */
+            @font-face {
+              font-family: '\(family)';
+              font-style: normal;
+              font-weight: 400;
+              font-display: swap;
+              src: url(https://fonts.gstatic.com/s/test/v1/font.woff2) format('woff2');
+              unicode-range: U+0000-00FF, U+0131;
+            }
+            """
+        })
         store.openProject(at: fixture.projectURL)
         _ = try selectFirstPage(in: store)
         let initialTypography = try #require(store.selectedLocaleTypography)
@@ -3357,7 +3477,8 @@ struct EditorStoreTests {
             OpenGraphiteFontLibrary.filteredCandidates(for: .external, query: "noto sans jp")
                 .first { $0.familyName == "Noto Sans JP" }
         )
-        store.applySelectedLocaleFontCandidate(locale: "ja", candidate: candidate)
+        await store.applySelectedLocaleFontCandidate(locale: "ja", candidate: candidate)
+        await store.applySelectedLocaleFontCandidate(locale: "ja", candidate: candidate)
         let diskHTML = try String(contentsOf: fixture.htmlURL, encoding: .utf8)
         let diskCSS = try fixture.readCompanionCSS()
         let updatedTypography = try #require(store.selectedLocaleTypography)
@@ -3386,10 +3507,193 @@ struct EditorStoreTests {
         #expect(diskCSS.contains("--og-font-family-default: \"Legacy Default\", fantasy;"))
         #expect(diskCSS.contains("#title {\n  font-family: Georgia, serif;"))
         #expect(!diskHTML.contains("--og-font-family"))
-        #expect(diskHTML.contains("https://fonts.googleapis.com/css2?family=Noto+Sans+JP&amp;display=swap"))
+        #expect(requests == 1)
+        #expect(store.lastError == nil)
+        #expect(!diskHTML.contains("fonts.googleapis.com"))
+        let key = OpenGraphiteHTMLDocument.contentHash(try #require(candidate.stylesheetHref))
+        let fontPath = "assets/fonts/google-\(key).css"
+        #expect(diskHTML.components(separatedBy: fontPath).count == 2)
+        let fontCSS = try String(contentsOf: fixture.publicURL.appendingPathComponent(fontPath), encoding: .utf8)
+        #expect(fontCSS.contains("font-family:'Noto Sans JP'"))
+        #expect(fontCSS.contains("unicode-range:U+0000-00FF,U+0131"))
+        #expect(try OpenGraphiteAgentCore(contract: .builtIn).validateProject(at: fixture.projectURL).diagnostics.isEmpty)
         #expect(reloadTokenAfterStandardEdits == initialReloadToken + 3)
         #expect(store.reloadToken(for: fixture.htmlURL) == initialReloadToken + 5)
         #expect(store.cssMutation == nil)
+    }
+
+    /// 論理名（日本語）: フォント定義の取得失敗テスト
+    /// 概要: 未対応の規則を含む応答、通信失敗、未確認の外部 CSS でフォントの部分保存を行わないことを確認します。
+    @Test("安全に参照できないフォントのHTMLとCSSは生成しない")
+    func testRejectedFontDoesNotWriteStylesheetOrFamily() async throws {
+        // コンディション：ローカル HTML と通常宣言の混入した外部応答を用意する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let html = "<!doctype html><html><head></head><body><main id='page'>Hello</main></body></html>"
+        try html.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        try fixture.writeCompanionCSS("#page { font-family: serif; }")
+        var requests = 0
+        let store = EditorStore(loadFontStylesheet: { _ in
+            requests += 1
+            if requests == 1 { throw URLError(.notConnectedToInternet) }
+            return "@font-face{font-family:'Test';src:url(https://fonts.gstatic.com/s/test/v1/font.woff2) format('woff2')} p{color:red}"
+        })
+        store.openProject(at: fixture.projectURL)
+        _ = try selectFirstPage(in: store)
+        let google = OpenGraphiteFontLibrary.googleFontCandidate(familyName: "Test", category: "sans-serif")
+        let external = OpenGraphiteFontLibrary.customCandidate(
+            cssFamily: "Test", stylesheetInput: "https://fonts.googleapis.com.example.org/css2?family=Test"
+        )
+
+        // 検証内容：オフライン、形式違反、未対応の配信元を順に適用する（When）
+        for candidate in [google, google, external] {
+            await store.applySelectedLocaleFontCandidate(locale: nil, candidate: candidate)
+
+            // 期待値：エラーだけを返し、CSS と HTML を維持する。別ドメインを自動取得しない（Then）
+            #expect(store.lastError != nil)
+            #expect(try String(contentsOf: fixture.htmlURL, encoding: .utf8) == html)
+            #expect(try fixture.readCompanionCSS() == "#page { font-family: serif; }")
+            #expect(!FileManager.default.fileExists(atPath: fixture.publicURL.appendingPathComponent("assets/fonts").path))
+        }
+        #expect(requests == 2)
+    }
+
+    /// 論理名（日本語）: ローカルフォントと既存定義の保護テスト
+    /// 概要: 対応するローカル CSS は通信せず追加し、既存ファイルが別書体なら再利用と上書きを拒否します。
+    @Test("プロジェクト内のフォントCSSを使い、別書体の既存ファイルは上書きしない")
+    func testCustomFontLocalStylesheetAndCacheConflict() async throws {
+        // コンディション：プロジェクト内の CSS と、保存予定の名前で別書体を定義したファイルを用意する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        var fetches = 0
+        let store = EditorStore(loadFontStylesheet: { _ in
+            fetches += 1
+            throw URLError(.notConnectedToInternet)
+        })
+        let google = OpenGraphiteFontLibrary.googleFontCandidate(familyName: "Roboto", category: "sans-serif")
+        let key = OpenGraphiteHTMLDocument.contentHash(try #require(google.stylesheetHref))
+        let url = fixture.publicURL.appendingPathComponent("assets/fonts/google-\(key).css")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let other = "@font-face{font-family:'Other';src:url(https://fonts.gstatic.com/s/other/v1/test.woff2) format('woff2')}\n"
+        try other.write(to: url, atomically: true, encoding: .utf8)
+        try "@font-face{font-family:'Brand';src:local('Brand')}".write(
+            to: fixture.publicURL.appendingPathComponent("brand.css"), atomically: true, encoding: .utf8
+        )
+        store.openProject(at: fixture.projectURL)
+        _ = try selectFirstPage(in: store)
+        let local = OpenGraphiteFontLibrary.customCandidate(cssFamily: "'Brand', serif", stylesheetInput: "brand.css")
+
+        // 検証内容：ローカル CSS を正常に追加した後、別書体の定義が同名で存在する候補を選ぶ（When）
+        await store.applySelectedLocaleFontCandidate(locale: nil, candidate: local)
+        let html = try String(contentsOf: fixture.htmlURL, encoding: .utf8)
+        let css = try fixture.readCompanionCSS()
+        #expect(store.lastError == nil)
+        await store.applySelectedLocaleFontCandidate(locale: nil, candidate: google)
+
+        // 期待値：最初の編集結果と既存の定義を維持し、未検証のファイルは参照しない（Then）
+        #expect(store.lastError != nil)
+        #expect(fetches == 0)
+        #expect(html.contains(#"href="brand.css""#))
+        #expect(css.contains("'Brand', serif"))
+        #expect(try String(contentsOf: fixture.htmlURL, encoding: .utf8) == html)
+        #expect(try fixture.readCompanionCSS() == css)
+        #expect(try String(contentsOf: url, encoding: .utf8) == other)
+        #expect(try OpenGraphiteAgentCore(contract: .builtIn).validateProject(at: fixture.projectURL).diagnostics.isEmpty)
+    }
+
+    /// 論理名（日本語）: フォント取得中の外部変更保護テスト
+    /// 概要: 同じページを開いたまま別の編集が入ったときに、その変更と元の本文を維持します。
+    @Test("フォント取得中に同名CSSが更新されたら古い候補を適用しない")
+    func testExternalCSSChangeWhileFetchingFontPreventsApplication() async throws {
+        // コンディション：フォント定義の取得中に別の編集者が保存する操作を再現する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        try fixture.writeCompanionCSS("html { font-family: serif; }")
+        let original = try Data(contentsOf: fixture.htmlURL)
+        let changed = "html { font-family: monospace; }"
+        let store = EditorStore(loadFontStylesheet: { _ in
+            try fixture.writeCompanionCSS(changed)
+            return "@font-face{font-family:'Roboto';src:url(https://fonts.gstatic.com/s/test/v1/font.woff2) format('woff2')}"
+        })
+        store.openProject(at: fixture.projectURL)
+        _ = try selectFirstPage(in: store)
+        let candidate = OpenGraphiteFontLibrary.googleFontCandidate(familyName: "Roboto", category: "sans-serif")
+
+        // 検証内容：同じページを選択したまま取得処理を完了させる（When）
+        await store.applySelectedLocaleFontCandidate(locale: nil, candidate: candidate)
+        let directory = fixture.publicURL.appendingPathComponent("assets/fonts")
+
+        // 期待値：外部の変更を上書きせず、古いリンク・定義や履歴も残さない（Then）
+        #expect(store.lastError != nil)
+        #expect(try Data(contentsOf: fixture.htmlURL) == original)
+        #expect(try fixture.readCompanionCSS() == changed)
+        #expect(!FileManager.default.fileExists(atPath: directory.path))
+        #expect(!store.canUndo)
+    }
+
+    /// 論理名（日本語）: 基準 URL 付き HTML のフォント適用テスト
+    /// 概要: base に合わせた相対 URL を保存し、テンプレート内に同じ名前の CSS があっても本文で使用できるようにします。
+    @Test("base要素のあるページでもフォント定義を文書から読み込める")
+    func testFontLinkUsesBaseURLAndDocumentScope() async throws {
+        // コンディション：基準フォルダと Shadow DOM 内だけの既存 link を作る（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let candidate = OpenGraphiteFontLibrary.googleFontCandidate(familyName: "Roboto", category: "sans-serif")
+        let key = OpenGraphiteHTMLDocument.contentHash(try #require(candidate.stylesheetHref))
+        let href = "../assets/fonts/google-\(key).css"
+        try FileManager.default.createDirectory(at: fixture.publicURL.appendingPathComponent("base"), withIntermediateDirectories: true)
+        let html = """
+        <html><head><base href="./base/"></head>
+        <body><x-card data-og-component="card"><template>
+          <link rel="stylesheet" href="\(href)">
+        </template></x-card></body></html>
+        """
+        try html.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        let store = EditorStore(loadFontStylesheet: { _ in
+            "@font-face{font-family:'Roboto';src:url(https://fonts.gstatic.com/s/test/v1/font.woff2) format('woff2')}"
+        })
+        store.openProject(at: fixture.projectURL)
+        _ = try selectFirstPage(in: store)
+
+        // 検証内容：既存の基準を保持して、ページ全体のフォントを指定する（When）
+        await store.applySelectedLocaleFontCandidate(locale: nil, candidate: candidate)
+        let result = try String(contentsOf: fixture.htmlURL, encoding: .utf8)
+        let root = OpenGraphiteAgentCore(contract: .builtIn)
+
+        // 期待値：テンプレートを維持し、head に一度だけローカル CSS を追加して警告なく再読込できる（Then）
+        #expect(store.lastError == nil)
+        #expect(result.components(separatedBy: href).count == 3)
+        #expect(result.components(separatedBy: "</head>").first?.contains(href) == true)
+        #expect(try root.validateProject(at: fixture.projectURL).diagnostics.isEmpty)
+    }
+
+    /// 論理名（日本語）: フォント取得中のページ切替テスト
+    /// 概要: 応答前に開いた別のページにも取得開始時のページにも遅い応答を保存しません。
+    @Test("選択を切り替えた後に届いたフォント定義は破棄する")
+    func testStaleFontSelectionDoesNotWriteToAnotherPage() async throws {
+        // コンディション：取得中にドキュメントの選択が変わるストアを用意する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let original = try Data(contentsOf: fixture.htmlURL)
+        var changePage: () -> Void = {}
+        let store = EditorStore(loadFontStylesheet: { _ in
+            changePage()
+            return "@font-face{font-family:'Roboto';src:url(https://fonts.gstatic.com/s/test/v1/font.woff2) format('woff2')}"
+        })
+        store.openProject(at: fixture.projectURL)
+        _ = try selectFirstPage(in: store)
+        changePage = { [weak store] in store?.addPage() }
+        let candidate = OpenGraphiteFontLibrary.googleFontCandidate(familyName: "Roboto", category: "sans-serif")
+
+        // 検証内容：新ページへ切り替えてからフォント取得結果を返す（When）
+        await store.applySelectedLocaleFontCandidate(locale: nil, candidate: candidate)
+        let newPage = try #require(store.selectedPageURL)
+
+        // 期待値：新旧どちらにも古いフォント定義を適用しない（Then）
+        #expect(newPage != fixture.htmlURL)
+        #expect(try Data(contentsOf: fixture.htmlURL) == original)
+        #expect(try OpenGraphiteCompanionCSSDocument.read(forHTMLURL: newPage).css.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: fixture.publicURL.appendingPathComponent("assets/fonts").path))
     }
 
     /// 論理名（日本語）: Inspectorテキストfallback更新テスト
@@ -4538,6 +4842,689 @@ struct EditorStoreTests {
         #expect(!diskCSS.contains("gap: 32px;"))
         #expect(store.cssMutation == nil)
         #expect(store.lastError == "HTMLが別の編集で更新されています。ページを再読み込みしてからもう一度設定してください。")
+    }
+
+    /// 論理名（日本語）: 同一原文同期省略テスト
+    /// 概要: 同じHTMLを何度同期してもファイルやUndo履歴が変わらず、実際の外部変更は検知されることを検証します。
+    @Test("同一HTMLの再同期は書き換えず正規化の異なる外部変更も検出する")
+    func testRepeatedSyncPreservesFileAndRejectsChangedUTF8() throws {
+        // コンディション：同じ表示になる異なるUnicode表現を含むHTMLを用意する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let original = "<p>\u{00e9}</p>"
+        let external = "<p>e\u{0301}</p>"
+        try original.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        let store = EditorStore()
+        store.openProject(at: fixture.projectURL)
+        let page = try selectFirstPage(in: store)
+        let target = try #require(store.htmlSyncTarget(for: page, segment: .pages))
+        let file = try FileHandle(forReadingFrom: fixture.htmlURL)
+        defer { try? file.close() }
+        let before = try FileManager.default.attributesOfItem(atPath: fixture.htmlURL.path)[.systemFileNumber] as? NSNumber
+
+        // 検証内容：同一HTMLを繰り返し同期し、異なるバイト列へ外部更新した後に再度同期する（When）
+        for _ in 0..<10 { #expect(store.syncHTML(original, target: target)) }
+        let after = try FileManager.default.attributesOfItem(atPath: fixture.htmlURL.path)[.systemFileNumber] as? NSNumber
+        try external.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        let accepted = store.syncHTML(original, target: target)
+
+        // 期待値：同一内容ではファイルを置き換えず、外部更新後は上書きも履歴追加もしない（Then）
+        #expect(before != nil)
+        #expect(before == after)
+        #expect(!accepted)
+        #expect(try Data(contentsOf: fixture.htmlURL) == Data(external.utf8))
+        #expect(store.historyItems.isEmpty)
+    }
+
+    /// 論理名（日本語）: 保存後の正本索引切り替えテスト
+    /// 概要: 表示中WebViewの再読み込みを必要としない変更とその履歴復元で古い属性が復活しないことを検証します。
+    @Test("HTML同期とUndoのたびに最新の正本からLayersを補完する")
+    func testSourceEnrichmentAfterSyncAndUndo() async throws {
+        // コンディション：同じノード識別子と異なる属性値を持つ正本を用意する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let html = #"<main data-og-internal-id="card-node" title="更新前">カード</main>"#
+        try html.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        let store = EditorStore()
+        store.openProject(at: fixture.projectURL)
+        let page = try selectFirstPage(in: store)
+        let target = try #require(store.htmlSyncTarget(for: page, segment: .pages))
+        let payload: [[String: Any]] = [["id": "card", "internalID": "card-node", "tagName": "main", "depth": 0]]
+        await store.ingestNodePayloadAndWait(payload)
+        let token = store.reloadToken(for: fixture.htmlURL)
+
+        // 検証内容：同じLayers payloadを変更前、保存後、取り消し後に取り込む（When）
+        #expect(store.syncHTML(html.replacingOccurrences(of: "更新前", with: "更新後"), target: target))
+        await store.ingestNodePayloadAndWait(payload)
+        let savedTitle = store.nodes.first?.attributes["title"]
+        store.undoDocumentChange()
+        await store.ingestNodePayloadAndWait(payload)
+        await store.ingestNodePayloadAndWait(payload)
+
+        // 期待値：再読み込みなしでも最新属性へ切り替わり、同じ版の再受信時だけ再利用される（Then）
+        #expect(savedTitle == "更新後")
+        #expect(store.nodes.first?.attributes["title"] == "更新前")
+        #expect(store.nodeSourceIndexBuildCount == 3)
+        #expect(store.reloadToken(for: fixture.htmlURL) == token)
+    }
+
+    /// 論理名（日本語）: 同一CSS宣言を使うレイヤーの一括更新テスト
+    /// 概要: 共有する宣言で異なる指定を満たせない場合は書き込まず、同じ指定なら一度だけ更新します。
+    @Test("共有するCSS宣言では変更不要なノードの指定も保存前に検証する")
+    func testSharedStyleBatchProtectsUnchangedTargets() async throws {
+        // コンディション：同じclassから幅を取得する2つの要素を同時選択する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let html = """
+        <div class="shared" data-og-id="first" data-og-internal-id="first-node"></div>
+        <div class="shared" data-og-id="second" data-og-internal-id="second-node"></div>
+        """
+        let css = ".shared { width: 10px; }"
+        try html.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        try fixture.writeCompanionCSS(css)
+        let store = EditorStore()
+        store.openProject(at: fixture.projectURL)
+        _ = try selectFirstPage(in: store)
+        await store.ingestNodePayloadAndWait([
+            ["id": "first", "internalID": "first-node", "tagName": "div", "depth": 0],
+            ["id": "second", "internalID": "second-node", "tagName": "div", "depth": 0]
+        ])
+        store.selectNode(id: "first")
+        store.selectNodeRange(to: "second", visibleNodeIDs: ["first", "second"])
+
+        // 検証内容：片方を元の値に保つ操作を試し、続けて同じ値を指定する（When）
+        store.updateSelectedLayerNodeCSSVariables(valuesByNodeID: [
+            "first": ["width": "10px"], "second": ["width": "20px"]
+        ])
+        let afterConflict = try fixture.readCompanionCSS()
+        let conflictError = store.lastError
+        store.updateCSSVariable(key: "width", value: "20px")
+
+        // 期待値：競合時に書き込まず、同じ指定で一つの宣言と一つの履歴だけができる（Then）
+        #expect(afterConflict == css)
+        #expect(conflictError != nil)
+        #expect(try fixture.readCompanionCSS() == ".shared { width: 20px; }")
+        #expect(store.historyItems.count == 1)
+        store.undoDocumentChange()
+        #expect(try fixture.readCompanionCSS() == css)
+    }
+
+    /// 論理名（日本語）: 初回解析前のCSS削除競合テスト
+    /// 概要: WebViewが編集開始時に保持していた宣言が消えた場合に上書きしないことを確認します。
+    @Test("正本の初回解析前でもWebViewが保持するCSS宣言の削除を検出する")
+    func testStyleBatchBeforeSourceInspectionDetectsDeletion() throws {
+        // コンディション：WebViewが把握していた幅が正本から削除されている（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let html = #"<div id="card" data-og-internal-id="card-node"></div>"#
+        let css = "#card { height: 20px; }"
+        try html.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        try fixture.writeCompanionCSS(css)
+        let store = EditorStore()
+        store.openProject(at: fixture.projectURL)
+        let page = try selectFirstPage(in: store)
+        let target = try #require(store.htmlSyncTarget(for: page, segment: .pages))
+
+        // 検証内容：レイヤー解析を待たず幅と高さを送信する（When）
+        let result = store.applyHTMLObjectEditPayload([
+            "operation": "setCSSVariables", "nodeInternalID": "card-node",
+            "values": ["width": "30px", "height": "40px"],
+            "previousValues": ["width": "10px", "height": ""]
+        ], target: target)
+
+        // 期待値：保存せずに削除との競合を報告し、履歴を増やさない（Then）
+        #expect(!result.updated)
+        #expect(store.lastError?.contains("別の編集") == true)
+        #expect(try fixture.readCompanionCSS() == css)
+        #expect(store.historyItems.isEmpty)
+    }
+
+    /// 論理名（日本語）: 複数CSS宣言の事前検証テスト
+    /// 概要: サイズ変更の一部が不正な場合や他者の編集と競合した場合に部分保存を防ぎます。
+    @Test("一括CSS変更は全項目の検証に成功した場合だけ書き込む")
+    func testStyleBatchRejectsInvalidOrConflictingDeclarations() async throws {
+        // コンディション：正本とWebViewが同じ寸法を持つノードを選択する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let html = #"<main id="card" data-og-internal-id="card-node">カード</main>"#
+        let css = "#card { height: 10px; width: 20px; }"
+        try html.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        try fixture.writeCompanionCSS(css)
+        let store = EditorStore()
+        store.openProject(at: fixture.projectURL)
+        let page = try selectFirstPage(in: store)
+        let target = try #require(store.htmlSyncTarget(for: page, segment: .pages))
+        await store.ingestNodePayloadAndWait([["id": "card", "internalID": "card-node", "tagName": "main", "depth": 0]])
+
+        // 検証内容：後の宣言が不正な変更を試し、続けて外部で幅だけ変更した状態から両方を保存する（When）
+        let invalid = store.applyHTMLObjectEditPayload([
+            "operation": "setCSSVariables", "nodeInternalID": "card-node",
+            "values": ["height": "80px", "width": "60px; color: red"]
+        ], target: target)
+        let afterInvalid = try fixture.readCompanionCSS()
+        let external = css.replacingOccurrences(of: "20px", with: "30px")
+        try fixture.writeCompanionCSS(external)
+        let conflict = store.applyHTMLObjectEditPayload([
+            "operation": "setCSSVariables", "nodeInternalID": "card-node",
+            "values": ["height": "80px", "width": "90px"]
+        ], target: target)
+
+        // 期待値：有効な先頭項目も書き込まず、他者の編集を維持し、履歴を作成しない（Then）
+        #expect(!invalid.updated && !conflict.updated)
+        #expect(afterInvalid == css)
+        #expect(try fixture.readCompanionCSS() == external)
+        #expect(try String(contentsOf: fixture.htmlURL, encoding: .utf8) == html)
+        #expect(store.lastError?.contains("別の編集") == true)
+        #expect(store.historyItems.isEmpty)
+    }
+
+    /// 論理名（日本語）: 異なる宣言位置への一括保存テスト
+    /// 概要: 開始タグと同名CSSにまたがる宣言を文字位置の変化にかかわらず保存し、一度のUndoとRedoで復元します。
+    @Test("inlineとcompanionの複数宣言を一操作で保存して元に戻せる")
+    func testStyleBatchPreservesUnicodeAndHistory() throws {
+        // コンディション：日本語、結合文字、改行、優先度付き宣言を含む正本を用意する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let html = #"<main id="card" data-og-internal-id="card-node" style="top: 1px; left: 22px">📐寸法</main>"#
+        let css = "/* 日本語 e\u{0301} 📐 */\r\n#card { width: 9px !important; height: 222px; }\r\n"
+        try html.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        try fixture.writeCompanionCSS(css)
+        let store = EditorStore()
+        store.openProject(at: fixture.projectURL)
+        let page = try selectFirstPage(in: store)
+        let target = try #require(store.htmlSyncTarget(for: page, segment: .pages))
+
+        // 検証内容：前後で文字数が異なる4項目を一括保存し、取り消しとやり直しを行う（When）
+        let result = store.applyHTMLObjectEditPayload([
+            "operation": "setCSSVariables", "nodeInternalID": "card-node",
+            "values": ["width": "1200px", "height": "3px", "top": "300px", "left": "7px"]
+        ], target: target)
+        let savedHTML = try Data(contentsOf: fixture.htmlURL)
+        let savedCSS = Data(try fixture.readCompanionCSS().utf8)
+        store.undoDocumentChange()
+        let restoredHTML = try Data(contentsOf: fixture.htmlURL)
+        let restoredCSS = Data(try fixture.readCompanionCSS().utf8)
+        store.redoDocumentChange()
+
+        // 期待値：変更対象外のバイト列は保たれ、HTMLとCSSのどちらも一度で元に戻る（Then）
+        #expect(result.updated && result.requiresReload)
+        #expect(savedHTML == Data(html.replacingOccurrences(of: "top: 1px; left: 22px", with: "top: 300px; left: 7px").utf8))
+        #expect(savedCSS == Data(css.replacingOccurrences(of: "9px", with: "1200px").replacingOccurrences(of: "222px", with: "3px").utf8))
+        #expect(restoredHTML == Data(html.utf8))
+        #expect(restoredCSS == Data(css.utf8))
+        #expect(try Data(contentsOf: fixture.htmlURL) == savedHTML)
+        #expect(Data(try fixture.readCompanionCSS().utf8) == savedCSS)
+        #expect(store.historyItems.count == 1)
+    }
+
+    /// 論理名（日本語）: 外部同期の基準 URL テスト
+    /// 概要: CSS の解析と同じ base 要素で stylesheet、script、コンポーネントの参照先を判定します。
+    @Test("baseが指定されたページでは実際の参照先だけを再読み込みする")
+    func testDependencyIndexUsesDocumentBaseURL() throws {
+        // コンディション：ページ直下と base の参照先に同名ファイルが存在する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let assets = fixture.publicURL.appendingPathComponent("assets", isDirectory: true)
+        try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+        let files = ["theme.css", "runtime.js", "cards.html"]
+        for file in files {
+            for folder in [fixture.publicURL, assets] {
+                try "".write(to: folder.appendingPathComponent(file), atomically: true, encoding: .utf8)
+            }
+        }
+        let html = """
+        <!-- <base href="ignore/"> --><base href="assets/">
+        <link rel="stylesheet" href="theme.css?rev=1#main">
+        <script src="runtime.js"></script><link rel="opengraphite-components" href="cards.html">
+        """
+        try html.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        let store = EditorStore()
+        store.openProject(at: fixture.projectURL)
+
+        // 検証内容：同名の別ファイルを更新してから、実際に使われる参照先を順に更新する（When）
+        for file in files {
+            store.refreshProjectDependencyFromDiskIfChanged(at: fixture.publicURL.appendingPathComponent(file))
+        }
+        let unrelated = store.reloadToken(for: fixture.htmlURL)
+        for file in files {
+            store.refreshProjectDependencyFromDiskIfChanged(at: assets.appendingPathComponent(file))
+        }
+
+        // 期待値：base を解決した先の 3 件だけを反映する（Then）
+        #expect(unrelated == 0)
+        #expect(store.reloadToken(for: fixture.htmlURL) == files.count)
+    }
+
+    /// 論理名（日本語）: 依存ファイル変更範囲テスト
+    /// 概要: CSSの循環参照を含む複数ページで、専用・共有・参照先変更後の各更新範囲を検証します。
+    @Test("外部CSS変更は実際に参照するページだけを一度再読み込みする")
+    func testTargetedDependencyInvalidationAndImportChanges() throws {
+        // コンディション：2ページが共通CSSを経由して同じテーマを読み、3ページ目は独立している（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let other = fixture.publicURL.appendingPathComponent("other.html")
+        let separate = fixture.publicURL.appendingPathComponent("separate.html")
+        let shared = fixture.publicURL.appendingPathComponent("shared.css")
+        let theme = fixture.publicURL.appendingPathComponent("theme.css")
+        let own = fixture.publicURL.appendingPathComponent("index.css")
+        try fixture.writeProject(pages: [fixture.htmlURL, other, separate].map { url in
+            OpenGraphitePage(id: url.deletingPathExtension().lastPathComponent, path: url.lastPathComponent,
+                             canvas: OpenGraphiteCanvas(x: 0, y: 0, width: 100, height: 100))
+        })
+        for url in [fixture.htmlURL, other] {
+            try #"<link rel="stylesheet" href="./shared.css"><main></main>"#.write(to: url, atomically: true, encoding: .utf8)
+        }
+        try "<main></main>".write(to: separate, atomically: true, encoding: .utf8)
+        try "@import 'theme.css';".write(to: shared, atomically: true, encoding: .utf8)
+        try "@import 'shared.css';".write(to: theme, atomically: true, encoding: .utf8)
+        try fixture.writeCompanionCSS("main { height: 10px; }")
+        let store = EditorStore()
+        store.openProject(at: fixture.projectURL)
+
+        // 検証内容：個別CSS、共有テーマ、import除去、参照されなくなったテーマの順に通知を渡す（When）
+        store.refreshProjectDependencyFromDiskIfChanged(at: own)
+        let onlyHome = [fixture.htmlURL, other, separate].map { store.reloadToken(for: $0) }
+        store.refreshProjectDependencyFromDiskIfChanged(at: theme)
+        let both = [fixture.htmlURL, other, separate].map { store.reloadToken(for: $0) }
+        try "main { width: 20px; }".write(to: shared, atomically: true, encoding: .utf8)
+        store.refreshProjectDependencyFromDiskIfChanged(at: shared)
+        store.refreshProjectDependencyFromDiskIfChanged(at: theme)
+
+        // 期待値：循環があっても一度だけ反映し、参照していないページには波及しない（Then）
+        #expect(onlyHome == [1, 0, 0])
+        #expect(both == [2, 1, 0])
+        #expect([fixture.htmlURL, other, separate].map { store.reloadToken(for: $0) } == [3, 2, 0])
+    }
+
+    /// 論理名（日本語）: HTMLとCSS同時保存の監視テスト
+    /// 概要: WebViewが同一URLの古いCSSを再利用しないようHTMLと依存先を一度に再読込します。
+    @Test("HTMLとCSSの外部同時保存は履歴を保持し一度だけディスクから再表示する")
+    func testMonitorCoalescesExternalHTMLAndCSSChanges() async throws {
+        // コンディション：stylesheetを参照する選択ページを監視する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let html = #"<link rel="stylesheet" href="index.css"><main>before</main>"#
+        let edited = html.replacingOccurrences(of: "before", with: "after")
+        try html.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        try fixture.writeCompanionCSS("main { color: red; }")
+        let store = EditorStore(monitorsExternalChanges: true)
+        store.openProject(at: fixture.projectURL)
+        _ = try selectFirstPage(in: store)
+
+        // 検証内容：エディタによる同時保存を模して両ファイルを続けて置換する（When）
+        try edited.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        try fixture.writeCompanionCSS("main { color: green; }")
+        for _ in 0..<150 where store.reloadToken(for: fixture.htmlURL) == 0 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try await Task.sleep(for: .milliseconds(150))
+        store.refreshSelectedPageFromDiskIfChanged()
+
+        // 期待値：正本のHTMLを履歴に記録し、重複するDOM置換要求を作らずCSSを含め再読込する（Then）
+        #expect(store.reloadToken(for: fixture.htmlURL) == 1)
+        #expect(store.documentReplacementRequest == nil)
+        #expect(store.historyItems.count == 1)
+        store.undoDocumentChange()
+        #expect(try String(contentsOf: fixture.htmlURL, encoding: .utf8) == html)
+        #expect(try fixture.readCompanionCSS() == "main { color: green; }")
+    }
+
+    /// 論理名（日本語）: DOM反映中の依存先変更の同期テスト
+    /// 概要: 適用完了またはページ選択の変更で保留した更新を再開し、次の文書の同期を妨げないことを確認します。
+    @Test("外部HTMLの置換中に届いたCSS変更を適用完了またはページ切替後に反映する")
+    func testDependencyChangePendingDocumentReplacement() throws {
+        // コンディション：選択中の文書に対する外部HTMLの置換要求を作る（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let cssURL = fixture.htmlURL.deletingPathExtension().appendingPathExtension("css")
+        try fixture.writeCompanionCSS("main { color: red; }")
+        let store = EditorStore()
+        store.openProject(at: fixture.projectURL)
+        let page = try selectFirstPage(in: store)
+        try "<main>one</main>".write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        store.refreshSelectedPageFromDiskIfChanged()
+        let first = try #require(store.documentReplacementRequest)
+
+        // 検証内容：依存変更を待たせてから、一度目は適用を完了し、二度目は完了前にページ選択を変える（When）
+        store.refreshProjectDependencyFromDiskIfChanged(at: cssURL)
+        let before = store.reloadToken(for: fixture.htmlURL)
+        store.markDocumentReplacementApplied(sequence: first.sequence)
+        let applied = store.reloadToken(for: fixture.htmlURL)
+        try "<main>two</main>".write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        store.refreshSelectedPageFromDiskIfChanged()
+        let second = try #require(store.documentReplacementRequest)
+        store.refreshProjectDependencyFromDiskIfChanged(at: cssURL)
+        store.clearCanvasSelection()
+        let afterDeselect = store.documentReplacementRequest
+        store.selectPage(internalID: page.internalID)
+        store.markDocumentReplacementApplied(sequence: second.sequence)
+        try "<main>three</main>".write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        store.refreshSelectedPageFromDiskIfChanged()
+
+        // 期待値：両方とも一度だけ再表示し、遅れた完了通知も次のHTML変更を妨げない（Then）
+        #expect(before == 0)
+        #expect(applied == 1)
+        #expect(afterDeselect == nil)
+        #expect(store.reloadToken(for: fixture.htmlURL) == 2)
+        #expect(store.documentReplacementRequest?.html == "<main>three</main>")
+    }
+
+    /// 論理名（日本語）: 編集直後の依存ファイル監視テスト
+    /// 概要: 追加したページのローカルCSS保存は一度で反映し、その後の外部保存を取りこぼさないことを確認します。
+    @Test("ページ追加後の保存を重複通知せず外部保存だけを次の変更として受け取る")
+    func testNewPageMonitorIgnoresOwnWriteAndDetectsExternalSave() async throws {
+        // コンディション：別ページを追加し、追加したページの図形を選択する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let page = fixture.publicURL.appendingPathComponent("panel.html")
+        let css = fixture.publicURL.appendingPathComponent("panel.css")
+        try #"<link rel="stylesheet" href="panel.css"><main id="card" data-og-internal-id="card-node">card</main>"#
+            .write(to: page, atomically: true, encoding: .utf8)
+        try "#card { width: 20px; }".write(to: css, atomically: true, encoding: .utf8)
+        let store = EditorStore(monitorsExternalChanges: true)
+        store.openProject(at: fixture.projectURL)
+        store.addExistingPage(at: page)
+        await store.ingestNodePayloadAndWait([["id": "card", "internalID": "card-node", "tagName": "main", "depth": 0]])
+        store.selectNode(id: "card")
+
+        // 検証内容：ローカルの保存通知を待ち、その後に別の編集者によるCSSの置換を行う（When）
+        store.updateCSSVariable(key: "width", value: "30px")
+        let saved = try String(contentsOf: css, encoding: .utf8)
+        try await Task.sleep(for: .milliseconds(250))
+        let localToken = store.reloadToken(for: page)
+        try "#card { width: 40px; }".write(to: css, atomically: true, encoding: .utf8)
+        for _ in 0..<150 where store.reloadToken(for: page) == localToken {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        // 期待値：各保存で一回ずつ対象ページだけ再表示し、既存ページの変更扱いにはならない（Then）
+        #expect(store.lastError == nil)
+        #expect(saved == "#card { width: 30px; }")
+        #expect(localToken == 1)
+        #expect(store.reloadToken(for: page) == 2)
+        #expect(store.reloadToken(for: fixture.htmlURL) == 0)
+    }
+
+    /// 論理名（日本語）: 非選択中に外部保存したページの編集履歴テスト
+    /// 概要: 外部保存後の編集を取り消すと外部版が残り、別ページの履歴も使えることを確認します。
+    @Test("非選択中に外部保存したページは次のUndoで外部保存後の本文に戻る")
+    func testUndoAfterInactiveExternalSavePreservesLatestHTML() throws {
+        // コンディション：編集済みのページから別ページへ移り、両方に履歴がある（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let other = fixture.publicURL.appendingPathComponent("other.html")
+        let original = "<main>other</main>"
+        try original.write(to: other, atomically: true, encoding: .utf8)
+        let store = EditorStore()
+        store.openProject(at: fixture.projectURL)
+        let page = try selectFirstPage(in: store)
+        store.syncCurrentHTML("<main>first edit</main>")
+        store.addExistingPage(at: other)
+        store.syncCurrentHTML("<main>other edit</main>")
+        store.selectPage(internalID: page.internalID)
+        store.syncCurrentHTML("<main>second edit</main>")
+        store.undoDocumentChange()
+        store.selectPage(internalID: nil)
+        #expect(store.canRedo)
+
+        // 検証内容：元ページの外部保存を同期してから戻り、再編集と取り消しを行う（When）
+        let external = "<main>外部で更新</main>"
+        try external.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        store.refreshPageFromDiskIfChanged(at: fixture.htmlURL)
+        let staleRedo = store.canRedo
+        store.selectPage(internalID: page.internalID)
+        store.syncCurrentHTML("<main>外部で更新しました</main>")
+        store.undoDocumentChange()
+        let restored = store.documentReplacementRequest?.html
+        store.undoDocumentChange()
+
+        // 期待値：外部保存の内容を維持し、古い Redo を除き、別ページも元の状態に戻せる（Then）
+        #expect(!staleRedo)
+        #expect(restored == external)
+        #expect(try String(contentsOf: fixture.htmlURL, encoding: .utf8) == external)
+        #expect(try String(contentsOf: other, encoding: .utf8) == original)
+        #expect(!store.canUndo)
+    }
+
+    /// 論理名（日本語）: 非選択ページの履歴同期テスト
+    /// 概要: ページ切り替え後のUndoが非選択WebViewの処理待ちにならないことを確認します。
+    @Test("非選択ページのUndoは対象の表示だけを更新し選択ページの同期を妨げない")
+    func testUndoOnInactivePageDoesNotBlockCurrentPreview() throws {
+        // コンディション：先頭ページを変更して別のページを選択する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let other = fixture.publicURL.appendingPathComponent("other.html")
+        try "<main>other</main>".write(to: other, atomically: true, encoding: .utf8)
+        let initial = try String(contentsOf: fixture.htmlURL, encoding: .utf8)
+        let store = EditorStore()
+        store.openProject(at: fixture.projectURL)
+        _ = try selectFirstPage(in: store)
+        store.syncCurrentHTML("<main>changed</main>")
+        store.addExistingPage(at: other)
+
+        // 検証内容：保存済みの変更を戻してから、現在のページの外部変更を反映する（When）
+        store.undoDocumentChange()
+        let replacement = store.documentReplacementRequest
+        try "<main>external</main>".write(to: other, atomically: true, encoding: .utf8)
+        store.refreshSelectedPageFromDiskIfChanged()
+
+        // 期待値：先頭ページは再読み込み、現在のページは最新の外部HTMLを使って置換する（Then）
+        #expect(try String(contentsOf: fixture.htmlURL, encoding: .utf8) == initial)
+        #expect(replacement == nil)
+        #expect(store.reloadToken(for: fixture.htmlURL) == 1)
+        #expect(store.documentReplacementRequest?.html == "<main>external</main>")
+        #expect(store.documentReplacementRequest?.pageURL == other)
+    }
+
+    /// 論理名（日本語）: 外部ファイル監視の継続テスト
+    /// 概要: 実際のファイル監視で同時変更の集約とatomic置換後の再監視を確認します。
+    @Test("CSSとscriptの同時保存を一回にまとめ次のatomic保存も受信する")
+    func testCanvasFileMonitorCoalescesChangesAndRearms() async throws {
+        // コンディション：テスト専用プロジェクトでファイル監視を明示的に有効化する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let script = fixture.publicURL.appendingPathComponent("view.js")
+        try #"<link rel="stylesheet" href="index.css"><script src="view.js"></script>"#
+            .write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        try fixture.writeCompanionCSS("body { color: red; }")
+        try "void 0".write(to: script, atomically: true, encoding: .utf8)
+        let store = EditorStore(monitorsExternalChanges: true)
+        store.openProject(at: fixture.projectURL)
+
+        // 検証内容：二つの依存ファイルを連続で置換し、反映された後に同じCSSを再度置換する（When）
+        try fixture.writeCompanionCSS("body { color: green; }")
+        try "void 1".write(to: script, atomically: true, encoding: .utf8)
+        for _ in 0..<150 where store.reloadToken(for: fixture.htmlURL) == 0 {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        try await Task.sleep(nanoseconds: 180_000_000)
+        let firstToken = store.reloadToken(for: fixture.htmlURL)
+        try fixture.writeCompanionCSS("body { color: blue; }")
+        for _ in 0..<150 where store.reloadToken(for: fixture.htmlURL) == firstToken {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+
+        // 期待値：連続変更は一回で反映され、置換されたファイルへの次の変更も一回受信する（Then）
+        #expect(firstToken == 1)
+        #expect(store.reloadToken(for: fixture.htmlURL) == 2)
+    }
+
+    /// 論理名（日本語）: 連続直接書き込みの同期テスト
+    /// 概要: 一つのファイルを複数回に分けて上書きしても、最後の内容だけが表示要求と履歴に入ります。
+    @Test("直接書き込みが続く間は最終内容を待ち、途中までの本文を履歴に入れない")
+    func testCanvasMonitorWaitsForLastInPlaceWrite() async throws {
+        // コンディション：選択中のHTMLをファイル監視付きで開く（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let store = EditorStore(monitorsExternalChanges: true)
+        store.openProject(at: fixture.projectURL)
+        _ = try selectFirstPage(in: store)
+        let url = fixture.htmlURL
+        let final = "<main>完了</main>"
+
+        // 検証内容：最初の通知から100ミリ秒を超える期間、同じファイルの内容を順次更新する（When）
+        try await Task.detached {
+            for step in 1...5 {
+                try "<main>途中\(step)".write(to: url, atomically: false, encoding: .utf8)
+                try await Task.sleep(for: .milliseconds(30))
+            }
+            try final.write(to: url, atomically: false, encoding: .utf8)
+        }.value
+        for _ in 0..<150 where store.documentReplacementRequest == nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        // 期待値：最初に適用される内容が完成済みで、Undoの対象は一件だけになる（Then）
+        #expect(store.documentReplacementRequest?.html == final)
+        #expect(store.historyItems.count == 1)
+        #expect(store.lastError == nil)
+    }
+
+    /// 論理名（日本語）: マニフェストとページの外部同時保存テスト
+    /// 概要: 配置名の外部変更とHTML更新が重なったときに、選択中の文書を一回だけ更新します。
+    @Test("外部で配置とHTMLを同時に変更しても選択と新しい本文を保つ")
+    func testManifestAndHTMLMonitorShareOneUpdate() async throws {
+        // コンディション：既存の配置を選択し、HTMLとプロジェクトを監視する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let store = EditorStore(monitorsExternalChanges: true)
+        store.openProject(at: fixture.projectURL)
+        var page = try selectFirstPage(in: store)
+        page.canvas.name = "updated"
+        let html = "<main>同時編集</main>"
+
+        // 検証内容：外部ツールと同じように、元の配置を保ったまま二つの正本を更新する（When）
+        try fixture.writeProject(pages: [page])
+        try html.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        for _ in 0..<150 where store.documentReplacementRequest == nil || store.selectedPage?.canvas.name != "updated" {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        // 期待値：選択中のカードの配置と本文の双方が更新され、HTML履歴が重複しない（Then）
+        #expect(store.selectedPage?.internalID == page.internalID)
+        #expect(store.selectedPage?.canvas.name == "updated")
+        #expect(store.documentReplacementRequest?.html == html)
+        #expect(store.historyItems.count == 1)
+        #expect(store.lastError == nil)
+    }
+
+    /// 論理名（日本語）: ルート外のプロジェクトファイル再作成テスト
+    /// 概要: Web 資源とは別の場所に置いた .ogp の再作成後も、選択を保って外部保存を同期します。
+    @Test("Web 資源の外にある .ogp を削除後に再作成しても監視を継続する")
+    func testManifestMonitorFollowsRecreationOutsideRepositoryRoot() async throws {
+        // コンディション：.ogp と同じ階層にある public だけを Web 資源のルートにする（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        var project = try ProjectLoader().loadProject(at: fixture.projectURL).project
+        project.repositoryRoot = "public"
+        project.htmlRoot = "."
+        project.cssLibrary = "OpenGraphite.css"
+        try Data().write(to: fixture.publicURL.appendingPathComponent(project.cssLibrary))
+        try JSONEncoder().encode(project).write(to: fixture.projectURL, options: .atomic)
+        let store = EditorStore(monitorsExternalChanges: true)
+        store.openProject(at: fixture.projectURL)
+        let page = try selectFirstPage(in: store)
+
+        // 検証内容：削除通知の処理を待ってから .ogp を作り直し、さらに置き換える（When）
+        try FileManager.default.removeItem(at: fixture.projectURL)
+        try await Task.sleep(for: .milliseconds(180))
+        var observedNames: [String] = []
+        for name in ["再作成", "再保存"] {
+            project.name = name
+            try JSONEncoder().encode(project).write(to: fixture.projectURL, options: .atomic)
+            for _ in 0..<100 where store.loadedProject?.project.name != name {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            observedNames.append(store.loadedProject?.project.name ?? "")
+        }
+
+        // 期待値：両方の保存を検出し、ページ選択と表示を維持する（Then）
+        #expect(observedNames == ["再作成", "再保存"])
+        #expect(store.selectedPage?.internalID == page.internalID)
+        #expect(store.reloadToken(for: fixture.htmlURL) == 0)
+        #expect(store.lastError == nil)
+    }
+
+    /// 論理名（日本語）: 未作成フォルダ内のファイル監視テスト
+    /// 概要: ディレクトリが段階的に作られても、参照先が出現したときだけ更新します。
+    @Test("まだ存在しない階層のCSSを作成すると同期し、その後の変更も検出する")
+    func testCanvasMonitorFollowsNewDependencyDirectories() async throws {
+        // コンディション：参照先の親とその上のフォルダがどちらも未作成である（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let css = fixture.publicURL.appendingPathComponent("assets/theme/new.css")
+        let html = #"<link rel="stylesheet" href="assets/theme/new.css"><main></main>"#
+        try html.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        let store = EditorStore(monitorsExternalChanges: true)
+        store.openProject(at: fixture.projectURL)
+
+        // 検証内容：ディレクトリ作成と CSS の保存を別々に行い、さらに CSS を置換する（When）
+        for folder in [fixture.publicURL.appendingPathComponent("assets"), css.deletingLastPathComponent()] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            try await Task.sleep(for: .milliseconds(180))
+        }
+        let before = store.reloadToken(for: fixture.htmlURL)
+        var updates: [Int] = []
+        for color in ["red", "blue"] {
+            let previous = store.reloadToken(for: fixture.htmlURL)
+            try "body { color: \(color); }".write(to: css, atomically: true, encoding: .utf8)
+            for _ in 0..<100 where store.reloadToken(for: fixture.htmlURL) == previous {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            updates.append(store.reloadToken(for: fixture.htmlURL))
+        }
+
+        // 期待値：フォルダ作成時は再読込せず、CSS の作成と置換で一度ずつ更新する（Then）
+        #expect(before == 0)
+        #expect(updates == [1, 2])
+        #expect(store.lastError == nil)
+    }
+
+    /// 論理名（日本語）: 外部ファイルの再作成監視テスト
+    /// 概要: 削除と再作成が別々の通知になる外部保存と、初めて出現した参照先を検証します。
+    @Test("削除から時間を空けた再作成と新規CSSの出現を検出し無関係のファイルは無視する")
+    func testCanvasMonitorFollowsRecreatedAndNewDependencies() async throws {
+        // コンディション：既存のCSSとまだ存在しないCSSを同じページから参照する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let css = fixture.publicURL.appendingPathComponent("index.css")
+        let theme = fixture.publicURL.appendingPathComponent("new theme.css")
+        let html = #"<link rel="stylesheet" href="index.css"><link rel=stylesheet href=new%20theme.css?v=1>"#
+        try html.write(to: fixture.htmlURL, atomically: true, encoding: .utf8)
+        try fixture.writeCompanionCSS("body { color:red; }")
+        let store = EditorStore(monitorsExternalChanges: true)
+        store.openProject(at: fixture.projectURL)
+
+        /// 論理名（日本語）: 再読込通知の待機関数
+        /// 処理概要: 新しい表示更新が到着するか、上限に達するまで待ちます。
+        /// - Parameter previous: 編集前の更新番号。
+        /// - Returns: 待機後の更新番号。
+        func nextToken(after previous: Int) async throws -> Int {
+            for _ in 0..<100 where store.reloadToken(for: fixture.htmlURL) == previous {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            return store.reloadToken(for: fixture.htmlURL)
+        }
+
+        // 検証内容：削除を見届けた後、無関係なファイル、同名CSS、新しいリンク先の順で書き込む（When）
+        try FileManager.default.removeItem(at: css)
+        let removed = try await nextToken(after: 0)
+        try "ignore".write(to: fixture.publicURL.appendingPathComponent("other.css"), atomically: true, encoding: .utf8)
+        try await Task.sleep(for: .milliseconds(200))
+        let unrelated = store.reloadToken(for: fixture.htmlURL)
+        try fixture.writeCompanionCSS("body { color:tan; }")
+        let recreated = try await nextToken(after: removed)
+        try "body { color:blue; }".write(to: theme, atomically: true, encoding: .utf8)
+        let appeared = try await nextToken(after: recreated)
+        try "body { color:gray; }".write(to: theme, atomically: true, encoding: .utf8)
+        let changed = try await nextToken(after: appeared)
+
+        // 期待値：関連する4件だけ各一回反映され、作成後も通常の直接監視が続く（Then）
+        #expect(removed == 1 && unrelated == removed)
+        #expect(recreated == 2)
+        #expect(appeared == 3)
+        #expect(changed == 4)
+        #expect(store.lastError == nil)
     }
 
     /// 論理名（日本語）: 同時CSS削除競合拒否テスト
@@ -5826,6 +6813,38 @@ struct EditorStoreTests {
         #expect(store.statusMessage == "CSS / Components の外部変更を表示へ同期しました。")
     }
 
+    /// 論理名（日本語）: import キーワード表記別の依存更新テスト
+    /// 概要: 大文字やエスケープで始まる import も監視し、置換された参照先だけが再読み込みを発生させることを検証します。
+    @Test("CSSの大文字やエスケープを含むimportも依存先として更新する")
+    func testDependencyImportKeywordSpellings() throws {
+        // コンディション：大文字で始まるimportが指すCSSと、置換後に参照するCSSを用意する（Given）
+        let fixture = try EditorStoreHistoryFixture()
+        defer { fixture.cleanUp() }
+        let first = fixture.publicURL.appendingPathComponent("first.css")
+        let second = fixture.publicURL.appendingPathComponent("second.css")
+        let companion = fixture.publicURL.appendingPathComponent("index.css")
+        try "main { color:red }".write(to: first, atomically: true, encoding: .utf8)
+        try "main { color:blue }".write(to: second, atomically: true, encoding: .utf8)
+        try fixture.writeCompanionCSS("@ImPoRt 'first.css';")
+        let store = EditorStore()
+        store.openProject(at: fixture.projectURL)
+        let start = store.reloadToken(for: fixture.htmlURL)
+
+        // 検証内容：参照先をエスケープ表記のimportに差し替え、古い参照先と新しい参照先を順に通知する（When）
+        store.refreshProjectDependencyFromDiskIfChanged(at: first)
+        let initial = store.reloadToken(for: fixture.htmlURL)
+        try fixture.writeCompanionCSS(#"/* テーマ */ @\69 mport url('second.css');"#)
+        store.refreshProjectDependencyFromDiskIfChanged(at: companion)
+        store.refreshProjectDependencyFromDiskIfChanged(at: first)
+        let replaced = store.reloadToken(for: fixture.htmlURL)
+        store.refreshProjectDependencyFromDiskIfChanged(at: second)
+
+        // 期待値：いずれの表記でも実際に読み込むCSSだけが対象に含まれる（Then）
+        #expect(initial == start + 1)
+        #expect(replaced == initial + 1)
+        #expect(store.reloadToken(for: fixture.htmlURL) == replaced + 1)
+    }
+
     /// 論理名（日本語）: Imported CSS外部変更同期テスト
     /// 概要: 複数token relから到達するlocal CSS `@import` graphをcycle-safeに監視し、実import変更だけをCanvas再読込へ反映します。
     @Test("local CSS importの外部変更でreload tokenを更新する")
@@ -5924,6 +6943,13 @@ struct EditorStoreTests {
         #expect(store.documentReplacementRequest == nil)
         #expect(store.attributeMutation?.value == "button")
         #expect(store.statusMessage.contains("自動同期を保留"))
+
+        // 検証内容：WebViewが先の変更を適用したと通知する（When）
+        let sequence = try #require(store.attributeMutation?.sequence)
+        store.markAttributeMutationApplied(sequence: sequence)
+
+        // 期待値：同じファイルの次の変更を待たずに保留した同期を再開する（Then）
+        #expect(store.documentReplacementRequest?.html == "<!doctype html>\n<html><body>external</body></html>")
     }
 
     /// 論理名（日本語）: 外部プロジェクト変更同期テスト
@@ -7620,7 +8646,7 @@ private extension EditorStore {
 
 /// 論理名（日本語）: エディターストア履歴テストfixture
 /// 概要: 一時ディレクトリに `.ogp` と HTML を作成し、同期履歴テスト用のプロジェクトを提供します。
-private struct EditorStoreHistoryFixture {
+struct EditorStoreHistoryFixture {
     let rootURL: URL
     let publicURL: URL
     let projectURL: URL

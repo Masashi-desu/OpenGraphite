@@ -44,7 +44,7 @@ struct HTMLSyncTarget: Equatable {
 /// - `deleteNode`: node subtree を削除します。
 /// - `moveNode`: node subtree を別位置へ移動します。
 enum HTMLObjectEditOperation: Equatable {
-    case setCSSVariable(nodeInternalID: String, key: String, value: String, expectedOldValue: String)
+    case setCSSVariable(nodeInternalID: String, key: String, value: String, expectedOldValue: String?)
     case setCSSVariables(nodeInternalID: String, values: [String: String], expectedOldValues: [String: String])
     case setAttribute(
         nodeInternalID: String,
@@ -66,6 +66,21 @@ enum HTMLObjectEditOperation: Equatable {
     case replaceNodeHTML(nodeInternalID: String, html: String, baselineNodeHash: String?)
     case deleteNode(nodeInternalID: String, baselineNodeHash: String?)
     case moveNode(nodeInternalID: String, targetInternalID: String, position: OpenGraphiteHTMLInsertionPosition, baselineNodeHash: String?)
+
+    /// 論理名（日本語）: CSS保存対象の宣言
+    /// 概要: 一つの操作で更新する値と正本の旧値を、保存用の宣言に変換します。
+    var styleEdits: [OpenGraphiteAgentCore.StyleEdit] {
+        switch self {
+        case let .setCSSVariable(id, key, value, previous):
+            return [.init(nodeID: id, property: key, value: value, expectedValue: previous)]
+        case let .setCSSVariables(id, values, previous):
+            return values.keys.sorted().map { key in
+                .init(nodeID: id, property: key, value: values[key] ?? "", expectedValue: previous[key])
+            }
+        default:
+            return []
+        }
+    }
 
     /// 論理名（日本語）: WebView再読み込み要否
     /// 処理概要: source cascadeを再評価するため、CSS保存とDOM形状が変わる操作で再読み込みを要求します。

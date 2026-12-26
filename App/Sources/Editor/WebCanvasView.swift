@@ -423,6 +423,7 @@ private final class OpenGraphiteCommandWebView: WKWebView {
     ///
     /// - Parameter isSuppressed: root文書scrollを参照表示へ露出させない場合は`true`。
     func setDocumentScrollingSuppressed(_ isSuppressed: Bool) {
+        guard isDocumentScrollingSuppressed != isSuppressed else { return }
         isDocumentScrollingSuppressed = isSuppressed
         applyDocumentScrollPresentation(in: self)
     }
@@ -707,6 +708,40 @@ enum WebCanvasFocusIsolationScript {
     }
 }
 
+/// 論理名（日本語）: ローカルスタイルシートのメディア条件
+/// 概要: fileプレビューでCSSOMを読めない場合に備え、正本で検証したlinkのURLと条件だけをWebKitへ渡します。
+enum WebCanvasLocalStylesheetMedia {
+    /// 論理名（日本語）: ローカルCSS条件取得関数
+    /// 処理概要: 登録HTMLの参照をSharedの正本解決器で検証し、linkのhrefとmediaごとに条件を抽出します。
+    ///
+    /// - Parameters:
+    ///   - htmlURL: アプリが表示に使うHTMLのファイルURL。
+    ///   - rootURL: 読み取りを許されたプロジェクトルート。
+    /// - Returns: 完全に評価できるローカルCSSのメディア条件。出典が不完全な場合は空。
+    static func verifiedConditions(htmlURL: URL, rootURL: URL) -> [String: [String]] {
+        guard htmlURL.isFileURL, rootURL.isFileURL,
+              htmlURL.standardizedFileURL.resolvingSymlinksInPath().pathComponents.starts(
+                  with: rootURL.standardizedFileURL.resolvingSymlinksInPath().pathComponents
+              ),
+              let html = try? String(contentsOf: htmlURL, encoding: .utf8)
+        else { return [:] }
+        let resolution = OpenGraphiteHTMLDocument(html: html).stylesheetResolution(
+            documentURL: htmlURL, allowedRootURL: rootURL
+        )
+        guard !resolution.hasIncompleteProvenance else { return [:] }
+        let links = resolution.sources.filter { $0.localLinkURL != nil }
+        var conditions: [String: [String]] = [:]
+        for parsed in OpenGraphiteCSSSourceDocument.parseStylesheets(links) {
+            guard let link = parsed.stylesheet.localLinkURL, link.isFileURL else { continue }
+            let media = parsed.stylesheet.atRules.first?.prelude ?? ""
+            let key = link.absoluteString + "\n" + media
+            let contexts = parsed.document.rules.flatMap(\.atRules)
+            conditions[key] = Set(contexts.filter { $0.name == "media" }.map(\.prelude)).sorted()
+        }
+        return conditions
+    }
+}
+
 /// 論理名（日本語）: Webキャンバスビュー
 /// 概要: HTML 正本を WKWebView で表示し、DOM 選択、Inspector 変更、コンテキストメニュー操作を SwiftUI へ接続します。
 ///
@@ -798,7 +833,7 @@ struct WebCanvasView: NSViewRepresentable {
     ///   - webView: 更新対象の WKWebView。
     ///   - context: SwiftUI が提供する representable context。
     func updateNSView(_ webView: WKWebView, context: Context) {
-        let becameInteractive = !context.coordinator.isInteractive && isInteractive
+        let interactivityChanged = context.coordinator.isInteractive != isInteractive
         context.coordinator.store = store
         context.coordinator.isInteractive = isInteractive
         context.coordinator.pageInternalID = pageInternalID
@@ -833,7 +868,7 @@ struct WebCanvasView: NSViewRepresentable {
                 context.coordinator.lastActiveTool = nil
                 context.coordinator.lastFocusedNodeIDs = nil
                 context.coordinator.hidePreviewUntilStyled()
-                if loadedURLChanged || webView.url == nil {
+                if loadedURLChanged || webView.url?.standardizedFileURL != targetPageURL.standardizedFileURL {
                     let readAccessURL = store.projectRootURL ?? targetPageURL.deletingLastPathComponent()
                     webView.loadFileURL(targetPageURL, allowingReadAccessTo: readAccessURL)
                 } else {
@@ -850,6 +885,9 @@ struct WebCanvasView: NSViewRepresentable {
             context.coordinator.lastFocusedNodeIDs = nil
         }
 
+        if interactivityChanged {
+            context.coordinator.configurePreview()
+        }
         guard isInteractive else {
             if context.coordinator.lastSelectedNodeID != nil || !context.coordinator.lastSelectedNodeIDs.isEmpty {
                 context.coordinator.lastSelectedNodeID = nil
@@ -863,8 +901,7 @@ struct WebCanvasView: NSViewRepresentable {
             return
         }
 
-        if becameInteractive {
-            context.coordinator.collectNodes()
+        if interactivityChanged {
             context.coordinator.lastSelectedNodeID = nil
             context.coordinator.lastSelectedNodeIDs = []
             context.coordinator.lastActiveTool = nil
@@ -976,7 +1013,7 @@ struct WebCanvasView: NSViewRepresentable {
         }
         userContentController.addUserScript(
             WKUserScript(
-                source: bridgeScript,
+                source: managedBridgeScript,
                 injectionTime: .atDocumentEnd,
                 forMainFrameOnly: true
             )
@@ -1424,6 +1461,8 @@ struct WebCanvasView: NSViewRepresentable {
         var lastAppliedTextMutationSequence = 0
         var lastAppliedDocumentReplacementSequence = 0
         private var previewReadinessGeneration = 0
+        private var isPreviewConfigured = false
+        private var previewMediaTask: Task<Void, Never>?
         private var contextMenuFocusTarget: (nodeID: String, rect: CGRect)?
         private var contextMenuFocusSegment: OpenGraphiteCanvasSegment?
         private static let htmlPasteboardType = NSPasteboard.PasteboardType("public.html")
@@ -1520,6 +1559,8 @@ struct WebCanvasView: NSViewRepresentable {
         /// 処理概要: navigation または document 全体置換の開始時に WebKit content を隠し、古い readiness 判定を無効化します。
         func hidePreviewUntilStyled() {
             previewReadinessGeneration += 1
+            previewMediaTask?.cancel()
+            isPreviewConfigured = false
             (webView as? OpenGraphiteCommandWebView)?.hidePreviewContentUntilStyled()
         }
 
@@ -1529,115 +1570,83 @@ struct WebCanvasView: NSViewRepresentable {
         /// - Parameters:
         ///   - userContentController: メッセージ送信元の user content controller。
         ///   - message: JavaScript bridge から届いたメッセージ。
+        @MainActor
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard isInteractive
-                    || message.name == "openGraphiteScrollState"
-                    || message.name == "openGraphiteStaticFlowLinks"
-                    || message.name == "openGraphiteStaticFlowHover"
-            else {
-                return
-            }
+            guard message.frameInfo.isMainFrame, message.webView === webView else { return }
+            if let source = message.frameInfo.request.url, let loadedURL,
+               source.isFileURL, source.standardizedFileURL != loadedURL.standardizedFileURL { return }
 
-            if message.name == "openGraphiteNodes", let payload = message.body as? [[String: Any]] {
-                Task { @MainActor in
-                    store.ingestNodePayload(payload)
-                    refreshFocusedNodeFrame()
-                }
-            }
-
-            if message.name == "openGraphiteNodeDetails", let payload = message.body as? [String: Any] {
-                Task { @MainActor in
-                    store.ingestNodeDetailPayload(payload)
-                }
-            }
-
-            if message.name == "openGraphiteSelection", let id = message.body as? String {
-                Task { @MainActor in
-                    let selectedID = id.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !selectedID.isEmpty else {
-                        store.selectNode(id: nil)
-                        return
-                    }
-                    if store.selectPrimaryNodeWithinCurrentSelection(id: selectedID) {
-                        selectNodes(store.selectedLayerNodeIDsInNodeOrder, primaryID: selectedID)
-                    } else {
-                        store.selectNode(id: selectedID)
-                    }
-                }
-            }
-
-            if message.name == "openGraphiteContextMenu", let payload = message.body as? [String: Any] {
-                Task { @MainActor in
-                    if let id = payload["id"] as? String, !id.isEmpty {
-                        store.selectNode(id: id)
-                    }
-                    showContextMenu(payload: payload)
-                }
-            }
-
-            if message.name == "openGraphiteScrollState", let payload = message.body as? [String: Any] {
-                Task { @MainActor in
-                    updateScrollState(payload: payload)
-                }
-            }
-
-            if message.name == "openGraphiteDocumentChange", let payload = message.body as? [String: Any] {
-                Task { @MainActor in
-                    guard let target = syncTarget else { return }
-                    let result = store.applyHTMLObjectEditPayload(payload, target: target)
-                    if result.updated {
-                        if let selectedID = payload["selectedID"] as? String, !selectedID.isEmpty {
-                            store.selectNode(id: selectedID)
-                        }
-                        if result.requiresReload {
-                            reloadCurrentPageFromDisk()
-                        } else {
-                            collectNodes()
-                        }
-                    } else {
-                        reloadCurrentPageFromDisk()
-                    }
-                }
-            }
-
-            if message.name == "openGraphiteTextEditing", let payload = message.body as? [String: Any] {
-                Task { @MainActor in
-                    store.ingestTextEditingPayload(payload)
-                }
-            }
-
-            if message.name == "openGraphiteStaticFlowLinks", let payload = message.body as? [[String: Any]] {
-                Task { @MainActor in
-                    guard let loadedURL else { return }
-                    store.ingestStaticFlowLinkPayload(payload, pageURL: loadedURL, pageInternalID: pageInternalID)
-                }
-            }
-
-            if message.name == "openGraphiteStaticFlowHover", let payload = message.body as? [String: Any] {
-                Task { @MainActor in
-                    guard let loadedURL else { return }
-                    store.ingestStaticFlowSourceHoverPayload(payload, pageURL: loadedURL, pageInternalID: pageInternalID)
-                }
-            }
-
-            if message.name == "openGraphiteSelectionOverlay" {
-                Task { @MainActor in
-                    ingestSelectionOverlayPayload(message.body)
-                }
-            }
-
-            if message.name == "openGraphiteNodeDragPreview", let payload = message.body as? [String: Any] {
-                Task { @MainActor in
-                    store.ingestNodeDragPreviewPayload(payload, pageInternalID: pageInternalID)
-                }
+            // WebKitの配送順を維持し、選択切り替え前の通知を別のページに適用しない。
+            switch message.name {
+            case "openGraphiteScrollState":
+                if let payload = message.body as? [String: Any] { updateScrollState(payload: payload) }
+            case "openGraphiteStaticFlowLinks":
+                guard let loadedURL, let payload = message.body as? [[String: Any]] else { return }
+                store.ingestStaticFlowLinkPayload(payload, pageURL: loadedURL, pageInternalID: pageInternalID)
+            case "openGraphiteStaticFlowHover":
+                guard let loadedURL, let payload = message.body as? [String: Any] else { return }
+                store.ingestStaticFlowSourceHoverPayload(payload, pageURL: loadedURL, pageInternalID: pageInternalID)
+            default:
+                guard isInteractive else { return }
+                handleInteractiveMessage(message)
             }
         }
 
+        /// 論理名（日本語）: 選択ページ通知処理関数
+        /// 処理概要: レイヤーと選択情報をメインアクター上で順に反映し、編集への応答は一度だけ返します。
+        /// - Parameter message: 選択ページのWebViewから届いた通知。
         @MainActor
-        /// 論理名（日本語）: 選択オーバーレイ受信関数
-        /// 処理概要: WebView JavaScript から届いた実測選択矩形を Store に反映します。
-        ///
-        /// - Parameter body: script message body。選択中は辞書、それ以外は空辞書または不正値です。
+        private func handleInteractiveMessage(_ message: WKScriptMessage) {
+            switch message.name {
+            case "openGraphiteNodes":
+                guard let payload = message.body as? [[String: Any]] else { return }
+                store.ingestNodePayload(payload)
+                refreshFocusedNodeFrame()
+            case "openGraphiteNodeDetails":
+                guard let payload = message.body as? [String: Any] else { return }
+                store.ingestNodeDetailPayload(payload)
+            case "openGraphiteSelection":
+                guard let id = message.body as? String else { return }
+                let selectedID = id.trimmingCharacters(in: .whitespacesAndNewlines)
+                if selectedID.isEmpty {
+                    store.selectNode(id: nil)
+                } else if store.selectPrimaryNodeWithinCurrentSelection(id: selectedID) {
+                    selectNodes(store.selectedLayerNodeIDsInNodeOrder, primaryID: selectedID)
+                } else {
+                    store.selectNode(id: selectedID)
+                }
+            case "openGraphiteContextMenu":
+                guard let payload = message.body as? [String: Any] else { return }
+                if let id = payload["id"] as? String, !id.isEmpty { store.selectNode(id: id) }
+                showContextMenu(payload: payload)
+            case "openGraphiteDocumentChange":
+                guard let target = syncTarget, let payload = message.body as? [String: Any] else { return }
+                let result = store.applyHTMLObjectEditPayload(payload, target: target)
+                if result.updated, let selectedID = payload["selectedID"] as? String, !selectedID.isEmpty {
+                    store.selectNode(id: selectedID)
+                }
+                if !result.updated || result.requiresReload {
+                    reloadCurrentPageFromDisk()
+                } else {
+                    collectNodes()
+                }
+            case "openGraphiteTextEditing":
+                guard let payload = message.body as? [String: Any] else { return }
+                store.ingestTextEditingPayload(payload)
+            case "openGraphiteSelectionOverlay":
+                ingestSelectionOverlayPayload(message.body)
+            case "openGraphiteNodeDragPreview":
+                guard let payload = message.body as? [String: Any] else { return }
+                store.ingestNodeDragPreviewPayload(payload, pageInternalID: pageInternalID)
+            default:
+                break
+            }
+        }
+
+        /// 論理名（日本語）: 選択矩形通知反映関数
+        /// 処理概要: WebViewから通知または取得した実測矩形を選択中のページに反映します。
+        /// - Parameter body: 選択中の矩形情報、または選択解除を表す空の辞書。
+        @MainActor
         private func ingestSelectionOverlayPayload(_ body: Any) {
             store.ingestSelectionOverlayPayload(body as? [String: Any], pageInternalID: pageInternalID)
         }
@@ -1650,10 +1659,6 @@ struct WebCanvasView: NSViewRepresentable {
         ///   - navigation: 完了した navigation。
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             renderLocalComponentReferences(in: webView)
-            renderComponentPlacements(in: webView) { [weak self, weak webView] in
-                guard let self, let webView else { return }
-                self.finishPreviewLoad(in: webView)
-            }
         }
 
         /// 論理名（日本語）: Preview読み込み後処理関数
@@ -1661,17 +1666,44 @@ struct WebCanvasView: NSViewRepresentable {
         ///
         /// - Parameter webView: 読み込み完了後の WebView。
         private func finishPreviewLoad(in webView: WKWebView) {
+            isPreviewConfigured = true
+            configurePreview()
             revealPreviewWhenDocumentIsStyled(in: webView)
-            collectStaticFlowLinks()
-            if isInteractive || !focusedNodeIDs.isEmpty {
-                collectNodes()
-            }
+            let generation = previewReadinessGeneration
             Task { @MainActor in
+                guard generation == previewReadinessGeneration else { return }
                 if isInteractive {
                     setActiveTool(store.activeTool)
                     selectNodes(store.selectedLayerNodeIDsInNodeOrder, primaryID: store.selectedNodeID)
                 }
-                setFocusedNodes(focusedNodeIDs)
+                if !focusedNodeIDs.isEmpty {
+                    setFocusedNodes(focusedNodeIDs)
+                }
+            }
+        }
+
+        /// 論理名（日本語）: プレビュー収集範囲設定関数
+        /// 処理概要: 読み込み済みのページで選択中のときだけレイヤー一覧の生成と通知を有効にします。
+        func configurePreview() {
+            guard isPreviewConfigured else { return }
+            previewMediaTask?.cancel()
+            guard isInteractive, let url = loadedURL, url.isFileURL else {
+                webView?.evaluateJavaScript("void window.OpenGraphite?.configurePreview(\(isInteractive));")
+                return
+            }
+            let generation = previewReadinessGeneration
+            previewMediaTask = Task { @MainActor [weak self] in
+                guard !Task.isCancelled else { return }
+                let root = self?.store.projectRootURL ?? url.deletingLastPathComponent()
+                let conditions = await Task.detached(priority: .userInitiated) {
+                    WebCanvasLocalStylesheetMedia.verifiedConditions(htmlURL: url, rootURL: root)
+                }.value
+                guard let self, !Task.isCancelled, self.isInteractive, self.loadedURL == url,
+                      self.previewReadinessGeneration == generation else { return }
+                let literal = Self.jsonLiteral(conditions)
+                _ = try? await self.webView?.evaluateJavaScript(
+                    "void window.OpenGraphite?.configurePreview(true, \(literal));"
+                )
             }
         }
 
@@ -1690,16 +1722,24 @@ struct WebCanvasView: NSViewRepresentable {
             })();
             """
 
+            let generation = previewReadinessGeneration
             webView.evaluateJavaScript(discoveryScript) { [weak self, weak webView] result, _ in
-                guard let self, let webView, let payload = result as? [String: Any] else { return }
+                guard let self, let webView, generation == self.previewReadinessGeneration else { return }
+                let payload = result as? [String: Any] ?? [:]
                 let componentHrefs = payload["componentHrefs"] as? [String] ?? []
                 let componentDocuments = self.localHTMLDocumentsWithBaseURLs(from: componentHrefs)
-                guard !componentDocuments.isEmpty else { return }
+                guard !componentDocuments.isEmpty else {
+                    self.finishPreviewLoad(in: webView)
+                    return
+                }
 
                 let runtimeLoaded = payload["runtimeLoaded"] as? Bool ?? false
                 let runtimeHrefs = payload["runtimeHrefs"] as? [String] ?? []
-                let runtimeSource = self.localTextDocuments(from: runtimeHrefs).first
-                guard runtimeLoaded || runtimeSource != nil else { return }
+                let runtimeSource = runtimeLoaded ? nil : self.localTextDocuments(from: runtimeHrefs).first
+                guard runtimeLoaded || runtimeSource != nil else {
+                    self.finishPreviewLoad(in: webView)
+                    return
+                }
 
                 let componentDocumentsLiteral = Self.javaScriptObjectArrayLiteral(componentDocuments)
                 let renderScript = """
@@ -1713,36 +1753,9 @@ struct WebCanvasView: NSViewRepresentable {
                 })();
                 """
 
-                webView.evaluateJavaScript(renderScript) { [weak self] result, _ in
-                    guard let self, (result as? Bool) == true else { return }
-                    self.renderComponentPlacements(in: webView) { [weak self, weak webView] in
-                        guard let self, let webView else { return }
-                        self.finishPreviewLoad(in: webView)
-                    }
-                }
-            }
-        }
-
-        /// 論理名（日本語）: Component Placement再描画関数
-        /// 処理概要: WebView 内の placement host へ source node clone と placement-local state を反映します。
-        ///
-        /// - Parameters:
-        ///   - webView: placement を展開する WebView。
-        ///   - completion: 展開試行後に main thread で実行する処理。
-        private func renderComponentPlacements(in webView: WKWebView, completion: (() -> Void)? = nil) {
-            let script = """
-            (function() {
-              if (window.OpenGraphiteComponentPlacementReferences &&
-                  typeof window.OpenGraphiteComponentPlacementReferences.render === 'function') {
-                window.OpenGraphiteComponentPlacementReferences.render();
-                return true;
-              }
-              return false;
-            })();
-            """
-            webView.evaluateJavaScript(script) { _, _ in
-                DispatchQueue.main.async {
-                    completion?()
+                webView.evaluateJavaScript(renderScript) { [weak self, weak webView] _, _ in
+                    guard let self, let webView, generation == self.previewReadinessGeneration else { return }
+                    self.finishPreviewLoad(in: webView)
                 }
             }
         }
@@ -1780,13 +1793,7 @@ struct WebCanvasView: NSViewRepresentable {
         /// 論理名（日本語）: WebViewノード収集関数
         /// 処理概要: 表示中 DOM から OpenGraphite node graph を JavaScript bridge 経由で再収集します。
         func collectNodes() {
-            webView?.evaluateJavaScript("window.OpenGraphite && window.OpenGraphite.collectLayerNodes();")
-        }
-
-        /// 論理名（日本語）: WebView静的フローリンク収集関数
-        /// 処理概要: 表示中 DOM の静的リンク要素と viewport 矩形を JavaScript bridge 経由で再収集します。
-        func collectStaticFlowLinks() {
-            webView?.evaluateJavaScript("window.OpenGraphite && window.OpenGraphite.collectStaticFlowLinks();")
+            webView?.evaluateJavaScript("void window.OpenGraphite?.collectLayerNodes();")
         }
 
         /// 論理名（日本語）: WebView暫定読み込み開始関数
@@ -1857,8 +1864,8 @@ struct WebCanvasView: NSViewRepresentable {
             webView.evaluateJavaScript(Self.previewReadinessScript) { [weak self, weak webView] result, _ in
                 guard let self, let webView else { return }
                 let isReady = (result as? Bool) == true
-                DispatchQueue.main.async {
-                    guard self.previewReadinessGeneration == generation else { return }
+                DispatchQueue.main.async { [weak self, weak webView] in
+                    guard let self, let webView, self.previewReadinessGeneration == generation else { return }
                     if isReady {
                         (webView as? OpenGraphiteCommandWebView)?.revealStyledPreviewContent()
                     } else if attempt < Self.previewReadinessMaximumAttempts {
@@ -2206,10 +2213,6 @@ struct WebCanvasView: NSViewRepresentable {
                         self.reloadCurrentPageFromDisk()
                     } else if let webView {
                         self.renderLocalComponentReferences(in: webView)
-                        self.renderComponentPlacements(in: webView) { [weak self, weak webView] in
-                            guard let self, let webView else { return }
-                            self.finishPreviewLoad(in: webView)
-                        }
                     }
 
                     self.store.markDocumentReplacementApplied(sequence: request.sequence)
@@ -2307,7 +2310,11 @@ struct WebCanvasView: NSViewRepresentable {
             guard let webView, let loadedURL else { return }
             let readAccessURL = store.projectRootURL ?? loadedURL.deletingLastPathComponent()
             hidePreviewUntilStyled()
-            webView.loadFileURL(loadedURL, allowingReadAccessTo: readAccessURL)
+            if webView.url?.standardizedFileURL == loadedURL.standardizedFileURL {
+                webView.reloadFromOrigin()
+            } else {
+                webView.loadFileURL(loadedURL, allowingReadAccessTo: readAccessURL)
+            }
         }
 
         /// 論理名（日本語）: JavaScript文字列リテラル生成関数
@@ -2854,15 +2861,24 @@ struct WebCanvasView: NSViewRepresentable {
         }
     }
 
+    /// 論理名（日本語）: キャンバス管理用bridge script
+    /// 概要: 単独利用時の自動収集を保ちつつ、アプリ内ではページの展開後に収集範囲を設定します。
+    static let managedBridgeScript = "(function(openGraphiteManagedBridge) {\n" + bridgeScript + "\n})(true);"
+
     /// 論理名（日本語）: WebCanvas編集bridge script
     /// 概要: Canvas node収集、選択、編集と、media / SVG / mask 描画実体のcomputed style収集をWebViewへ導入します。
     static let bridgeScript = """
     \(WebCanvasFocusIsolationScript.source)
     (function() {
+        const managedPreview = typeof openGraphiteManagedBridge !== 'undefined' && openGraphiteManagedBridge;
+        let previewConfigured = !managedPreview;
+        let layerCollectionEnabled = !managedPreview;
+        let verifiedLocalMedia = new Map();
         if (window.OpenGraphite) {
           if (typeof window.OpenGraphite.installEditorSelectionStyle === 'function') {
             window.OpenGraphite.installEditorSelectionStyle();
           }
+          if (managedPreview) { return; }
           if (typeof window.OpenGraphite.collectLayerNodes === 'function') {
             window.OpenGraphite.collectLayerNodes();
           } else {
@@ -3309,7 +3325,7 @@ struct WebCanvasView: NSViewRepresentable {
       }
 
       function scheduleNodeCollection() {
-        if (pendingNodeCollectionTimer) { return; }
+        if (!layerCollectionEnabled || pendingNodeCollectionTimer) { return; }
         pendingNodeCollectionTimer = window.setTimeout(function() {
           pendingNodeCollectionTimer = 0;
           collectLayerNodes();
@@ -3387,8 +3403,19 @@ struct WebCanvasView: NSViewRepresentable {
           try {
             recordAuthoredCondition(styleSheet.media && styleSheet.media.mediaText);
             visitRules(styleSheet.cssRules);
-          } catch (_) {
-            unreadableStyleSheetCount += 1;
+          } catch (error) {
+            const link = styleSheet.ownerNode;
+            const media = link && (link.getAttribute('media') || '').trim();
+            const key = link && link.href + '\\n' + (media.toLowerCase() === 'all' ? '' : media);
+            const verified = managedPreview && window.location.protocol === 'file:' &&
+              error.name === 'SecurityError' && link && link.tagName === 'LINK' &&
+              link.sheet === styleSheet && !link.disabled && link.href === styleSheet.href &&
+              verifiedLocalMedia.get(key);
+            if (verified) {
+              verified.forEach(recordAuthoredCondition);
+            } else {
+              unreadableStyleSheetCount += 1;
+            }
           }
         };
         Array.from(document.styleSheets || []).forEach(visitStyleSheet);
@@ -3641,11 +3668,14 @@ struct WebCanvasView: NSViewRepresentable {
         }
         const sourceElements = [];
         const roots = [document];
-        while (roots.length > 0) {
-          const root = roots.shift();
+        for (const root of roots) {
           Array.from(root.querySelectorAll('*')).forEach((candidate) => {
             sourceElements.push(candidate);
+            if (candidate.shadowRoot && nodeCollectionContext) {
+              identityChanges.observe(candidate.shadowRoot, identityOptions);
+            }
             if ((candidate.tagName || '').toLowerCase() === 'template' && candidate.content) {
+              if (nodeCollectionContext) { identityChanges.observe(candidate.content, identityOptions); }
               roots.push(candidate.content);
             }
           });
@@ -3660,7 +3690,7 @@ struct WebCanvasView: NSViewRepresentable {
       }
 
       function attributeValueCounts(attributeName, trimsValue) {
-        if (!nodeCollectionContext) { return null; }
+        if (!nodeCollectionContext) { resetNodeCollectionContext(); }
         const cache = trimsValue
           ? nodeCollectionContext.trimmedAttributeCounts
           : nodeCollectionContext.rawAttributeCounts;
@@ -3682,11 +3712,7 @@ struct WebCanvasView: NSViewRepresentable {
         if (isPlacementGeneratedElement(element) || isRuntimeGeneratedNode(element)) { return false; }
         const value = (element.getAttribute(attributeName) || '').trim();
         if (!value) { return false; }
-        const counts = attributeValueCounts(attributeName, true);
-        if (counts) { return counts.get(value) === 1; }
-        return allAuthoredSourceElements().filter((candidate) => {
-          return (candidate.getAttribute(attributeName) || '').trim() === value;
-        }).length === 1;
+        return attributeValueCounts(attributeName, true).get(value) === 1;
       }
 
       function hasUniqueAuthoredRawAttribute(element, attributeName) {
@@ -3694,11 +3720,7 @@ struct WebCanvasView: NSViewRepresentable {
         if (isPlacementGeneratedElement(element) || isRuntimeGeneratedNode(element)) { return false; }
         const value = element.getAttribute(attributeName);
         if (value === null || value.trim().length === 0) { return false; }
-        const counts = attributeValueCounts(attributeName, false);
-        if (counts) { return counts.get(value) === 1; }
-        return allAuthoredSourceElements().filter((candidate) => {
-          return candidate.getAttribute(attributeName) === value;
-        }).length === 1;
+        return attributeValueCounts(attributeName, false).get(value) === 1;
       }
 
       function depth(element) {
@@ -3750,37 +3772,64 @@ struct WebCanvasView: NSViewRepresentable {
         return '[' + attributeName + '="' + escaped + '"]';
       }
 
+      // Keep the only matching authored element, or null when a selector is ambiguous.
+      function authoredSelectorIndex() {
+        if (nodeCollectionContext && nodeCollectionContext.selectors) {
+          return nodeCollectionContext.selectors;
+        }
+        const index = { classes: new Map(), tagClasses: new Map(), tags: new Map() };
+        function record(map, key, element) {
+          map.set(key, map.has(key) ? null : element);
+        }
+        allAuthoredSourceElements().forEach((candidate) => {
+          const tag = (candidate.tagName || '').toLowerCase();
+          if (tag.includes('-')) { record(index.tags, tag, candidate); }
+          if (!candidate.hasAttribute('class')) { return; }
+          for (const name of candidate.classList) {
+            record(index.classes, name, candidate);
+            record(index.tagClasses, tag + '.' + name, candidate);
+          }
+        });
+        if (nodeCollectionContext) { nodeCollectionContext.selectors = index; }
+        return index;
+      }
+
       function safeAuthoredSelector(element) {
         if (!element || isPlacementGeneratedElement(element) || isRuntimeGeneratedNode(element)) { return ''; }
-        const sourceElements = allAuthoredSourceElements();
         const tagName = (element.tagName || '').toLowerCase();
         const classNames = (element.getAttribute('class') || '').trim().split(/\\s+/).filter((className) => {
           return /^[A-Za-z_][A-Za-z0-9_-]*$/.test(className);
         });
+        if (!classNames.length && !tagName.includes('-')) { return ''; }
+        const index = authoredSelectorIndex();
         for (const className of classNames) {
-          const matchingClassElements = sourceElements.filter((candidate) => {
-            return candidate.classList && candidate.classList.contains(className);
-          });
-          const classSelector = '.' + cssEscapedIdentifier(className);
-          if (matchingClassElements.length === 1 && matchingClassElements[0] === element) {
-            return classSelector;
+          if (index.classes.get(className) === element) {
+            return '.' + cssEscapedIdentifier(className);
           }
-          const matchingTagClassElements = matchingClassElements.filter((candidate) => {
-            return (candidate.tagName || '').toLowerCase() === tagName;
-          });
-          if (matchingTagClassElements.length === 1 && matchingTagClassElements[0] === element) {
-            return tagName + classSelector;
+          if (index.tagClasses.get(tagName + '.' + className) === element) {
+            return tagName + '.' + cssEscapedIdentifier(className);
           }
         }
-        if (tagName.includes('-')) {
-          const matchingTags = sourceElements.filter((candidate) => {
-            return (candidate.tagName || '').toLowerCase() === tagName;
-          });
-          if (matchingTags.length === 1 && matchingTags[0] === element) {
-            return tagName;
+        return index.tags.get(tagName) === element ? tagName : '';
+      }
+
+      function siblingTypeIndex(element, parent) {
+        const root = element.getRootNode();
+        const container = root && root.host === parent ? root : parent;
+        const cache = nodeCollectionContext && nodeCollectionContext.siblingPositions;
+        let positions = cache && cache.get(container);
+        if (!positions) {
+          positions = new WeakMap();
+          const counts = new Map();
+          for (const child of container.children) {
+            const tag = (child.tagName || '').toLowerCase();
+            const next = (counts.get(tag) || 0) + 1;
+            counts.set(tag, next);
+            positions.set(child, next);
           }
+          if (cache) { cache.set(container, positions); }
         }
-        return '';
+        return positions.get(element) || 0;
       }
 
       function domPathForElement(element) {
@@ -3793,14 +3842,7 @@ struct WebCanvasView: NSViewRepresentable {
           let segment = tagName;
           const parent = composedParentElement(current);
           if (parent) {
-            const currentRoot = typeof current.getRootNode === 'function' ? current.getRootNode() : null;
-            const siblingSource = currentRoot && currentRoot.host === parent
-              ? currentRoot.children
-              : parent.children;
-            const sameTagSiblings = Array.from(siblingSource || []).filter((candidate) => {
-              return (candidate.tagName || '').toLowerCase() === tagName;
-            });
-            segment += ':nth-of-type(' + (sameTagSiblings.indexOf(current) + 1) + ')';
+            segment += ':nth-of-type(' + siblingTypeIndex(current, parent) + ')';
           } else {
             segment += ':nth-of-type(1)';
           }
@@ -3841,7 +3883,10 @@ struct WebCanvasView: NSViewRepresentable {
       function sessionReferenceForElement(element) {
         if (!element) { return ''; }
         const existing = sessionReferenceByElement.get(element);
-        if (existing) { return existing; }
+        if (existing) {
+          sessionElementByReference.set(existing, element);
+          return existing;
+        }
         const locator = locatorForElement(element);
         sessionReferenceCounter += 1;
         const locatorHint = locator.selector || locator.domPath || String(sessionReferenceCounter);
@@ -3926,11 +3971,17 @@ struct WebCanvasView: NSViewRepresentable {
 
         function nodeWithID(id) {
           if (!id) { return null; }
+          ensureNodeCollectionContext();
+          const indexed = nodeCollectionContext.elementsByID.get(id);
+          if (indexed && indexed.isConnected && isInspectableElement(indexed) &&
+              selectionIDForElement(indexed) === id) {
+            return indexed;
+          }
           const sessionElement = sessionElementByReference.get(id);
           if (sessionElement && sessionElement.isConnected) { return sessionElement; }
-          return allInspectableNodes().find((element) => {
-            return selectionIDForElement(element) === id;
-          });
+          const found = allInspectableNodes().find((element) => selectionIDForElement(element) === id);
+          if (found) { nodeCollectionContext.elementsByID.set(id, found); }
+          return found;
         }
 
         function canScrollForSelection(element) {
@@ -4039,20 +4090,42 @@ struct WebCanvasView: NSViewRepresentable {
         }
 
         function isFrameElement(element) {
-          return !!element && elementSupportsCapability(element, 'receive-children');
+          return canReceiveChildren(element);
         }
 
         function shouldShowFrameGuides() {
           return activeTool === 'frame' || !!framePlacement || isFrameElement(selectedElement());
         }
 
-        function updateFrameGuideState() {
+        function clearFrameGuides() {
           frameGuideAnimations.forEach((animation) => animation.cancel());
           frameGuideAnimations.clear();
-          if (!shouldShowFrameGuides()) { return; }
+          if (nodeCollectionContext) { nodeCollectionContext.guideSelection = null; }
+        }
 
+        function updateFrameGuideState() {
+          if (!shouldShowFrameGuides()) {
+            clearFrameGuides();
+            return;
+          }
+
+          ensureNodeCollectionContext();
           const selected = new Set(selectedElements());
-          allEditableNodes().forEach((element) => {
+          const previous = nodeCollectionContext.guideSelection;
+          if (!previous) {
+            // The DOM changed, so previously eligible frames may no longer exist.
+            clearFrameGuides();
+          } else {
+            selected.forEach((element) => {
+              const animation = frameGuideAnimations.get(element);
+              if (animation) {
+                animation.cancel();
+                frameGuideAnimations.delete(element);
+              }
+            });
+          }
+          // With an unchanged DOM, only deselected frames need new guides.
+          (previous || allEditableNodes()).forEach((element) => {
             if (!isFrameElement(element) || selected.has(element) || typeof element.animate !== 'function') { return; }
             const animation = element.animate(
               [{ outline: '1px dashed rgba(29,155,240,.35)', outlineOffset: '-1px' }],
@@ -4060,6 +4133,7 @@ struct WebCanvasView: NSViewRepresentable {
             );
             frameGuideAnimations.set(element, animation);
           });
+          nodeCollectionContext.guideSelection = selected;
         }
 
         function framePlacementViewportRect(placement, event) {
@@ -4135,12 +4209,16 @@ struct WebCanvasView: NSViewRepresentable {
           window.webkit.messageHandlers.openGraphiteSelectionOverlay.postMessage(payload || {});
         }
 
-        function nodeDragPreviewPayload(drag) {
+        function nodeDragPreviewPayload(drag, selection) {
           const element = drag ? (drag.visualElement || drag.element) : null;
           if (!drag || !element || typeof element.getBoundingClientRect !== 'function') {
             return { active: false };
           }
-          const rect = element.getBoundingClientRect();
+          const frame = selection && element === drag.element &&
+            selection.nodes.find((node) => node.id === drag.selectedID);
+          const rect = frame
+            ? { left: frame.x, top: frame.y, width: frame.width, height: frame.height }
+            : element.getBoundingClientRect();
           if (!Number.isFinite(rect.left) || !Number.isFinite(rect.top) ||
               !Number.isFinite(rect.width) || !Number.isFinite(rect.height) ||
               rect.width <= 0 || rect.height <= 0) {
@@ -4163,10 +4241,6 @@ struct WebCanvasView: NSViewRepresentable {
             return;
           }
           window.webkit.messageHandlers.openGraphiteNodeDragPreview.postMessage(payload || { active: false });
-        }
-
-        function postNodeDragPreview(drag) {
-          postNodeDragPreviewPayload(nodeDragPreviewPayload(drag));
         }
 
         function clearNodeDragPreview() {
@@ -4195,6 +4269,9 @@ struct WebCanvasView: NSViewRepresentable {
           selectionOverlayFrame = null;
           lastSelectionOverlayUpdateTime = window.performance.now();
           const payload = selectionOverlayPayload();
+          if (activeDrag && activeDrag.didMove) {
+            postNodeDragPreviewPayload(nodeDragPreviewPayload(activeDrag, payload));
+          }
           if (!payload) {
             hideSelectionOverlay();
             return;
@@ -4393,6 +4470,7 @@ struct WebCanvasView: NSViewRepresentable {
 
         var staticFlowCollectionFrame = null;
         var currentStaticFlowHoverID = '';
+        var currentStaticFlowElement = null;
 
         function staticFlowSelector() {
           return [
@@ -4406,7 +4484,7 @@ struct WebCanvasView: NSViewRepresentable {
         }
 
         function staticFlowElements() {
-          return Array.from(new Set(Array.from(document.querySelectorAll(staticFlowSelector()))));
+          return Array.from(document.querySelectorAll(staticFlowSelector()));
         }
 
         function staticFlowTargetFor(element) {
@@ -4441,38 +4519,42 @@ struct WebCanvasView: NSViewRepresentable {
           return fallback || '';
         }
 
-        function staticFlowPayloadItems() {
-          return staticFlowElements().flatMap((element, index) => {
-            const target = staticFlowTargetFor(element);
-            if (!target) { return []; }
+        function staticFlowPayloadForElement(element, index) {
+          if (!element) { return null; }
+          const target = staticFlowTargetFor(element);
+          if (!target) { return null; }
 
-            const rect = element.getBoundingClientRect();
-            if (!Number.isFinite(rect.x) || !Number.isFinite(rect.y) || rect.width <= 0 || rect.height <= 0) {
-              return [];
-            }
-
-            const sourceNodeID = element.getAttribute('data-og-id') || element.id || '';
-            const fallbackID = 'static-flow-' + index + '-' + target.raw;
-            const id = (sourceNodeID || fallbackID) + ':' + target.raw;
-            return [{
-              element: element,
-              payload: {
-                id: id,
-                sourceNodeID: sourceNodeID,
-                sourceLabel: sourceLabelForStaticFlow(element, sourceNodeID),
-                targetHref: target.raw,
-                targetURL: target.resolved,
-                x: rect.x,
-                y: rect.y,
-                width: rect.width,
-                height: rect.height
-              }
-            }];
-          });
+          const sourceNodeID = element.getAttribute('data-og-id') || element.id || '';
+          if (!sourceNodeID && index === undefined) {
+            index = staticFlowElements().indexOf(element);
+            if (index < 0) { return null; }
+          }
+          const fallbackID = 'static-flow-' + index + '-' + target.raw;
+          const id = (sourceNodeID || fallbackID) + ':' + target.raw;
+          const rect = element.getBoundingClientRect();
+          if (!Number.isFinite(rect.x) || !Number.isFinite(rect.y) || rect.width <= 0 || rect.height <= 0) {
+            return null;
+          }
+          return {
+            id: id,
+            sourceNodeID: sourceNodeID,
+            sourceLabel: sourceLabelForStaticFlow(element, sourceNodeID),
+            targetHref: target.raw,
+            targetURL: target.resolved,
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height
+          };
         }
 
         function collectStaticFlowLinks() {
-          const links = staticFlowPayloadItems().map((item) => item.payload);
+          if (staticFlowCollectionFrame !== null) {
+            window.cancelAnimationFrame(staticFlowCollectionFrame);
+            staticFlowCollectionFrame = null;
+          }
+          currentStaticFlowElement = null;
+          const links = staticFlowElements().map(staticFlowPayloadForElement).filter(Boolean);
           if (currentStaticFlowHoverID && !links.some((link) => link.id === currentStaticFlowHoverID)) {
             postStaticFlowHover(null);
           }
@@ -4481,7 +4563,7 @@ struct WebCanvasView: NSViewRepresentable {
         }
 
         function scheduleStaticFlowLinkCollection() {
-          if (staticFlowCollectionFrame !== null) { return; }
+          if (!previewConfigured || staticFlowCollectionFrame !== null) { return; }
           staticFlowCollectionFrame = window.requestAnimationFrame(function() {
             staticFlowCollectionFrame = null;
             collectStaticFlowLinks();
@@ -4496,12 +4578,6 @@ struct WebCanvasView: NSViewRepresentable {
           return element ? element.closest(staticFlowSelector()) : null;
         }
 
-        function staticFlowPayloadForElement(element) {
-          if (!element) { return null; }
-          const item = staticFlowPayloadItems().find((candidate) => candidate.element === element);
-          return item ? item.payload : null;
-        }
-
         function postStaticFlowHover(payload) {
           const id = payload ? payload.id || '' : '';
           if (id === currentStaticFlowHoverID) { return; }
@@ -4513,13 +4589,41 @@ struct WebCanvasView: NSViewRepresentable {
         }
 
         function updateStaticFlowHoverFromTarget(target) {
-          const payload = staticFlowPayloadForElement(staticFlowElementFromTarget(target));
-          postStaticFlowHover(payload);
+          const element = staticFlowElementFromTarget(target);
+          if (element && element === currentStaticFlowElement && currentStaticFlowHoverID) {
+            const target = staticFlowTargetFor(element);
+            const sourceID = element.getAttribute('data-og-id') || element.id || '';
+            if (target && (sourceID ? currentStaticFlowHoverID === sourceID + ':' + target.raw
+                                    : currentStaticFlowHoverID.endsWith(':' + target.raw))) { return; }
+          }
+          currentStaticFlowElement = element;
+          postStaticFlowHover(staticFlowPayloadForElement(element));
+        }
+
+        // A synchronous edit can precede delivery of the MutationObserver callback.
+        const identityChanges = new MutationObserver(() => { nodeCollectionContext = null; });
+        const identityOptions = {
+          subtree: true, childList: true,
+          attributeFilter: ['id', 'class', 'data-og-id', 'data-og-internal-id']
+        };
+
+        function ensureNodeCollectionContext() {
+          if (!nodeCollectionContext || identityChanges.takeRecords().length) {
+            resetNodeCollectionContext();
+          }
         }
 
         function resetNodeCollectionContext() {
+          identityChanges.disconnect();
+          identityChanges.observe(document, identityOptions);
+          for (const [reference, element] of sessionElementByReference) {
+            if (!element.isConnected) { sessionElementByReference.delete(reference); }
+          }
           nodeCollectionContext = {
             authoredSourceElements: null,
+            selectors: null,
+            siblingPositions: new WeakMap(),
+            elementsByID: new Map(),
             computedStyles: new WeakMap(),
             locators: new WeakMap(),
             references: new WeakMap(),
@@ -4571,6 +4675,9 @@ struct WebCanvasView: NSViewRepresentable {
             locked: element.getAttribute('data-og-locked') === 'true',
             depth: depth(element)
           };
+          if (payload.id && !nodeCollectionContext.elementsByID.has(payload.id)) {
+            nodeCollectionContext.elementsByID.set(payload.id, element);
+          }
           if (!includesDetails) { return payload; }
 
           const computedStyle = computedStylePayload(element);
@@ -4586,6 +4693,27 @@ struct WebCanvasView: NSViewRepresentable {
           payload.renderingTargets = renderingTargets(element);
           payload.hidden = isHiddenByComputedStyle(element);
           return payload;
+        }
+
+        function configurePreview(interactive, localMedia) {
+          if (localMedia || !interactive) {
+            verifiedLocalMedia = new Map(Object.entries(localMedia || {}));
+          }
+          previewConfigured = true;
+          layerCollectionEnabled = interactive;
+          if (pendingNodeCollectionTimer) {
+            window.clearTimeout(pendingNodeCollectionTimer);
+            pendingNodeCollectionTimer = 0;
+          }
+          if (interactive) {
+            collectLayerNodes();
+          } else {
+            identityChanges.disconnect();
+            nodeCollectionContext = null;
+            window.OpenGraphiteComponentPlacementReferences?.render();
+            refreshFocusIsolation();
+          }
+          collectStaticFlowLinks();
         }
 
         function prepareNodeCollection() {
@@ -4628,9 +4756,10 @@ struct WebCanvasView: NSViewRepresentable {
         }
 
         function collectNodeDetails(id, existingMediaState) {
-          if (!nodeCollectionContext) { resetNodeCollectionContext(); }
           const element = nodeWithID(id);
           if (!element) { return null; }
+          // Styles can change independently of node identity (media, CSSOM, animations).
+          nodeCollectionContext.computedStyles = new WeakMap();
           const payload = nodePayloadForElement(
             element,
             existingMediaState || activeAuthoredMediaState(),
@@ -4698,15 +4827,17 @@ struct WebCanvasView: NSViewRepresentable {
 
         function selectNodes(ids, primaryID) {
           const requestedIDs = Array.isArray(ids) ? ids : [];
-          const normalizedIDs = requestedIDs
+          const normalizedIDs = Array.from(new Set(requestedIDs
             .map((id) => typeof id === 'string' ? id.trim() : '')
-            .filter((id, index, all) => id.length > 0 && all.indexOf(id) === index);
+            .filter(Boolean)));
           const primary = typeof primaryID === 'string' ? primaryID.trim() : '';
           if (editingTextElement && !normalizedIDs.includes(selectionIDForElement(editingTextElement))) {
             finishTextEditing(false, false);
           }
-          clearSelection();
-          if (normalizedIDs.length === 0) { return false; }
+          if (normalizedIDs.length === 0) {
+            clearSelection();
+            return false;
+          }
 
           const selected = [];
           normalizedIDs.forEach((id) => {
@@ -4714,7 +4845,10 @@ struct WebCanvasView: NSViewRepresentable {
             if (!element) { return; }
             selected.push({ id: id, element: element });
           });
-          if (selected.length === 0) { return false; }
+          if (selected.length === 0) {
+            clearSelection();
+            return false;
+          }
 
           currentSelectedIDs = new Set(selected.map((item) => item.id));
           const primarySelection = selected.find((item) => item.id === primary) || selected[selected.length - 1];
@@ -4999,7 +5133,7 @@ struct WebCanvasView: NSViewRepresentable {
             if (editElement !== element) {
               replaceTextContents(editElement, nextText);
             }
-            collectLayerNodes();
+            if (!managedPreview) { collectLayerNodes(); }
             notifyDocumentChange({
               operation: 'setTextContent',
               nodeID: selectedID,
@@ -5378,7 +5512,7 @@ struct WebCanvasView: NSViewRepresentable {
           const id = nextSelectionIDForClick(element);
           selectNode(id);
           notifySelection(id);
-          collectLayerNodes();
+          if (!managedPreview) { collectLayerNodes(); }
           return true;
         }
 
@@ -5928,12 +6062,13 @@ struct WebCanvasView: NSViewRepresentable {
               return null;
             }
           }
-          return entries.map((entry) => entry.element);
+          return entries;
         }
 
         function measuredDOMInsertionDirection(siblings, axis, allowReverse) {
-          const visualOrder = visualOrderForReorder(siblings, axis);
-          if (!visualOrder) { return ''; }
+          const entries = visualOrderForReorder(siblings, axis);
+          if (!entries) { return ''; }
+          const visualOrder = entries.map((entry) => entry.element);
           if (elementOrdersMatch(visualOrder, siblings)) { return 'forward'; }
           if (allowReverse && elementOrdersMatch(visualOrder, siblings.slice().reverse())) { return 'reverse'; }
           return '';
@@ -6076,19 +6211,18 @@ struct WebCanvasView: NSViewRepresentable {
 
         function animateReorderSiblings(parent, draggedElement, mutate) {
           const siblings = editableElementChildren(parent).filter((child) => child !== draggedElement);
-          const previousRects = new Map();
-          siblings.forEach((child) => {
+          const measurements = siblings.map((child) => {
             const visualChild = visualElementForDragElement(child);
-            previousRects.set(child, visualChild.getBoundingClientRect());
+            return { visualChild, previousRect: visualChild.getBoundingClientRect() };
           });
 
           mutate();
 
-          siblings.forEach((child) => {
-            const previousRect = previousRects.get(child);
-            if (!previousRect) { return; }
-            const visualChild = visualElementForDragElement(child);
-            const nextRect = visualChild.getBoundingClientRect();
+          // Read all new positions before starting any animations that invalidate layout.
+          measurements.forEach((entry) => {
+            entry.nextRect = entry.visualChild.getBoundingClientRect();
+          });
+          measurements.forEach(({visualChild, previousRect, nextRect}) => {
             const deltaX = previousRect.left - nextRect.left;
             const deltaY = previousRect.top - nextRect.top;
             if (Math.abs(deltaX) < 0.5 && Math.abs(deltaY) < 0.5) { return; }
@@ -6131,18 +6265,16 @@ struct WebCanvasView: NSViewRepresentable {
           };
           const dragCenter = reorderAxisValue(drag.axis, dragRect);
           for (const sibling of visualSiblings) {
-            const rect = visualElementForDragElement(sibling).getBoundingClientRect();
-            const siblingCenter = reorderAxisValue(drag.axis, rect);
-            if (dragCenter < siblingCenter) {
+            if (dragCenter < sibling.center) {
               return {
-                target: sibling,
+                target: sibling.element,
                 position: drag.domInsertionDirection === 'reverse' ? 'after' : 'before'
               };
             }
           }
 
           return {
-            target: visualSiblings[visualSiblings.length - 1],
+            target: visualSiblings[visualSiblings.length - 1].element,
             position: drag.domInsertionDirection === 'reverse' ? 'before' : 'after'
           };
         }
@@ -6160,21 +6292,16 @@ struct WebCanvasView: NSViewRepresentable {
             }
           });
           drag.didReorder = true;
+          return true;
         }
 
         function draggedBaseRect(drag) {
           const element = drag.visualElement || drag.element;
-          const deltaX = drag.deltaX || 0;
-          const deltaY = drag.deltaY || 0;
           if (drag.translationAnimation) {
             drag.translationAnimation.cancel();
             drag.translationAnimation = null;
           }
-          const rect = element.getBoundingClientRect();
-          if (deltaX !== 0 || deltaY !== 0) {
-            applyReorderDragTranslation(drag, deltaX, deltaY);
-          }
-          return rect;
+          return element.getBoundingClientRect();
         }
 
         function updateReorderDraggedElementPosition(drag, event) {
@@ -6184,34 +6311,18 @@ struct WebCanvasView: NSViewRepresentable {
           drag.baseRect = baseRect;
           drag.deltaX = nextX;
           drag.deltaY = nextY;
-          applyReorderDragTranslation(drag, nextX, nextY);
+          applyDragTranslation(drag, nextX, nextY);
           drag.didMove = true;
         }
 
         function updateReorderDrag(drag, event) {
           updateReorderDraggedElementPosition(drag, event);
-          applyReorderPlacement(drag, reorderPlacementForDrag(drag));
-          updateReorderDraggedElementPosition(drag, event);
-        }
-
-        function applyPositionDragTranslation(drag, deltaX, deltaY) {
-          if (!drag || !drag.element || typeof drag.element.animate !== 'function') { return false; }
-          const keyframes = [{ translate: pixelString(deltaX) + ' ' + pixelString(deltaY) }];
-          if (drag.translationAnimation && drag.translationAnimation.effect &&
-              typeof drag.translationAnimation.effect.setKeyframes === 'function') {
-            drag.translationAnimation.effect.setKeyframes(keyframes);
-            return true;
+          if (applyReorderPlacement(drag, reorderPlacementForDrag(drag))) {
+            updateReorderDraggedElementPosition(drag, event);
           }
-          drag.translationAnimation = drag.element.animate(
-            keyframes,
-            { duration: 1, fill: 'both', composite: 'add' }
-          );
-          drag.translationAnimation.pause();
-          drag.translationAnimation.currentTime = 0;
-          return true;
         }
 
-        function applyReorderDragTranslation(drag, deltaX, deltaY) {
+        function applyDragTranslation(drag, deltaX, deltaY) {
           const element = drag && (drag.visualElement || drag.element);
           if (!element || typeof element.animate !== 'function') { return false; }
           const keyframes = [{ translate: pixelString(deltaX) + ' ' + pixelString(deltaY) }];
@@ -6228,7 +6339,8 @@ struct WebCanvasView: NSViewRepresentable {
             { duration: 1, fill: 'both', composite: 'add' }
           );
           drag.translationAnimation.pause();
-          drag.translationAnimation.currentTime = 0;
+          // A single keyframe has offset 1. Hold that frame while new pointer values replace it.
+          drag.translationAnimation.currentTime = 1;
           return true;
         }
 
@@ -6237,7 +6349,7 @@ struct WebCanvasView: NSViewRepresentable {
           const deltaY = event.clientY - drag.startClientY;
           drag.deltaX = deltaX;
           drag.deltaY = deltaY;
-          applyPositionDragTranslation(drag, deltaX, deltaY);
+          applyDragTranslation(drag, deltaX, deltaY);
           drag.didMove = true;
         }
 
@@ -6414,7 +6526,6 @@ struct WebCanvasView: NSViewRepresentable {
             updateDraggedElementPosition(activeDrag, event);
           }
           scheduleSelectionOverlayUpdate();
-          postNodeDragPreview(activeDrag);
           event.preventDefault();
           event.stopPropagation();
           return true;
@@ -6438,13 +6549,8 @@ struct WebCanvasView: NSViewRepresentable {
           }
 
           cleanupActiveDragStyles(drag);
-          if (!edit) {
-            collectLayerNodes();
-            return;
-          }
-
-          collectLayerNodes();
-          notifyDocumentChange(edit);
+          if (!edit || !managedPreview) { collectLayerNodes(); }
+          if (edit) { notifyDocumentChange(edit); }
         }
 
         function finishActiveDrag(cancelled) {
@@ -6472,7 +6578,8 @@ struct WebCanvasView: NSViewRepresentable {
           drag.element.style.setProperty('left', pixelString(drag.startX + (drag.deltaX || 0)));
           drag.element.style.setProperty('top', pixelString(drag.startY + (drag.deltaY || 0)));
           cleanupActiveDragStyles(drag);
-          collectLayerNodes();
+          // The app reloads after a style edit, including conflicts. Do not publish a transient snapshot.
+          if (!managedPreview) { collectLayerNodes(); }
           notifyDocumentChange({
             operation: 'setCSSVariables',
             nodeID: drag.selectedID,
@@ -6614,8 +6721,7 @@ struct WebCanvasView: NSViewRepresentable {
             framePlacement.frame.remove();
           }
           framePlacement = null;
-          frameGuideAnimations.forEach((animation) => animation.cancel());
-          frameGuideAnimations.clear();
+          clearFrameGuides();
           if (window.OpenGraphiteFocusIsolation) {
             window.OpenGraphiteFocusIsolation.clear();
           }
@@ -6623,16 +6729,24 @@ struct WebCanvasView: NSViewRepresentable {
           clearSelectionOverlayUpdateTimer();
           clearNodeDragPreview();
           selectionOverlay = null;
+          if (selectionOverlayFrame !== null) { window.cancelAnimationFrame(selectionOverlayFrame); }
           selectionOverlayFrame = null;
           editingTextElement = null;
           editingOriginalText = '';
           editingPresentationState = null;
           const nextRoot = document.importNode(parsedDocument.documentElement, true);
           document.documentElement.replaceWith(nextRoot);
+          if (managedPreview) {
+            previewConfigured = false;
+            verifiedLocalMedia.clear();
+            layerCollectionEnabled = false;
+            window.clearTimeout(pendingNodeCollectionTimer);
+            pendingNodeCollectionTimer = 0;
+          }
           currentSelectedID = '';
           currentSelectedIDs = new Set();
           installEditorSelectionStyle();
-          collectLayerNodes();
+          if (layerCollectionEnabled) { collectLayerNodes(); }
 
           if (selectedID && nodeWithID(selectedID)) {
             selectNode(selectedID);
@@ -6642,7 +6756,7 @@ struct WebCanvasView: NSViewRepresentable {
           }
 
           postScrollState(emptyScrollState(false));
-          collectStaticFlowLinks();
+          if (previewConfigured) { collectStaticFlowLinks(); }
           return true;
         }
 
@@ -6895,16 +7009,17 @@ struct WebCanvasView: NSViewRepresentable {
             return { success: false, selectedID: selectedID };
           }
 
-          collectLayerNodes();
+          if (!managedPreview) { collectLayerNodes(); }
           if (selectedID) {
             selectNode(selectedID);
             notifySelection(selectedID);
           }
-          collectStaticFlowLinks();
+          if (!managedPreview) { collectStaticFlowLinks(); }
           return { success: true, selectedID: selectedID, edit: edit };
         }
 
         window.OpenGraphite = {
+          configurePreview: configurePreview,
           collectNodes: collectNodes,
           collectLayerNodes: collectLayerNodes,
           collectNodeDetails: collectNodeDetails,
@@ -7072,7 +7187,9 @@ struct WebCanvasView: NSViewRepresentable {
         }, true);
 
         document.addEventListener('mousemove', function(event) {
-          updateScrollStateAt(event.clientX, event.clientY);
+          if (!lastPointer || lastPointer.x !== event.clientX || lastPointer.y !== event.clientY) {
+            updateScrollStateAt(event.clientX, event.clientY);
+          }
           if (updateFramePlacement(event)) {
             return;
           }
@@ -7080,6 +7197,7 @@ struct WebCanvasView: NSViewRepresentable {
 
         document.addEventListener('mouseleave', function() {
           markPointerOutside();
+          currentStaticFlowElement = null;
           postStaticFlowHover(null);
         }, { capture: true });
 
@@ -7196,8 +7314,8 @@ struct WebCanvasView: NSViewRepresentable {
         }, true);
 
         document.addEventListener('opengraphite:components-ready', function() {
-          collectLayerNodes();
-          collectStaticFlowLinks();
+          if (!previewConfigured) { return; }
+          configurePreview(layerCollectionEnabled);
           if (currentSelectedID) {
             selectNode(currentSelectedID);
           }
@@ -7206,8 +7324,7 @@ struct WebCanvasView: NSViewRepresentable {
       installEditorSelectionStyle();
 
       setTimeout(function() {
-        collectLayerNodes();
-        collectStaticFlowLinks();
+        if (!managedPreview) { configurePreview(true); }
         postScrollState(emptyScrollState(false));
       }, 0);
     })();
