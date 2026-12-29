@@ -345,6 +345,8 @@ ARIA には標準の `role` を使用します。見た目の違いは class、�
 
 ## Reference And Slot Contract
 
+部品を使うページでは `<link rel="opengraphite-components" href="./_components/feature-card.html">` のように定義元のファイルを指定し、原稿表示用の `OpenGraphite.runtime.js` を読み込みます。アプリから挿入すると必要な参照が追加されます。`validate` は登録ページに限り、参照されたマスターを静的出力と同じ手順で展開して確認します。部品のキャンバス自体は静的出力の対象外で、自身の定義の見本も置けます。
+
 component master は Collection 内の source file に、hyphenを含む標準Custom Element hostとその直下の`<template>`として置きます。hostの`data-og-component`は`.ogp` component registryと`<og-instance>`を結ぶOpenGraphite固有の安定参照です。master判定は登録resource、hyphenated host、template ownershipから行い、種別attributeを要求しません。Pages側は`<og-instance data-og-component="...">`で参照し、子要素の標準`slot`属性でtemplate内の`<slot name="...">`へ内容を渡します。template内の相対`href` / `src`はpageではなくcomponent master source fileのURLを基準に解決し、HTTP runtime、`file://` Canvas preview、screenshotで同じstylesheetとassetを参照します。
 
 ```html
@@ -395,7 +397,9 @@ instance側のslot contentは`<span slot="title">...</span>`のように直接�
 </og-instance>
 ```
 
-標準`part`はshadow tree内部の公開styling hookです。page CSSは`feature-card::part(surface)`のように利用し、runtimeとstatic buildの両方でbrowserの`::part()` semanticsへ委ねます。runtimeはmaster templateをopen Shadow DOMへcloneし、static buildは同じtemplateへ`shadowrootmode="open"`、`shadowrootclonable`、`shadowrootserializable`を付けたDeclarative Shadow DOMを出力します。document orderで最大32段まで再帰展開し、循環参照は`component-expansion-cycle`として失敗します。再renderは既存展開を置換して増殖せず、serialize時はauthored`<og-instance>` sourceを復元します。
+標準`part`はshadow tree内部の公開styling hookです。page CSSは`feature-card::part(surface)`のように利用し、runtimeとstatic buildの両方でbrowserの`::part()` semanticsへ委ねます。runtimeはmaster templateをopen Shadow DOMへcloneし、static buildは同じtemplateへ`shadowrootmode="open"`、`shadowrootclonable`、`shadowrootserializable`を付けたDeclarative Shadow DOMを出力します。document orderで最大32段まで再帰展開し、循環参照は`component-expansion-cycle`として失敗します。循環はマスターの定義からたどれる依存関係で判定します。ページからスロットに渡した同じ部品は循環になりません。スロット経由でも、定義が直接または別の部品を介して自分自身を参照する場合は循環です。再renderは既存展開を置換して増殖せず、serialize時はauthored`<og-instance>` sourceを復元します。
+
+`og-instance` を展開するときは、インスタンス側の `id`、`class`、`lang`、`aria-*`、`data-*`、`hidden` などを生成ホストに反映します。空文字と未指定の属性を区別し、`style` はマスターの宣言の後ろに追加します。`data-og-id`、`data-og-internal-id`、`data-og-component` は展開時の識別に使うので、通常属性として上書きしません。静的出力では外側の `slot` もホストへ引き継ぎます。マスター内の相対 URL は配置先のページから参照できるように変換し、ページが上書きした相対 URL は維持します。
 
 ## Placement Contract
 
@@ -420,6 +424,8 @@ placement hostは要素名だけで判定できる`<og-placement>`として表�
 ```
 
 placement に `width` / `height` などの明示 override がない場合、表示フレームは参照先 component node の標準サイズ、companion CSS declaration、内容の自然な bounds に従います。placement に同名 CSS property を明示した場合は、その placement だけが参照先 root の標準サイズを上書きします。component master の `width` は component CSS の標準サイズであり、instance override は page CSS、placement override は component CSS の placement host rule に保存します。
+
+参照元の内部 ID は同じキャンバス内で一意にします。マスター全体のほか、マスターの `template` 内で編集できる見出しなどの要素も参照できます。見本には参照元と同じスコープのスタイルシートを読み込みます。見本を含む要素や見本の内側は参照できません。マスターを削除するときは、先に参照を外します。参照が切れる構造変更は保存前に拒否し、手動で壊れた参照は `validate` で診断できます。
 
 placement 単位の mock injection は HTML ではなく、`.ogp` の canvas `previewContext.placementMocks` へ保存します。HTML は component / placement が持つ構造、参照、標準サイズ、個別デザイン override を正本として持ち、`.ogp` は preview のためだけに注入する runtime parameter を持ちます。`placementMocks` の key は placement host の `data-og-internal-id` を第一候補、`data-og-id` を fallback として解決します。両方の key が存在するときは internal ID 側だけを使い、display ID 側の field を merge しません。
 
@@ -453,6 +459,8 @@ placement 単位の mock injection は HTML ではなく、`.ogp` の canvas `pr
 
 project runtime、App Canvas、CLI / MCP screenshot はこの一時 state を生成 clone にだけ適用し、component の authored `:host([variant~="preview"])`、`:host(.is-loading)` などの CSS と browser computed style に表示判断を委ねます。source master、placement host、serialized HTML は変更せず、static build にも `.ogp` preview state を出力しません。Sample project は `host.variant`、`host.class`、`host.aria-busy`、`host.aria-expanded` を使った code / preview / loading / collapsed の状態例を同期します。
 
+編集画面と撮影用ページでは、展開済みのマスターとその open Shadow DOM を配置ごとの Shadow DOM に複製します。複製はレイヤーや計測対象の正本ノードを増やしません。複製内の要素を選択した場合はマスター側の要素を編集します。最初の計測では Shadow DOM 内の画像やスタイルシートも読み込み待ちの対象です。
+
 ## Canvas Object Reference Contract
 
 Canvas Object Reference は `ogref:node` / `ogref:component-node` が指す任意階層 node を、Chapter / Collection キャンバス直下へ別 viewport として配置する `.ogp` 専用 metadata です。component placement と異なり、HTML 内に host node や clone を作らず、配置先 segment と参照元 segment が異なっていても構いません。
@@ -472,6 +480,8 @@ locale text の推奨正本は実装側の resource、標準構成では `public
 i18n 設定の正本は `.ogp` ではなく実装ファイルです。OpenGraphite は page HTML の `script` / `type="module"` script から辿れる範囲で `i18n.init({...})` を検出し、`lng`、`fallbackLng`、`backend.loadPath` を表示します。`backend.loadPath: "/locales/{{lng}}.json"` のような literal は editable resource path として扱い、`import.meta.env.VITE_I18N_LOAD_PATH` や関数式などの dynamic expression は external / read only として扱います。
 
 表示言語の一時指定を `selectedLanguage` に渡します。指定がないときは配置の見本データに従います。標準の `public/i18n.js` が文書の言語と訳文を解決し、DOM に反映します。言語ファイルの基準はスクリプトの所在です。プレビューでは設定から選択中の言語とフォールバックを求め、未参照の翻訳フォルダ全体は公開しません。
+
+公開ページで HTML の言語タグと翻訳ファイル名を分ける場合、`i18n.js` を読み込む script に `data-resource-locale` を指定できます。公開サイトの `site.js` は `?lang=eng` を開いたときに文書を `lang="en"` とし、翻訳を `eng.json` から読みます。プレビューではこの指定を無視し、編集対象の言語を維持します。
 
 言語別の書体はルートの `font-family` と同じ範囲の標準 `:lang(<BCP47>)` に保存します。プレビューでは表示用の文書の `lang` / `dir` を切り替え、選択したエンジンから適用後の `font-family` を読み取ります。
 

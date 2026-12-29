@@ -3,10 +3,17 @@ const tokenRulesByLanguage = {
     { className: "syntax-comment", expression: /#[^\n]*/y },
     { className: "syntax-string", expression: /'(?:[^']*)'|"(?:\\.|[^"\\])*"/y },
     { className: "syntax-option", expression: /--?[A-Za-z][A-Za-z0-9-]*/y },
-    { className: "syntax-command", expression: /(?:\.\/)?(?:Scripts\/ogkiln|Scripts\/build\.sh|Scripts\/quality_gate\.sh|script\/build_and_run\.sh)\b/y },
+    { className: "syntax-command", expression: /(?:\.\/)?(?:(?:Scripts\/)?ogkiln|Scripts\/build\.sh|Scripts\/quality_gate\.sh|script\/build_and_run\.sh)\b/y },
     { className: "syntax-keyword", expression: /\b(?:cd|git|clone|brew|install|node|true|false)\b/y },
     { className: "syntax-property", expression: /\$\{?[A-Za-z_][A-Za-z0-9_]*\}?/y },
     { className: "syntax-number", expression: /\b\d+(?:\.\d+)?(?:px|rem|s|ms)?\b/y }
+  ],
+  css: [
+    { className: "syntax-comment", expression: /\/\*[\s\S]*?\*\//y },
+    { className: "syntax-keyword", expression: /@[a-z-]+/iy },
+    { className: "syntax-property", expression: /[a-z-]+(?=\s*:)/iy },
+    { className: "syntax-number", expression: /-?\d+(?:\.\d+)?(?:px|rem|em|%)?/y },
+    { className: "syntax-punctuation", expression: /[{}():;]/y }
   ],
   json: [
     { className: "syntax-property", expression: /"(?:\\.|[^"\\])*"(?=\s*:)/y },

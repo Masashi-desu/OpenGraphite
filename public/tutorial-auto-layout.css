@@ -1,466 +1,79 @@
-/*
- * Page-local presentation baselines for the authored sample elements.
- * Semantic element names and exact authored IDs keep these rules out of unknown HTML.
- */
-:where(
-  [data-og-internal-id="tutlayactiona1"],
-  [data-og-internal-id="tutlayactiona2"],
-  [data-og-internal-id="tutlayactionb1"],
-  [data-og-internal-id="tutlayactionb2"],
-  carddot,
-  cardrow,
-  cardstack,
-  cardtext,
-  layoutcomparison,
-  layoutlesson,
-  lessonheading,
-  lessonhint,
-  lessonindex,
-  lessontitle,
-  metriccard,
-  metriclabel,
-  metricvalue,
-  minicard,
-  nestedcopy,
-  nesteddescription,
-  nestedlesson,
-  nestedtask,
-  nestedtitle,
-  productactions,
-  productbadge,
-  productcard,
-  productcopy,
-  productrow,
-  producttitle,
-  steplabel,
-  tutorialautolayout,
-  tutorialheader,
-  tutoriallead,
-  tutorialtitle
-) {
-  width: auto;
-  height: auto;
-  min-width: 0;
-  min-height: auto;
-  max-width: none;
-  flex: initial;
-  margin: 0;
-  padding: 0;
-  color: currentColor;
-  background: transparent;
-  border: 0 solid transparent;
-  border-radius: 0;
-  box-shadow: none;
-  transform-origin: center;
-  gap: 0;
-  align-items: stretch;
-  justify-content: flex-start;
-  box-sizing: border-box;
-  position: relative;
-}
-
-:where(
-  carddot,
-  cardrow,
-  cardstack,
-  layoutcomparison,
-  layoutlesson,
-  lessonheading,
-  metriccard,
-  minicard,
-  nestedcopy,
-  nestedlesson,
-  productactions,
-  productcard,
-  productrow,
-  tutorialautolayout,
-  tutorialheader
-):where(:not([hidden]), [hidden="until-found" i]) {
-  display: block;
-}
-
-:where(
-  cardtext,
-  lessonhint,
-  lessonindex,
-  lessontitle,
-  metriclabel,
-  metricvalue,
-  nesteddescription,
-  nestedtask,
-  nestedtitle,
-  productbadge,
-  productcopy,
-  producttitle,
-  steplabel,
-  tutoriallead,
-  tutorialtitle
-) {
-  font-family: inherit;
-  font-size: inherit;
-  font-weight: inherit;
-  line-height: 1.2;
-  letter-spacing: var(--font-letter-spacing-normal);
-  text-align: inherit;
-}
-
-:where(
-  cardtext,
-  lessonhint,
-  lessonindex,
-  lessontitle,
-  metriclabel,
-  metricvalue,
-  nesteddescription,
-  nestedtask,
-  nestedtitle,
-  productbadge,
-  productcopy,
-  producttitle,
-  steplabel,
-  tutoriallead,
-  tutorialtitle
-):where(:not([hidden]), [hidden="until-found" i]) {
-  display: block;
-}
-
-:where(
-  [data-og-internal-id="tutlayactiona1"],
-  [data-og-internal-id="tutlayactiona2"],
-  [data-og-internal-id="tutlayactionb1"],
-  [data-og-internal-id="tutlayactionb2"]
-) {
-  gap: var(--space-small);
-  min-height: var(--button-min-height);
-  padding: var(--button-padding-default);
-  border-radius: var(--button-radius-default);
-  border: 0;
-  background: color-mix(in srgb, currentColor var(--state-background-mix-subtle), transparent);
-  font-weight: var(--font-weight-button);
+:root { --progress: 16.6667%; }
+.panel header { display: flex; align-items: baseline; gap: 18px; }
+.stack, .row { display: flex; min-height: 180px; }
+.stack { flex-direction: column; gap: 12px; }
+.stack > div {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  font: inherit;
-  line-height: var(--line-height-tight);
-  text-decoration: none;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-:where(
-  [data-og-internal-id="tutlayactiona1"],
-  [data-og-internal-id="tutlayactiona2"],
-  [data-og-internal-id="tutlayactionb1"],
-  [data-og-internal-id="tutlayactionb2"]
-):where(:not([hidden]), [hidden="until-found" i]) {
-  display: inline-flex;
-}
-
-@media (max-width: 760px) {
-  :where(
-    [data-og-internal-id="tutlayactiona1"],
-    [data-og-internal-id="tutlayactiona2"],
-    [data-og-internal-id="tutlayactionb1"],
-    [data-og-internal-id="tutlayactionb2"]
-  ) {
-    width: 100%;
-  }
-}
-
-
-[data-og-internal-id="tutlayroot001"] {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-  padding: 48px;
-  gap: 32px;
-  background: #0a0d10;
-  color: #f4f7f8;
-  font-family: var(--font-family-ui);
-}
-
-[data-og-internal-id="tutlayroot001"]:lang(ja) {
-  font-family: var(--font-family-ja);
-}
-
-[data-og-internal-id="tutlayheader01"] {
-  display: flex;
-  flex-direction: column;
-  max-width: 860px;
-  gap: 12px;
-}
-
-[data-og-internal-id="tutlaystep002"],
-[data-og-internal-id="tutlayvindex02"],
-[data-og-internal-id="tutlayhindex02"],
-[data-og-internal-id="tutlaynindex02"],
-[data-og-internal-id="tutlaybadge002a"],
-[data-og-internal-id="tutlaybadge002b"] {
-  color: #b8f29a;
-  font-size: 12px;
-  font-weight: 760;
-  letter-spacing: 0.11em;
-}
-
-[data-og-internal-id="tutlaytitle002"] {
-  font-size: 46px;
-  font-weight: 820;
-  line-height: 1.06;
-  letter-spacing: -0.03em;
-}
-
-[data-og-internal-id="tutlaylead0002"] {
-  color: #b7c0c8;
-  font-size: 17px;
-  line-height: 1.7;
-}
-
-[data-og-internal-id="tutlaycompare2"] {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: 100%;
-  gap: 18px;
-  align-items: stretch;
-}
-
-[data-og-internal-id="tutlayvertical"],
-[data-og-internal-id="tutlayhorizont"] {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-height: 390px;
-  gap: 20px;
-  padding: 24px;
-  background: #12161a;
-  border: 1px solid #303941;
-  border-radius: 12px;
-}
-
-[data-og-internal-id="tutlayvhead002"],
-[data-og-internal-id="tutlayhhead002"] {
-  display: flex;
-  flex-direction: row;
-  gap: 10px;
-  align-items: center;
-}
-
-[data-og-internal-id="tutlayvtitle02"],
-[data-og-internal-id="tutlayhtitle02"] {
-  font-size: 21px;
-  font-weight: 760;
-}
-
-[data-og-internal-id="tutlayvstack02"] {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-[data-og-internal-id="tutlayvcard201"],
-[data-og-internal-id="tutlayvcard202"],
-[data-og-internal-id="tutlayvcard203"] {
-  display: flex;
-  flex-direction: row;
-  width: 100%;
-  gap: 12px;
-  padding: 16px;
-  align-items: center;
-  background: #192027;
-  border: 1px solid #34414b;
-  border-radius: 7px;
-}
-
-[data-og-internal-id="tutlayvdot0201"],
-[data-og-internal-id="tutlayvdot0202"],
-[data-og-internal-id="tutlayvdot0203"] {
-  width: 12px;
-  height: 12px;
-  min-width: 12px;
-  background: #b8f29a;
-  border-radius: 18px;
-}
-
-[data-og-internal-id="tutlayvtext201"],
-[data-og-internal-id="tutlayvtext202"],
-[data-og-internal-id="tutlayvtext203"] {
-  font-size: 14px;
-  font-weight: 650;
-}
-
-[data-og-internal-id="tutlayhrow0002"] {
-  display: flex;
-  flex-direction: row;
-  min-height: 190px;
-  gap: 12px;
-  align-items: stretch;
-}
-
-[data-og-internal-id="tutlaymetric21"],
-[data-og-internal-id="tutlaymetric22"],
-[data-og-internal-id="tutlaymetric23"] {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  gap: 10px;
-  padding: 18px 14px;
-  justify-content: center;
-  background: #1a2025;
-  border: 1px solid #364149;
-  border-radius: 7px;
-}
-
-[data-og-internal-id="tutlayvalue021"],
-[data-og-internal-id="tutlayvalue022"],
-[data-og-internal-id="tutlayvalue023"] {
-  color: #eafde1;
-  font-size: 22px;
-  font-weight: 820;
-  text-align: center;
-}
-
-[data-og-internal-id="tutlaylabel021"],
-[data-og-internal-id="tutlaylabel022"],
-[data-og-internal-id="tutlaylabel023"] {
-  color: #8d99a3;
-  font-size: 12px;
-  text-align: center;
-}
-
-[data-og-internal-id="tutlayvhint002"],
-[data-og-internal-id="tutlayhhint002"] {
-  margin: auto 0 0;
-  padding: 12px 14px;
-  color: #d4dbe0;
-  background: #0d1013;
-  border: 1px solid #283039;
-  border-radius: 6px;
-  font-size: 13px;
-}
-
-[data-og-internal-id="tutlaynested02"] {
-  display: grid;
-  grid-template-columns: minmax(220px, 0.7fr) minmax(0, 1.3fr);
-  width: 100%;
-  gap: 28px;
-  padding: 28px;
-  align-items: stretch;
-  background: #101418;
-  border: 1px solid #354039;
-  border-radius: 12px;
-  box-shadow: 0 20px 50px rgba(0,0,0,0.2);
-}
-
-[data-og-internal-id="tutlaynestcopy"] {
-  display: block;
-}
-
-[data-og-internal-id="tutlaynestcopy"] > * + * {
-  margin-top: 12px;
-}
-
-[data-og-internal-id="tutlayntitle02"] {
-  font-size: 26px;
-  font-weight: 820;
-  line-height: 1.2;
-}
-
-[data-og-internal-id="tutlayndesc002"] {
-  color: #acb5bd;
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-[data-og-internal-id="tutlayntask002"] {
-  padding: 12px 14px;
-  color: #dfffd0;
-  background: #152317;
-  border: 1px solid #375a36;
-  border-radius: 6px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-[data-og-internal-id="tutlayproducts2"] {
-  display: flex;
-  flex-direction: row;
-  flex: 1 1 auto;
   gap: 14px;
-  align-items: stretch;
+  padding: 10px 18px;
+  flex: 1;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-size: 15px;
 }
-
-[data-og-internal-id="tutlayproducta"],
-[data-og-internal-id="tutlayproductb"] {
+.marker { width: 12px; height: 12px; background: var(--paper); }
+.stack > div:nth-child(2) .marker { border-radius: 50%; }
+.stack > div:nth-child(3) .marker { rotate: 45deg; width: 10px; height: 10px; margin: 1px; }
+.row { flex-direction: row; gap: 12px; }
+.row > div {
   display: flex;
-  flex-direction: column;
   flex: 1 1 0;
-  min-height: 260px;
-  gap: 12px;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  padding: 14px 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 12px var(--mono);
+}
+.row strong { font: 600 44px/1.1 var(--font-family-ui); letter-spacing: -0.05em; }
+.products {
+  display: grid;
+  grid-template-columns: minmax(200px, 0.95fr) minmax(0, 1.6fr);
+  gap: 32px;
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+}
+.description { display: block; }
+.description h2 { margin: 6px 0; }
+.products p { font-size: 14px; margin-top: 8px; }
+.choices { display: flex; gap: 16px; }
+.choices article {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   padding: 20px;
-  background: #181d22;
-  border: 1px solid #364149;
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-radius: 8px;
 }
-
-[data-og-internal-id="tutlayprodtitlea"],
-[data-og-internal-id="tutlayprodtitleb"] {
-  font-size: 22px;
-  font-weight: 760;
+.choices h3 { margin-top: 12px; }
+.choices article > div { display: flex; gap: 8px; margin-top: auto; padding-top: 18px; }
+.choices a {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 10px;
+  text-decoration: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  font-size: 14px;
+  font-weight: 600;
 }
-
-[data-og-internal-id="tutlayprodcopya"],
-[data-og-internal-id="tutlayprodcopyb"] {
-  color: #aab4bd;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-[data-og-internal-id="tutlayactions2a"],
-[data-og-internal-id="tutlayactions2b"] {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  margin: auto 0 0;
-  gap: 8px;
-}
-
-[data-og-internal-id="tutlayactiona1"],
-[data-og-internal-id="tutlayactionb1"] {
-  flex: 1 1 auto;
-  min-height: 38px;
-  padding: 10px 14px;
-  color: #0b1009;
-  background: #b8f29a;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 720;
-}
-
-[data-og-internal-id="tutlayactiona2"],
-[data-og-internal-id="tutlayactionb2"] {
-  min-height: 38px;
-  padding: 10px 14px;
-  color: #d8dee3;
-  background: #20262c;
-  border: 1px solid #3b454e;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 650;
+.choices a:first-child { background: var(--paper); color: var(--ink); flex: 1; }
+.choices a:hover { text-decoration: underline; }
+@media (max-width: 960px) {
+  .products { gap: 18px; }
+  .choices article { padding: 14px; }
 }
 @media (max-width: 760px) {
-  [data-og-internal-id="tutlayvhead002"],
-  [data-og-internal-id="tutlayvcard201"],
-  [data-og-internal-id="tutlayvcard202"],
-  [data-og-internal-id="tutlayvcard203"],
-  [data-og-internal-id="tutlayhhead002"],
-  [data-og-internal-id="tutlayhrow0002"],
-  [data-og-internal-id="tutlayproducts2"],
-  [data-og-internal-id="tutlayactions2a"],
-  [data-og-internal-id="tutlayactions2b"] {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  [data-og-internal-id="tutlaycompare2"],
-  [data-og-internal-id="tutlaynested02"] {
-    grid-template-columns: 1fr;
-  }
+  .row { flex-direction: column; }
+  .row > div { flex-direction: row; justify-content: space-between; padding: 12px 20px; }
+  .row strong { font-size: 28px; }
+  .products { grid-template-columns: 1fr; }
+  .choices { flex-direction: column; }
 }

@@ -26,6 +26,7 @@
 
 | 変更対象 | 同期先 |
 | --- | --- |
+| 教材への入口 | OpenGraphite のホームで「チュートリアル」を開き、Pages または Components の Tutorials を選びます。公開サイトには教材一覧、教材へのリンク、教材本体、専用資源を含めません |
 | Pages の操作・Canvasワークフロー | `public/tutorial-*.html`、同名 companion CSS、Sample `.ogp` の `Tutorials` Chapter |
 | Components、master、slot、placement | `public/_components/tutorial-components-*.html`、同名 companion CSS、Sample `.ogp` の `Tutorials` Collection |
 | 付箋・手書き | 教材HTML/CSSに説明を置き、実物例は `chapters[].annotations[]` または `collections[].annotations[]` |
@@ -44,7 +45,7 @@ HTML、CSS、component master、annotation、Guide、preview metadataの責務�
 2. 既存教材の更新または新規教材の追加を選びます。似た教材を重複して増やしません。
 3. 教材の手順、文言、状態、保存先、制約を実装後の挙動へ合わせます。
 4. 必要なHTML、同名CSS、component master、annotation、Guide、preview metadataを責務別の正本へ保存します。
-5. `SampleProject/OpenGraphiteSample.ogp` の `Tutorials` Chapter / Collectionへ教材を登録・配置します。
+5. `SampleProject/OpenGraphiteSample.ogp` の `Tutorials` Chapter / Collectionへ教材を登録・配置します。教材の名称、順序、移動先が変わる場合は、前後の教材へのリンクも更新します。
 6. 変更した教材をOpenGraphiteまたは非侵襲スクリーンショットで確認し、操作対象、文字切れ、重なり、annotation位置を確認します。
 7. `./Scripts/validate_tutorial_sync.sh` と `./Scripts/quality_gate.sh` を完走します。描画を変更した場合は `python3 -B Scripts/verify_previews.py --engine system` で標準表示を検査します。両パックを導入した試験環境では `--engine` を省略して 12 教材を各 2 幅、3 方式で確認します。Windows 版は [現地試験の手順](../../Windows/README.md) に従います。
 
@@ -52,6 +53,7 @@ HTML、CSS、component master、annotation、Guide、preview metadataの責務�
 
 - 新機能または変更後のワークフローを、対応教材だけで再現できます。
 - 古い名称、導線、制約、保存先、表示結果が教材に残っていません。
+- `Scripts/verify_workspace.py` でサンプル全体と公開用の出力それぞれのリンク、フラグメント、日英の翻訳キーを検査できます。`npm run pages` は公開用の 3 ページと必要な資源だけを配信します。教材 01、02、05、06 の比較用の見本は、一時コピーで実際に編集して、意図した範囲だけが変わることも検査します。
 - 教材HTMLと同名CSS、Sample `.ogp` 登録、必要なannotation / Guide / mockが揃っています。
 - 公開HTML / CSSへeditor-only metadataを混ぜていません。
 - チュートリアルを更新しなかった場合は、利用者が観察できる変更ではないことと、確認した既存教材を説明できます。

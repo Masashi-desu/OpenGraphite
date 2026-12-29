@@ -43,6 +43,8 @@
   const schedule = callback => document.hidden ? setTimeout(callback, 12) : requestAnimationFrame(callback);
   const frame = () => new Promise(schedule);
   const authored = new WeakMap();
+  const placementSources = new WeakMap();
+  let placementCopies = new WeakMap();
   function authoredPath(el) {
     // A declarative template may be cloned into an open shadow root after
     // DOMContentLoaded. Resolve its path on first inspection as well.
@@ -58,6 +60,26 @@
   const displayName = el => el?.getAttribute("data-og-id") || runtime()?.hostIDFor(el) || "";
   const visual = el => runtime()?.generatedRootFor(el) || el;
   const timeout = ms => new Promise(resolve => setTimeout(resolve, ms));
+  // document.images and document.styleSheets exclude resources inside a
+  // component's shadow tree, even when they affect the first measured frame.
+  async function waitForLayoutResources() {
+    const pending = [];
+    function collect(root) {
+      for (const el of root.querySelectorAll("*")) {
+        if (el.shadowRoot) collect(el.shadowRoot);
+        if (el instanceof HTMLImageElement && el.loading !== "lazy") pending.push(el.decode());
+        if (el instanceof HTMLLinkElement && el.relList.contains("stylesheet") && !el.disabled && !el.sheet) {
+          pending.push(new Promise(resolve => {
+            el.addEventListener("load", resolve, { once: true });
+            el.addEventListener("error", resolve, { once: true });
+          }));
+        }
+      }
+    }
+    collect(document);
+    await Promise.allSettled(pending);
+    await document.fonts.ready;
+  }
   const measuredStyles = ("display position visibility opacity z-index overflow overflow-x overflow-y " +
     "width height min-width min-height max-width max-height box-sizing left top right bottom inset " +
     "margin margin-top margin-left margin-right margin-bottom padding padding-top padding-bottom padding-left padding-right " +
@@ -72,6 +94,7 @@
   // Generated nodes represent their source placement. In a component master the
   // shadow contents correspond to the template, so that its own layers remain selectable.
   function source(element) {
+    element = placementSources.get(element) || element;
     const rt = runtime();
     const visited = new Set();
     while (rt?.isGenerated(element)) {
@@ -284,10 +307,12 @@
     for (const change of changes || []) {
       const [source] = targets([change.key]);
       if (!source) continue;
-      const el = visual(source);
-      const original = el.getAttribute("style");
-      preview.push(() => original === null ? el.removeAttribute("style") : el.setAttribute("style", original));
-      el.style.setProperty(change.property, change.value, "important");
+      const master = visual(source);
+      for (const el of [master, ...(placementCopies.get(master) || [])]) {
+        const original = el.getAttribute("style");
+        preview.push(() => original === null ? el.removeAttribute("style") : el.setAttribute("style", original));
+        el.style.setProperty(change.property, change.value, "important");
+      }
     }
   }
   let scheduled = false;
@@ -340,6 +365,65 @@
 
   let componentsReady;
   const components = new Promise(resolve => { componentsReady = resolve; });
+  function previewFields(host) {
+    const id = marker(host);
+    const key = id && Object.hasOwn(placementMocks, id) ? id : displayName(host);
+    return { ...fields, ...(key && Object.hasOwn(placementMocks, key) ? placementMocks[key] : {}) };
+  }
+
+  // The live master already contains the expanded templates and resolved URLs.
+  // cloneNode alone loses open shadow trees. Map hits back to the original
+  // elements, keeping just one set of editable nodes in the measurements.
+  function copyForPlacement(node) {
+    const copy = node.cloneNode(false);
+    if (node.nodeType !== Node.ELEMENT_NODE) return copy;
+    placementSources.set(copy, node);
+    if (!placementCopies.has(node)) placementCopies.set(node, []);
+    placementCopies.get(node).push(copy);
+    const copyChildren = (from, to) => {
+      for (const child of from.childNodes) {
+        if (child.localName !== "script" && child.localName !== "template") {
+          to.append(copyForPlacement(child));
+        }
+      }
+    };
+    copyChildren(node, copy);
+    if (node.shadowRoot) {
+      const shadow = copy.shadowRoot || copy.attachShadow({ mode: "open" });
+      shadow.replaceChildren();
+      copyChildren(node.shadowRoot, shadow);
+    }
+    return copy;
+  }
+  function renderPlacements() {
+    if (!config.component) return;
+    placementCopies = new WeakMap();
+    const placements = document.querySelectorAll("og-placement");
+    if (!placements.length) return;
+    const origins = new Map();
+    // Use the same source nodes as the inspector, including the editable
+    // contents of a master's open shadow tree. Never index generated copies.
+    for (const element of elements()) {
+      if (!element.hasAttribute("data-og-internal-id") || source(element) !== element) continue;
+      const id = marker(element);
+      if (id) origins.set(id, origins.has(id) ? null : element);
+    }
+    for (const host of placements) {
+      const origin = origins.get(host.getAttribute("data-og-source-node-internal-id"));
+      if (host.getAttribute("data-og-source-component-internal-id") !== card ||
+          !origin || origin.contains(host) || origin.closest("og-placement") || origin.querySelector("og-placement")) {
+        warn(displayName(host) + " 同じコンポーネント内の参照先を確認してください。");
+        continue;
+      }
+      // A private, non-clonable shadow root keeps copies out of serialization,
+      // document selectors and the source ID namespace.
+      const shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
+      const styles = origin.getRootNode().querySelectorAll('style,link[rel~="stylesheet"]');
+      const copy = copyForPlacement(origin);
+      runtime()?.applyPreviewState(copy, previewFields(host));
+      shadow.replaceChildren(...Array.from(styles, style => style.cloneNode(true)), copy);
+    }
+  }
   document.addEventListener("opengraphite:components-ready", () => {
     for (const host of document.querySelectorAll("og-instance")) {
       const rendered = visual(host);
@@ -347,9 +431,9 @@
         if (runtime()?.componentError(host)) warn(displayName(host) + " " + runtime().componentError(host));
         continue;
       }
-      const local = placementMocks[marker(host)] || placementMocks[displayName(host)] || {};
-      runtime()?.applyPreviewState(rendered, { ...fields, ...local });
+      runtime()?.applyPreviewState(rendered, previewFields(host));
     }
+    renderPlacements();
     componentsReady();
     update();
   });
@@ -361,10 +445,10 @@
   document.addEventListener("DOMContentLoaded", async () => {
     if (config.locator) document.querySelectorAll("[" + config.locator + "]").forEach(authoredPath);
     if (runtime()) await Promise.race([components, timeout(2500)]);
+    else renderPlacements();
     const translations = window.OpenGraphiteI18n?.ready;
     if (translations) await Promise.race([translations, timeout(1800)]);
-    await Promise.race([Promise.allSettled([document.fonts.ready,
-      ...Array.from(document.images).filter(img => img.loading !== "lazy").map(img => img.decode())]), timeout(1800)]);
+    await Promise.race([waitForLayoutResources(), timeout(1800)]);
     if (target) {
       focus(target);
       const [node] = targets([target]);

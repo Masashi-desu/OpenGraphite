@@ -3,75 +3,64 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tutorial 09 — Rulers &amp; Guides</title>
-    <link rel="icon" href="data:,">
+    <title>09　ガイドで位置を揃える | OpenGraphite Pages</title>
+    <link rel="icon" href="./assets/OpenGraphite.png">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
+    <link rel="stylesheet" href="./assets/lesson-layout.css">
     <link rel="stylesheet" href="./tutorial-guides.css">
+    <link rel="stylesheet" href="./assets/scrollbars.css">
+    <script src="./assets/scrollbars.js" defer></script>
   </head>
   <body>
-    <TutorialGuides data-og-id="tutorial-guides" data-og-internal-id="tutgdroot009">
-      <TutorialHeader data-og-id="tutorial-header" data-og-internal-id="tutgdheader09">
-        <StepLabel data-og-id="step-label" data-og-internal-id="tutgdstep009">PAGES TUTORIAL · 09</StepLabel>
-        <TutorialTitle data-og-id="tutorial-title" data-og-internal-id="tutgdtitle009">RulerとGuideで位置を揃える</TutorialTitle>
-        <TutorialLead data-og-id="tutorial-lead" data-og-internal-id="tutgdlead0009">ガイドの位置は .ogp に保存されます。「設定」の「キャンバスの表示」でガイドを隠すと、ルーラーからの追加も止まります。再び表示すると、同じ位置に戻ります。</TutorialLead>
-      </TutorialHeader>
+    <main id="top" class="lesson" data-og-id="tutorial-guides" data-og-internal-id="tutgdroot009">
+      <header class="intro" data-og-id="tutorial-header" data-og-internal-id="tutgdheader09">
+        <div class="masthead">
+          <a class="brand" href="./index.html">OpenGraphite</a>
+          <span class="index" data-og-id="step-label" data-og-internal-id="tutgdstep009">PAGES　09 / 12</span>
+        </div>
+        <h1 data-og-id="tutorial-title" data-og-internal-id="tutgdtitle009">ガイドで位置を揃える</h1>
+        <p class="lead" data-og-id="tutorial-lead" data-og-internal-id="tutgdlead0009">アプリの「設定」から「キャンバスの表示」を開き、ルーラーとガイドを表示します。カードの端にガイドを合わせてみましょう。</p>
+      </header>
 
-      <GuideWorkspace data-og-id="guide-workspace" data-og-internal-id="tutgdworkspace">
-        <CanvasDiagram data-og-id="canvas-diagram" data-og-internal-id="tutgddiagram9">
-          <TopRuler data-og-id="top-ruler" data-og-internal-id="tutgdtopruler"></TopRuler>
-          <LeftRuler data-og-id="left-ruler" data-og-internal-id="tutgdleftruler"></LeftRuler>
-          <VerticalGuide data-og-id="vertical-guide" data-og-internal-id="tutgdvertguide"></VerticalGuide>
-          <HorizontalGuide data-og-id="horizontal-guide" data-og-internal-id="tutgdhorizguide"></HorizontalGuide>
-          <GuideMarker data-og-id="guide-marker" data-og-internal-id="tutgdmarker009"></GuideMarker>
-          <AlignCard data-og-id="align-card-a" data-og-internal-id="tutgdcarda009">
-            <CardIndex data-og-id="align-card-index-a" data-og-internal-id="tutgdcardaidx">CARD A</CardIndex>
-            <CardLine data-og-id="align-card-line-a" data-og-internal-id="tutgdcardaline"></CardLine>
-          </AlignCard>
-          <AlignCard data-og-id="align-card-b" data-og-internal-id="tutgdcardb009">
-            <CardIndex data-og-id="align-card-index-b" data-og-internal-id="tutgdcardbidx">CARD B</CardIndex>
-            <CardLine data-og-id="align-card-line-b" data-og-internal-id="tutgdcardbline"></CardLine>
-          </AlignCard>
-          <DiagramCaption data-og-id="diagram-caption" data-og-internal-id="tutgdcaption09">紫の線と三角マーカーが実際のガイドです</DiagramCaption>
-        </CanvasDiagram>
+      <section class="guide" data-og-id="guide-workspace" data-og-internal-id="tutgdworkspace">
+        <div class="board" data-og-id="canvas-diagram" data-og-internal-id="tutgddiagram9">
+          <article class="sheet" data-og-id="align-card-a" data-og-internal-id="tutgdcarda009">
+            <span class="label" data-og-id="align-card-index-a" data-og-internal-id="tutgdcardaidx">01　/　CARD A</span>
+            <h2>左上の角</h2>
+            <p data-og-id="align-card-line-a" data-og-internal-id="tutgdcardaline">2 本のガイドが交わる場所を確認します。</p>
+          </article>
+          <article class="sheet" data-og-id="align-card-b" data-og-internal-id="tutgdcardb009">
+            <span class="label" data-og-id="align-card-index-b" data-og-internal-id="tutgdcardbidx">02　/　CARD B</span>
+            <h2>右下の角</h2>
+            <p data-og-id="align-card-line-b" data-og-internal-id="tutgdcardbline">ガイドをこちらに移してみましょう。</p>
+          </article>
+        </div>
+        <p class="note" data-og-id="diagram-caption" data-og-internal-id="tutgdcaption09">ガイドはアプリで表示されます。非表示にしても、もう一度表示すると同じ位置に戻ります。</p>
+      </section>
+      <ol class="trio steps" data-og-id="guide-steps" data-og-internal-id="tutgdsteps009">
+        <li data-og-id="guide-step-1" data-og-internal-id="tutgdstepcard1">
+          <h3 data-og-id="guide-step-title-1" data-og-internal-id="tutgdsteptit01">定規から引く</h3>
+          <p data-og-id="guide-step-text-1" data-og-internal-id="tutgdsteptxt01">上の定規から下へドラッグすると縦線、左の定規から右へドラッグすると横線が引けます。</p>
+        </li>
+        <li data-og-id="guide-step-2" data-og-internal-id="tutgdstepcard2">
+          <h3 data-og-id="guide-step-title-2" data-og-internal-id="tutgdsteptit02">位置を数値で合わせる</h3>
+          <p data-og-id="guide-step-text-2" data-og-internal-id="tutgdsteptxt02">線を右クリックして「位置を変更…」を選びます。<code>x</code> と <code>y</code> はキャンバス全体を基準にした座標です。</p>
+        </li>
+        <li data-og-id="guide-step-3" data-og-internal-id="tutgdstepcard3">
+          <h3 data-og-id="guide-step-title-3" data-og-internal-id="tutgdsteptit03">削除して元に戻す</h3>
+          <p data-og-id="guide-step-text-3" data-og-internal-id="tutgdsteptxt03">線を元の定規に戻すか、右クリックから「ガイドを削除」を選びます。「取り消す」で復元しましょう。</p>
+        </li>
+      </ol>
+      <aside class="task" data-og-id="try-panel" data-og-internal-id="tutgdtrypanel9">
+        <strong data-og-id="try-label" data-og-internal-id="tutgdtrylabel9">確認</strong>
+        <p data-og-id="try-text" data-og-internal-id="tutgdtrytext09">ガイドの位置は <code>.ogp</code> に保存されます。ガイドを動かしても、このページの HTML と CSS は変わりません。</p>
+      </aside>
 
-        <GuideSteps data-og-id="guide-steps" data-og-internal-id="tutgdsteps009">
-          <StepCard data-og-id="guide-step-1" data-og-internal-id="tutgdstepcard1">
-            <StepIndex data-og-id="guide-step-index-1" data-og-internal-id="tutgdstepidx01">01 · CREATE</StepIndex>
-            <StepTitle data-og-id="guide-step-title-1" data-og-internal-id="tutgdsteptit01">Rulerからドラッグ</StepTitle>
-            <StepText data-og-id="guide-step-text-1" data-og-internal-id="tutgdsteptxt01">上の定規から垂直ガイド、左から水平ガイドを引きます。定規の右クリックでも追加できます。</StepText>
-          </StepCard>
-          <StepCard data-og-id="guide-step-2" data-og-internal-id="tutgdstepcard2">
-            <StepIndex data-og-id="guide-step-index-2" data-og-internal-id="tutgdstepidx02">02 · ADJUST</StepIndex>
-            <StepTitle data-og-id="guide-step-title-2" data-og-internal-id="tutgdsteptit02">ドラッグまたは数値入力</StepTitle>
-            <StepText data-og-id="guide-step-text-2" data-og-internal-id="tutgdsteptxt02">線や三角をドラッグするか、右クリックして「位置を変更…」で座標を入力します。</StepText>
-          </StepCard>
-          <StepCard data-og-id="guide-step-3" data-og-internal-id="tutgdstepcard3">
-            <StepIndex data-og-id="guide-step-index-3" data-og-internal-id="tutgdstepidx03">03 · REMOVE</StepIndex>
-            <StepTitle data-og-id="guide-step-title-3" data-og-internal-id="tutgdsteptit03">Rulerへ戻す</StepTitle>
-            <StepText data-og-id="guide-step-text-3" data-og-internal-id="tutgdsteptxt03">元の定規に戻すか、右クリックして「ガイドを削除」を選びます。「取り消す」で元に戻せます。</StepText>
-          </StepCard>
-        </GuideSteps>
-      </GuideWorkspace>
-
-      <SettingsStrip data-og-id="settings-strip" data-og-internal-id="tutgdsettings9">
-        <SettingChip data-og-id="ruler-setting" data-og-internal-id="tutgdrulerchip">
-          <SettingDot data-og-id="ruler-setting-dot" data-og-internal-id="tutgdrulerdot0"></SettingDot>
-          <SettingText data-og-id="ruler-setting-text" data-og-internal-id="tutgdrulertxt0">Ruler · local display</SettingText>
-        </SettingChip>
-        <SettingChip data-og-id="guide-setting" data-og-internal-id="tutgdguidechip">
-          <SettingDot data-og-id="guide-setting-dot" data-og-internal-id="tutgdguidedot0"></SettingDot>
-          <SettingText data-og-id="guide-setting-text" data-og-internal-id="tutgdguidetxt0">Guide · .ogp position</SettingText>
-        </SettingChip>
-        <SettingChip data-og-id="grid-setting" data-og-internal-id="tutgdgridchip0">
-          <SettingDot data-og-id="grid-setting-dot" data-og-internal-id="tutgdgriddot00"></SettingDot>
-          <SettingText data-og-id="grid-setting-text" data-og-internal-id="tutgdgridtext00">Grid · local display</SettingText>
-        </SettingChip>
-      </SettingsStrip>
-
-      <TryPanel data-og-id="try-panel" data-og-internal-id="tutgdtrypanel9">
-        <TryLabel data-og-id="try-label" data-og-internal-id="tutgdtrylabel9">TRY IT</TryLabel>
-        <TryText data-og-id="try-text" data-og-internal-id="tutgdtrytext09">このページを横切る実物のGuideを1本移動し、もう1本追加して交点を作る</TryText>
-      </TryPanel>
-    </TutorialGuides>
+      <nav class="pager" aria-label="教材の移動">
+        <a class="previous" href="tutorial-sticky-notes.html">08<span>付箋で意見を残す</span></a>
+        <a class="contents" href="#top">先頭へ戻る</a>
+        <a class="next" href="tutorial-stylus-ink.html">10<span>ペンで書き込む</span></a>
+      </nav>
+    </main>
   </body>
 </html>

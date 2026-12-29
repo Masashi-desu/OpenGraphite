@@ -3,62 +3,72 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tutorial 03 — Absolute Layout & Drag</title>
-    <link rel="icon" href="data:,">
+    <title>03　座標を指定して重ねる | OpenGraphite Pages</title>
+    <link rel="icon" href="./assets/OpenGraphite.png">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
+    <link rel="stylesheet" href="./assets/lesson-layout.css">
     <link rel="stylesheet" href="./tutorial-absolute-layout.css">
+    <link rel="stylesheet" href="./assets/scrollbars.css">
+    <script src="./assets/scrollbars.js" defer></script>
   </head>
   <body>
-    <TutorialAbsolute data-og-id="tutorial-absolute" data-og-internal-id="tutabsroot003">
-      <TutorialHeader data-og-id="tutorial-header" data-og-internal-id="tutabsheader03">
-        <StepLabel data-og-id="step-label" data-og-internal-id="tutabsstep003">PAGES TUTORIAL · 03</StepLabel>
-        <TutorialTitle data-og-id="tutorial-title" data-og-internal-id="tutabstitle03">Absolute で自由配置する</TutorialTitle>
-        <TutorialLead data-og-id="tutorial-lead" data-og-internal-id="tutabslead003">親の左上を基準に、子要素を X / Y 座標で配置します。重なり順は z-index で指定できます。</TutorialLead>
-      </TutorialHeader>
+    <main id="top" class="lesson" data-og-id="tutorial-absolute" data-og-internal-id="tutabsroot003">
+      <header class="intro" data-og-id="tutorial-header" data-og-internal-id="tutabsheader03">
+        <div class="masthead">
+          <a class="brand" href="./index.html">OpenGraphite</a>
+          <span class="index" data-og-id="step-label" data-og-internal-id="tutabsstep003">PAGES　03 / 12</span>
+        </div>
+        <h1 data-og-id="tutorial-title" data-og-internal-id="tutabstitle03">座標を指定して重ねる</h1>
+        <p class="lead" data-og-id="tutorial-lead" data-og-internal-id="tutabslead003">この方眼は 1 マス 32px。親の左上を原点に、カードを動かして位置と重なり順の関係を確かめます。</p>
+      </header>
 
-      <Workspace data-og-id="absolute-workspace" data-og-internal-id="tutabsworkspace">
-        <ControlRail data-og-id="control-rail" data-og-internal-id="tutabsrail003">
-          <RailTitle data-og-id="rail-title" data-og-internal-id="tutabsrailtitle">選択して確認</RailTitle>
-          <ControlItem data-og-id="control-position" data-og-internal-id="tutabsctrlpos">
-            <ControlLabel data-og-id="control-position-label" data-og-internal-id="tutabsposlabel">POSITION</ControlLabel>
-            <ControlValue data-og-id="control-position-value" data-og-internal-id="tutabsposvalue">left / top</ControlValue>
-          </ControlItem>
-          <ControlItem data-og-id="control-size" data-og-internal-id="tutabsctrlsize">
-            <ControlLabel data-og-id="control-size-label" data-og-internal-id="tutabssizelabel">SIZE</ControlLabel>
-            <ControlValue data-og-id="control-size-value" data-og-internal-id="tutabssizevalue">width / height</ControlValue>
-          </ControlItem>
-          <ControlItem data-og-id="control-layer" data-og-internal-id="tutabsctrllayer">
-            <ControlLabel data-og-id="control-layer-label" data-og-internal-id="tutabslayerlbl">LAYER</ControlLabel>
-            <ControlValue data-og-id="control-layer-value" data-og-internal-id="tutabslayerval">z-index</ControlValue>
-          </ControlItem>
-          <RailNote data-og-id="rail-note" data-og-internal-id="tutabsrailnote">移動中はカードと選択枠が一緒に動きます。ボタンを離すと、最後の位置が left と top に保存されます。</RailNote>
-        </ControlRail>
+      <section class="position-demo" data-og-id="absolute-workspace" data-og-internal-id="tutabsworkspace">
+        <section class="stage" aria-label="重なりと座標の練習" data-og-id="absolute-stage" data-og-internal-id="tutabsstage003">
+          <div class="grid" data-og-id="stage-grid" data-og-internal-id="tutabsgrid003"></div>
+          <span class="label origin-label" data-og-id="stage-label" data-og-internal-id="tutabsstagelbl">0, 0　/　32 PX GRID</span>
+          <div class="disc" data-og-id="accent-circle" data-og-internal-id="tutabscircle03"></div>
+          <article class="floating" data-og-id="floating-card" data-og-internal-id="tutabsfloatcard">
+            <span class="label" data-og-id="floating-index" data-og-internal-id="tutabsfloatidx">01　/　Z 2</span>
+            <h2 data-og-id="floating-title" data-og-internal-id="tutabsfloattitle">右へ 1 マス</h2>
+            <p data-og-id="floating-text" data-og-internal-id="tutabsfloattext">左 88px、上 120px から、余白をつかんで右に 32px 動かします。</p>
+          </article>
+          <div class="coords" data-og-id="coordinate-badge" data-og-internal-id="tutabscoord003">
+            <span data-og-id="coordinate-x" data-og-internal-id="tutabscoordx03">START　X 88</span>
+            <span data-og-id="coordinate-y" data-og-internal-id="tutabscoordy03">Y 120</span>
+          </div>
+          <div class="overlay" data-og-id="overlay-card" data-og-internal-id="tutabsoverlay03">
+            <span class="label" data-og-id="overlay-label" data-og-internal-id="tutabsoverlabel">02　/　Z 3</span>
+            <strong data-og-id="overlay-text" data-og-internal-id="tutabsovertext">手前のカード</strong>
+          </div>
+          <div class="origin" data-og-id="origin-marker" data-og-internal-id="tutabsorigin003"></div>
+        </section>
+        <section class="panel" data-og-id="control-rail" data-og-internal-id="tutabsrail003">
+          <h2 data-og-id="rail-title" data-og-internal-id="tutabsrailtitle">選択して確認</h2>
+          <div data-og-id="control-position" data-og-internal-id="tutabsctrlpos">
+            <span class="label" data-og-id="control-position-label" data-og-internal-id="tutabsposlabel">位置</span>
+            <code data-og-id="control-position-value" data-og-internal-id="tutabsposvalue">left / top</code>
+          </div>
+          <div data-og-id="control-size" data-og-internal-id="tutabsctrlsize">
+            <span class="label" data-og-id="control-size-label" data-og-internal-id="tutabssizelabel">寸法</span>
+            <code data-og-id="control-size-value" data-og-internal-id="tutabssizevalue">width / height</code>
+          </div>
+          <div data-og-id="control-layer" data-og-internal-id="tutabsctrllayer">
+            <span class="label" data-og-id="control-layer-label" data-og-internal-id="tutabslayerlbl">重なり順</span>
+            <code data-og-id="control-layer-value" data-og-internal-id="tutabslayerval">z-index</code>
+          </div>
+          <p class="hint" data-og-id="rail-note" data-og-internal-id="tutabsrailnote">アプリで移動させ、ボタンを離すと left と top が保存されます。重なった要素は左の一覧から選べます。</p>
+        </section>
+      </section>
+      <aside class="task" data-og-id="practice-panel" data-og-internal-id="tutabspractice">
+        <strong class="label" data-og-id="practice-title" data-og-internal-id="tutabsprtitle">CHECK</strong>
+        <p data-og-id="practice-text" data-og-internal-id="tutabsprtext">floating-card の「左」が 120px になったら「取り消す」で元に戻します。次に z-index を 4 に変え、手前に出るか試してみましょう。</p>
+      </aside>
 
-        <AbsoluteStage data-og-id="absolute-stage" data-og-internal-id="tutabsstage003">
-          <StageGrid data-og-id="stage-grid" data-og-internal-id="tutabsgrid003"></StageGrid>
-          <StageLabel data-og-id="stage-label" data-og-internal-id="tutabsstagelbl">ABSOLUTE STAGE · 32 PX GRID</StageLabel>
-          <AccentCircle data-og-id="accent-circle" data-og-internal-id="tutabscircle03"></AccentCircle>
-          <FloatingCard data-og-id="floating-card" data-og-internal-id="tutabsfloatcard">
-            <FloatingIndex data-og-id="floating-index" data-og-internal-id="tutabsfloatidx">OBJECT 01</FloatingIndex>
-            <FloatingTitle data-og-id="floating-title" data-og-internal-id="tutabsfloattitle">ドラッグで移動</FloatingTitle>
-            <FloatingText data-og-id="floating-text" data-og-internal-id="tutabsfloattext">左から 88px、上から 120px が出発点です。カードの余白をつかみ、右へひとマス動かしてみましょう。</FloatingText>
-          </FloatingCard>
-          <CoordinateBadge data-og-id="coordinate-badge" data-og-internal-id="tutabscoord003">
-            <CoordinateText data-og-id="coordinate-x" data-og-internal-id="tutabscoordx03">START · X 88</CoordinateText>
-            <CoordinateText data-og-id="coordinate-y" data-og-internal-id="tutabscoordy03">Y 120</CoordinateText>
-          </CoordinateBadge>
-          <OverlayCard data-og-id="overlay-card" data-og-internal-id="tutabsoverlay03">
-            <OverlayLabel data-og-id="overlay-label" data-og-internal-id="tutabsoverlabel">OBJECT 02 · Z 3</OverlayLabel>
-            <OverlayText data-og-id="overlay-text" data-og-internal-id="tutabsovertext">重なり順を確認</OverlayText>
-          </OverlayCard>
-          <OriginMarker data-og-id="origin-marker" data-og-internal-id="tutabsorigin003"></OriginMarker>
-        </AbsoluteStage>
-      </Workspace>
-
-      <PracticePanel data-og-id="practice-panel" data-og-internal-id="tutabspractice">
-        <PracticeTitle data-og-id="practice-title" data-og-internal-id="tutabsprtitle">3分チャレンジ</PracticeTitle>
-        <PracticeText data-og-id="practice-text" data-og-internal-id="tutabsprtext">左の一覧で floating-card を選び、右へ 32px 移動。Inspector の「左」が 120px になったら「取り消す」で戻します。</PracticeText>
-      </PracticePanel>
-    </TutorialAbsolute>
+      <nav class="pager" aria-label="教材の移動">
+        <a class="previous" href="tutorial-auto-layout.html">02<span>Flex と Grid で並べる</span></a>
+        <a class="contents" href="#top">先頭へ戻る</a>
+        <a class="next" href="tutorial-appearance.html">04<span>形と文字を整える</span></a>
+      </nav>
+    </main>
   </body>
 </html>

@@ -3,90 +3,73 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tutorial 10 — Stylus Ink</title>
-    <link rel="icon" href="data:,">
+    <title>10　ペンで書き込む | OpenGraphite Pages</title>
+    <link rel="icon" href="./assets/OpenGraphite.png">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
+    <link rel="stylesheet" href="./assets/lesson-layout.css">
     <link rel="stylesheet" href="./tutorial-stylus-ink.css">
+    <link rel="stylesheet" href="./assets/scrollbars.css">
+    <script src="./assets/scrollbars.js" defer></script>
   </head>
   <body>
-    <TutorialStylusInk data-og-id="tutorial-stylus-ink" data-og-internal-id="tutinkroot010">
-      <TutorialHeader data-og-id="tutorial-header" data-og-internal-id="tutinkheader10">
-        <HeaderCopy data-og-id="header-copy" data-og-internal-id="tutinkheadcopy">
-          <StepLabel data-og-id="step-label" data-og-internal-id="tutinkstep010">PAGES TUTORIAL · 10</StepLabel>
-          <TutorialTitle data-og-id="tutorial-title" data-og-internal-id="tutinktitle010">スタイラスで意図を描き込む</TutorialTitle>
-          <TutorialLead data-og-id="tutorial-lead" data-og-internal-id="tutinklead0010">P でペンを選び、マウスやペンで描きます。対応機器では筆圧と傾きも .ogp に残ります。ペンを右クリックすると色と太さを選べます。</TutorialLead>
-        </HeaderCopy>
-        <DeviceBadge data-og-id="device-badge" data-og-internal-id="tutinkdevice10">
-          <DeviceLabel data-og-id="device-label" data-og-internal-id="tutinkdevlabel">INPUT</DeviceLabel>
-          <DeviceValue data-og-id="device-value" data-og-internal-id="tutinkdevvalue">Mouse / Pen / Touch</DeviceValue>
-          <DeviceMeta data-og-id="device-meta" data-og-internal-id="tutinkdevmeta0">pressure · tilt · device</DeviceMeta>
-        </DeviceBadge>
-      </TutorialHeader>
+    <main id="top" class="lesson" data-og-id="tutorial-stylus-ink" data-og-internal-id="tutinkroot010">
+      <header class="intro" data-og-id="tutorial-header" data-og-internal-id="tutinkheader10">
+        <div class="masthead">
+          <a class="brand" href="./index.html">OpenGraphite</a>
+          <span class="index" data-og-id="step-label" data-og-internal-id="tutinkstep010">PAGES　10 / 12</span>
+        </div>
+        <h1 data-og-id="tutorial-title" data-og-internal-id="tutinktitle010">ペンで書き込む</h1>
+        <p class="lead" data-og-id="tutorial-lead" data-og-internal-id="tutinklead0010">キャンバスに線を引き、途中だけ消してみましょう。マウスでも描けます。対応するペンでは筆圧や傾きも記録されます。</p>
+      </header>
 
-      <InkWorkspace data-og-id="ink-workspace" data-og-internal-id="tutinkworkspace">
-        <ToolRail data-og-id="tool-rail" data-og-internal-id="tutinktoolrail">
-          <ToolCard data-og-id="pen-tool-card" data-og-internal-id="tutinkpentool0">
-            <ToolIcon data-og-id="pen-tool-icon" data-og-internal-id="tutinkpenicon0">✎</ToolIcon>
-            <ToolCopy data-og-id="pen-tool-copy" data-og-internal-id="tutinkpencopy0">
-              <ToolTitle data-og-id="pen-tool-title" data-og-internal-id="tutinkpentitle">Pen</ToolTitle>
-              <ToolText data-og-id="pen-tool-text" data-og-internal-id="tutinkpentext0">キャンバス前面へ線を描く</ToolText>
-            </ToolCopy>
-          </ToolCard>
-          <ToolCard data-og-id="eraser-tool-card" data-og-internal-id="tutinkeraser00">
-            <ToolIcon data-og-id="eraser-tool-icon" data-og-internal-id="tutinkeraseric">⌫</ToolIcon>
-            <ToolCopy data-og-id="eraser-tool-copy" data-og-internal-id="tutinkerasercp">
-              <ToolTitle data-og-id="eraser-tool-title" data-og-internal-id="tutinkerasertt">Eraser</ToolTitle>
-              <ToolText data-og-id="eraser-tool-text" data-og-internal-id="tutinkerasertx">触れた可視部分だけを消す</ToolText>
-            </ToolCopy>
-          </ToolCard>
-          <ToolCard data-og-id="lasso-tool-card" data-og-internal-id="tutinklasso000">
-            <ToolIcon data-og-id="lasso-tool-icon" data-og-internal-id="tutinklassoico">◌</ToolIcon>
-            <ToolCopy data-og-id="lasso-tool-copy" data-og-internal-id="tutinklassocp0">
-              <ToolTitle data-og-id="lasso-tool-title" data-og-internal-id="tutinklassotit">Lasso</ToolTitle>
-              <ToolText data-og-id="lasso-tool-text" data-og-internal-id="tutinklassotxt">囲んだ注釈をまとめて選択</ToolText>
-            </ToolCopy>
-          </ToolCard>
-          <ToolHint data-og-id="tool-hint" data-og-internal-id="tutinktoolhint">ペンのアイコンを右クリックすると太さと色を変えられます。</ToolHint>
-        </ToolRail>
+      <div class="workspace" data-og-id="ink-workspace" data-og-internal-id="tutinkworkspace">
+        <section class="rail" data-og-id="tool-rail" data-og-internal-id="tutinktoolrail">
+          <h2>ツールを切り替える</h2>
+          <article data-og-id="pen-tool-card" data-og-internal-id="tutinkpentool0">
+            <kbd data-og-id="pen-tool-icon" data-og-internal-id="tutinkpenicon0">P</kbd>
+            <div data-og-id="pen-tool-copy" data-og-internal-id="tutinkpencopy0">
+              <h3 data-og-id="pen-tool-title" data-og-internal-id="tutinkpentitle">ペン</h3>
+              <p data-og-id="pen-tool-text" data-og-internal-id="tutinkpentext0">練習欄に円や矢印を描き足します。右クリックで線の太さや色を選べます。</p>
+            </div>
+          </article>
+          <article data-og-id="eraser-tool-card" data-og-internal-id="tutinkeraser00">
+            <kbd data-og-id="eraser-tool-icon" data-og-internal-id="tutinkeraseric">E</kbd>
+            <div data-og-id="eraser-tool-copy" data-og-internal-id="tutinkerasercp">
+              <h3 data-og-id="eraser-tool-title" data-og-internal-id="tutinkerasertt">消しゴム</h3>
+              <p data-og-id="eraser-tool-text" data-og-internal-id="tutinkerasertx">線の中央をなぞります。消しゴムが触れた部分だけを消せます。</p>
+            </div>
+          </article>
+          <article data-og-id="lasso-tool-card" data-og-internal-id="tutinklasso000">
+            <kbd data-og-id="lasso-tool-icon" data-og-internal-id="tutinklassoico">L</kbd>
+            <div data-og-id="lasso-tool-copy" data-og-internal-id="tutinklassocp0">
+              <h3 data-og-id="lasso-tool-title" data-og-internal-id="tutinklassotit">投げ縄</h3>
+              <p data-og-id="lasso-tool-text" data-og-internal-id="tutinklassotxt">残った線をまとめて囲み、<kbd>V</kbd> で選択に戻ってから動かします。</p>
+            </div>
+          </article>
+        </section>
+        <section class="panel practice" data-og-id="practice-pad" data-og-internal-id="tutinkpad0010">
+          <div class="label" data-og-id="pad-header" data-og-internal-id="tutinkpadhead0">
+            <span data-og-id="pad-label" data-og-internal-id="tutinkpadlabel">CANVAS</span>
+            <span data-og-id="pad-device" data-og-internal-id="tutinkpaddev00">10　/　P</span>
+          </div>
+          <div class="pad" data-og-id="drawing-surface" data-og-internal-id="tutinkdrawarea">
+            <span data-og-id="drawing-baseline-1" data-og-internal-id="tutinkbaseline1"></span>
+            <span data-og-id="drawing-baseline-2" data-og-internal-id="tutinkbaseline2"></span>
+            <span data-og-id="drawing-baseline-3" data-og-internal-id="tutinkbaseline3"></span>
+          </div>
+          <p class="note" data-og-id="draw-prompt" data-og-internal-id="tutinkdrawtext">アプリで水色の線が見えたら、別の太さで描いてみましょう。手書きの線はブラウザの練習欄には表示されません。</p>
+        </section>
+      </div>
+      <aside class="task" data-og-id="try-panel" data-og-internal-id="tutinktrypanel">
+        <strong data-og-id="try-label" data-og-internal-id="tutinktrylabel">保存先</strong>
+        <p data-og-id="try-text" data-og-internal-id="tutinktrytext0">線の座標、色、太さ、入力機器の情報は <code>.ogp</code> に保存されます。<a href="tutorial-sticky-notes.html">教材 08 の付箋</a> と重ねて、どちらが手前に来るかも確認できます。</p>
+      </aside>
 
-        <PracticePad data-og-id="practice-pad" data-og-internal-id="tutinkpad0010">
-          <PadHeader data-og-id="pad-header" data-og-internal-id="tutinkpadhead0">
-            <PadLabel data-og-id="pad-label" data-og-internal-id="tutinkpadlabel">LIVE INK AREA</PadLabel>
-            <PadDevice data-og-id="pad-device" data-og-internal-id="tutinkpaddev00">inputDevice: pen</PadDevice>
-          </PadHeader>
-          <DrawingSurface data-og-id="drawing-surface" data-og-internal-id="tutinkdrawarea">
-            <Baseline data-og-id="drawing-baseline-1" data-og-internal-id="tutinkbaseline1"></Baseline>
-            <Baseline data-og-id="drawing-baseline-2" data-og-internal-id="tutinkbaseline2"></Baseline>
-            <Baseline data-og-id="drawing-baseline-3" data-og-internal-id="tutinkbaseline3"></Baseline>
-            <DrawPrompt data-og-id="draw-prompt" data-og-internal-id="tutinkdrawtext">実物の水色ストロークに<br>線や丸を書き足してください</DrawPrompt>
-          </DrawingSurface>
-          <PressureScale data-og-id="pressure-scale" data-og-internal-id="tutinkpressure">
-            <PressureLabel data-og-id="pressure-label" data-og-internal-id="tutinkpresslbl">PRESSURE</PressureLabel>
-            <PressureLine data-og-id="pressure-line" data-og-internal-id="tutinkpressline"></PressureLine>
-            <PressureEnds data-og-id="pressure-ends" data-og-internal-id="tutinkpressends">LIGHT → HEAVY</PressureEnds>
-          </PressureScale>
-        </PracticePad>
-      </InkWorkspace>
-
-      <SourceStrip data-og-id="source-strip" data-og-internal-id="tutinksource10">
-        <SourceItem data-og-id="source-item-1" data-og-internal-id="tutinksourcei1">
-          <SourceLabel data-og-id="source-label-1" data-og-internal-id="tutinksource1l">POINTS</SourceLabel>
-          <SourceValue data-og-id="source-value-1" data-og-internal-id="tutinksource1v">frame-local x / y</SourceValue>
-        </SourceItem>
-        <SourceItem data-og-id="source-item-2" data-og-internal-id="tutinksourcei2">
-          <SourceLabel data-og-id="source-label-2" data-og-internal-id="tutinksource2l">STYLUS</SourceLabel>
-          <SourceValue data-og-id="source-value-2" data-og-internal-id="tutinksource2v">pressure / tilt</SourceValue>
-        </SourceItem>
-        <SourceItem data-og-id="source-item-3" data-og-internal-id="tutinksourcei3">
-          <SourceLabel data-og-id="source-label-3" data-og-internal-id="tutinksource3l">OUTPUT</SourceLabel>
-          <SourceValue data-og-id="source-value-3" data-og-internal-id="tutinksource3v">.ogp only</SourceValue>
-        </SourceItem>
-      </SourceStrip>
-
-      <TryPanel data-og-id="try-panel" data-og-internal-id="tutinktrypanel">
-        <TryLabel data-og-id="try-label" data-og-internal-id="tutinktrylabel">TRY IT</TryLabel>
-        <TryText data-og-id="try-text" data-og-internal-id="tutinktrytext0">P で線を描き、E で中央だけ消す。L で囲み、V で選択に戻して一緒に移動する</TryText>
-      </TryPanel>
-    </TutorialStylusInk>
+      <nav class="pager" aria-label="教材の移動">
+        <a class="previous" href="tutorial-guides.html">09<span>ガイドで位置を揃える</span></a>
+        <a class="contents" href="#top">先頭へ戻る</a>
+        <a class="next" href="tutorial-preview-engines.html">11<span>描画エンジンを比べる</span></a>
+      </nav>
+    </main>
   </body>
 </html>

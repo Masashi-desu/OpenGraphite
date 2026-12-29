@@ -236,7 +236,8 @@ extension EditorHarness {
         let input = """
             (() => {
                const target = find('\(selector)');
-               const r = find('.sheet.active').getBoundingClientRect(), scale = r.width / 480;
+               const sheet = find('.sheet.active'), r = sheet.getBoundingClientRect();
+               const scale = r.width / parseFloat(sheet.style.width);
                const post = (name, x, y) => target.dispatchEvent(new PointerEvent(name, {
                  clientX: r.x + x * scale, clientY: r.y + y * scale, pointerId: 91, bubbles: true, cancelable: true
                }));

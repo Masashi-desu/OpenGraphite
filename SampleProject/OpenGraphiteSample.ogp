@@ -135,12 +135,12 @@
     {
       "guides" : [
         {
-          "position" : 3100,
+          "position" : 2617,
           "internalID" : "tutguidevertical09",
           "orientation" : "vertical"
         },
         {
-          "position" : 3760,
+          "position" : 3526,
           "internalID" : "tutguidehorizontal09",
           "orientation" : "horizontal"
         }
@@ -154,7 +154,7 @@
             "y" : 0,
             "width" : 1180,
             "x" : 0,
-            "name" : "01 · Canvas, Adoption & Safe File Sync",
+            "name" : "01 · 要素を選んで編集する",
             "height" : 1980
           }
         },
@@ -167,7 +167,7 @@
             "x" : 1260,
             "y" : 0,
             "width" : 1180,
-            "name" : "02 · Standard CSS Layout"
+            "name" : "02 · Flex と Grid で並べる"
           }
         },
         {
@@ -179,7 +179,7 @@
             "width" : 1180,
             "y" : 0,
             "height" : 1080,
-            "name" : "03 · Absolute Layout & Drag"
+            "name" : "03 · 座標を指定して重ねる"
           }
         },
         {
@@ -187,7 +187,7 @@
           "canvas" : {
             "height" : 1080,
             "x" : 0,
-            "name" : "04 · Appearance, Web Fonts & Undo",
+            "name" : "04 · 形と文字を整える",
             "y" : 2060,
             "width" : 1180
           },
@@ -198,10 +198,10 @@
           "path" : "tutorial-media-icons.html",
           "canvas" : {
             "x" : 1260,
-            "name" : "05 · Standard Media & Icons",
+            "name" : "05 · 画像の収まりとアイコンの線",
             "y" : 2060,
             "width" : 1180,
-            "height" : 1040
+            "height" : 1080
           },
           "id" : "tutorial-media-icons",
           "internalID" : "tutpagemediaico"
@@ -210,10 +210,10 @@
           "id" : "tutorial-motion",
           "internalID" : "tutpagemotion01",
           "canvas" : {
-            "name" : "06 · Playback, Flip & State",
+            "name" : "06 · 動きと表示状態を試す",
             "y" : 2060,
             "x" : 2520,
-            "height" : 1020,
+            "height" : 1080,
             "width" : 1180
           },
           "path" : "tutorial-motion.html"
@@ -222,10 +222,10 @@
           "id" : "tutorial-component-instances",
           "internalID" : "tutpageinstance",
           "canvas" : {
-            "name" : "07 · Component Instances & Parts",
+            "name" : "07 · 同じ部品に違う内容を入れる",
             "y" : 3220,
             "width" : 1180,
-            "height" : 1160,
+            "height" : 1080,
             "x" : 0
           },
           "path" : "tutorial-component-instances.html"
@@ -237,7 +237,7 @@
             "x" : 1260,
             "height" : 1080,
             "width" : 1180,
-            "name" : "08 · Sticky Notes",
+            "name" : "08 · 付箋で意見を残す",
             "y" : 3220
           },
           "path" : "tutorial-sticky-notes.html"
@@ -247,7 +247,7 @@
           "internalID" : "tutpageguides01",
           "path" : "tutorial-guides.html",
           "canvas" : {
-            "name" : "09 · Rulers & Guides",
+            "name" : "09 · ガイドで位置を揃える",
             "width" : 1180,
             "height" : 1080,
             "x" : 2520,
@@ -263,7 +263,7 @@
             "x" : 0,
             "width" : 1180,
             "y" : 4460,
-            "name" : "10 · Stylus Ink"
+            "name" : "10 · ペンで書き込む"
           }
         },
         {
@@ -271,7 +271,7 @@
           "internalID": "3u0ez3bove275",
           "path": "tutorial-preview-engines.html",
           "canvas": {
-            "name": "11 · Preview Engines & Interaction",
+            "name": "11 · 描画エンジンを比べる",
             "x": 1260,
             "y": 4460,
             "width": 1180,
@@ -283,7 +283,7 @@
           "internalID": "22nnbx51pyopm",
           "path": "tutorial-design-opengraphite.html",
           "canvas": {
-            "name": "12 · Designing OpenGraphite",
+            "name": "12 · OpenGraphite 自身を編集する",
             "x": 2520,
             "y": 4460,
             "width": 1180,
@@ -297,7 +297,7 @@
           "internalID" : "tutstylusink10",
           "frame" : {
             "height" : 230,
-            "y" : 4890,
+            "y" : 4850,
             "x" : 610,
             "width" : 430
           },
@@ -412,13 +412,13 @@
         {
           "kind" : "stickyNote",
           "frame" : {
-            "x" : 2070,
+            "x" : 2040,
             "width" : 280,
             "y" : 3640,
             "height" : 180
           },
           "textColor" : "#231F14",
-          "text" : "TRY IT\nこの付箋を選択して、本文・位置・サイズを変更してみよう。",
+          "text" : "この付箋をダブルクリック。\n見出しを読んだ感想をひとこと書いてみましょう。",
           "internalID" : "tutstickynote08",
           "backgroundColor" : "#FFE88A"
         }
@@ -534,8 +534,8 @@
           "path" : "_components\/tutorial-components-basics.html",
           "canvas" : {
             "width" : 1180,
-            "height" : 1000,
-            "name" : "01 · Master Anatomy",
+            "height" : 1140,
+            "name" : "01 · 部品のマスターを作る",
             "y" : 0,
             "x" : 0
           },
@@ -546,9 +546,9 @@
           "path" : "_components\/tutorial-components-slots.html",
           "canvas" : {
             "y" : 0,
-            "height" : 1080,
+            "height" : 1140,
             "x" : 1260,
-            "name" : "02 · Slots & Assigned Content",
+            "name" : "02 · スロットで内容を差し替える",
             "width" : 1180
           },
           "internalID" : "tutcompslots001"
@@ -558,10 +558,10 @@
           "path" : "_components\/tutorial-components-states.html",
           "id" : "tutorial-components-states",
           "canvas" : {
-            "name" : "03 · Host States & Placements",
+            "name" : "03 · 同じ部品の状態を並べる",
             "x" : 2520,
             "width" : 1180,
-            "height" : 1280,
+            "height" : 1140,
             "y" : 0,
             "previewContext" : {
               "placementMocks" : {

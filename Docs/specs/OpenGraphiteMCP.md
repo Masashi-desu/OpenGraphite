@@ -10,13 +10,17 @@ node MCP/OpenGraphite/server.mjs
 
 標準入出力は改行区切りの JSON-RPC メッセージを使う。`Content-Length` を送るクライアントには同じ形式で応答する。CLI は Mac では `Scripts/ogkiln`、Windows では `build/Windows/ogkiln.exe` が既定。`OPENGRAPHITE_OGKILN` で実行ファイルを指定できる。どちらも Rust の同じ検証・編集処理を呼び出す。
 
+MCP の文字列引数には本文をそのまま渡す。`set_text_content` の `text` が `--dry-run` でも本文として保存される。サーバーが `--value=--dry-run` の形で CLI に渡すため、フラグと混同しない。
+
 CSS 宣言の出典を含むページ全体のグラフを扱うため、CLI の標準出力と標準エラーはそれぞれ 256 MiB まで受け取る。一部のノードだけを調べる場合は `get_node` または条件付きの `query_nodes` で応答量を抑えられる。
 
 ## Project Scope
 
 登録済みプロジェクトを扱う操作では `projectPath` に `.ogp` のパスまたは `current` を指定する。`current` はアプリが最後に開いたプロジェクトを OS ごとの利用者領域から解決する。
 
-page / component canvas / node を対象にする tool は、`pageID` または `componentID` のどちらか一方で対象 HTML を指定する。コピーされた値は `ogref:<type>:...` 形式で、`pageID` は `ogref:page:<chapterInternalID>:<pageInternalID>`、`componentID` は `ogref:component:<collectionInternalID>:<componentInternalID>` を指す。一意な `data-og-internal-id` を持つ node は raw internal ID または stable `ogref:node:<chapterInternalID>:<pageInternalID>:<nodeInternalID>` / `ogref:component-node:<collectionInternalID>:<componentInternalID>:<nodeInternalID>` で解決する。internal IDのないnodeはgraphが返すsession-scoped `reference` と `locator` でinspection / adoptionの対象にする。stable typed node 参照を使う場合は `pageID` / `componentID` を省略できる。session reference、selector、DOM pathはinspectionまたはadoption専用で、対象canvasを `pageID` / `componentID` の一方で指定する。両方を同時に渡す呼び出しは invalid である。
+page / component canvas / node を対象にする tool は、`pageID` または `componentID` のどちらか一方で対象 HTML を指定する。コピーされた値は `ogref:<type>:...` 形式で、`pageID` は `ogref:page:<chapterInternalID>:<pageInternalID>`、`componentID` は `ogref:component:<collectionInternalID>:<componentInternalID>` を指す。一意な `data-og-internal-id` を持つ node は raw internal ID または stable `ogref:node:<chapterInternalID>:<pageInternalID>:<nodeInternalID>` / `ogref:component-node:<collectionInternalID>:<componentInternalID>:<nodeInternalID>` で解決する。内部 ID のない要素の確認や編集には graph の一時的な `reference` を使う。stable typed node 参照を使う場合は `pageID` / `componentID` を省略できる。一時参照や `adopt_node` の selector、DOM path を使う場合は対象の配置を `pageID` / `componentID` の一方で指定する。両方を同時に渡す呼び出しは invalid である。
+
+完全な `ogref:node` または `ogref:component-node` を `id` に指定した場合、`pageID` と `componentID` は省略できる。併記した配置が参照と異なる場合は、同じ HTML を共有していても拒否する。部品の参照が切れる構造変更は [配置の診断](AgentInterface.md#page-graph) を返し、保存しない。
 
 MCP は resource の open、resource read、`list_nodes`、`query_nodes`、`get_node`、validation、build を adoption とみなさない。これらの読み取りで source HTML に `data-og-id`、`data-og-internal-id`、`data-og-type` を追加しない。
 
@@ -62,7 +66,7 @@ project summary resource は Chapter / Collection の Canvas Object Reference �
 | `group_nodes` / `ungroup_node` | 同じ親の要素をまとめる、グループを解除する | `node group` / `node ungroup` |
 | `insert_component_instance` | マスターからインスタンスを挿入する | `node component insert` |
 | `set_icon` / `insert_icon` | アイコンを設定、挿入する | `node icon set` / `node icon insert` |
-| `validate` | `.ogp` を検証する | `validate <project>` |
+| `validate` | `.ogp`、HTML、CSS とページ内の部品の展開をファイルに書き出さずに検証する | `validate <project>` |
 | `build_project` | Pages の `<og-instance>` を component master で静的展開する | `build <project>` |
 | `list_canvas_annotations` | Chapter / Collection の注釈要約を返す | `annotation list` |
 | `get_canvas_annotation` | stroke / point を含む単一注釈を返す | `annotation get` |
@@ -109,7 +113,7 @@ project summary resource は Chapter / Collection の Canvas Object Reference �
 `group_nodes` は `id` と追加の `memberIDs`、任意の `name` を受け取る。`insert_component_instance` は挿入先の `id` と `position`、部品の `masterID` と `component` を指定する。`rename_project_page` と `rename_project_component` には新しい `path` を渡す。
 
 
-page / component canvas を対象にする tool は `pageID` または `componentID` のどちらか一方を受け取る。`get_node` は一意なraw internal ID、stable typed `ogref:node` / `ogref:component-node`、またはgraphが返したsession referenceを `id` に受け取る。raw internal IDとsession referenceには対象canvasが必要で、stable typed referenceは単独で対象HTMLと `data-og-internal-id` へ解決する。通常のnode mutation toolは一意なraw `data-og-internal-id` またはstable typed referenceだけを受け付け、session referenceを直接受け付けない。
+page / component canvas を対象にする tool は `pageID` または `componentID` のどちらか一方を受け取る。`get_node` は一意なraw internal ID、stable typed `ogref:node` / `ogref:component-node`、またはgraphが返したsession referenceを `id` に受け取る。raw internal IDとsession referenceには対象canvasが必要で、stable typed referenceは単独で対象HTMLと `data-og-internal-id` へ解決する。編集時も `id` の指定方法は同じである。
 
 `list_nodes` / `query_nodes` / `get_node` は OpenGraphite annotation のない標準 HTML element も返す。各 node は `reference`、`annotationStatus` (`none` / `partial` / `complete`)、`referenceStability` (`session` / `stable`)、`locator`、optional `parentReference` を持つ。`locator` は `documentURL`、既存標準 `id` を優先した optional `selector`、`domPath`、`sourceRange.start/end`、`contentHash` を持つ。互換フィールドの `id` / `internalID` は annotation がなければ空になり得る。annotation status と stability は独立しており、一意なinternal IDがあればpartialでもstable、それ以外はsessionである。session reference は現在の source revision を inspect するための参照であり、長期 mutation の identity にはしない。
 
@@ -127,17 +131,19 @@ matching `@supports` / `@container` / `@scope` / `@document` / `@starting-style`
 
 これらのnode style toolはproject CSSをcascade解決には含めるが、`.ogp`の`cssLibrary`を直接変更しない。direct inline / companion winnerは既存declarationだけを更新・削除する。read-only project / linked / embedded winnerへのsetはactive media scopeとpriorityを満たす安全なnode-scoped companion overrideだけを許可する。安全なspecificityを構成できないsetは `css-specificity-override-unsafe`、read-only winnerだけのremoveは `read-only-css-winner`、shorthand由来longhandのremoveは `shorthand-css-removal-unsupported`、set postconditionを満たせない場合は `css-mutation-postcondition-failed` でno-writeになる。CSS libraryを変更するのはproject-levelの`set_design_token` / `remove_design_token`だけである。
 
-node payload はさらに `renderingTargets: [OpenGraphiteAgentRenderingTarget]` を返す。各 target は `kind`、`tagName`、`relation`、`relationSelector`、`writeSelector`、`targetInternalID`、`authoredValues`、`resolvedValues`、`sourceTrace` を持つ。`kind` は `media` / `svg` / `mask`、`relation` は `self` / `direct-child` / `descendant` である。`targetInternalID` は未注釈 target で `null` になり得る。MCP は inspection のために annotation を追加しない。
+各ノードの `renderingTargets` 配列には、描画対象ごとに `kind`（`media` / `svg` / `mask`）、`tagName`、`relation`（`self` / `direct-child` / `descendant`）、`relationSelector`、`writeSelector`、`authoredValues`、`resolvedValues`、`sourceTrace` が入る。描画対象に `data-og-internal-id` がある場合だけ `targetInternalID` が加わる。検査時に識別用の属性は追加しない。
 
 `adopt_node` は `pageID` / `componentID` の一方と、inspection payload から得た `reference` / `selector` / `domPath` の正確に一つを受け取る。`scope` は `node`（既定）または `subtree`、`displayID` は対象rootに提案する optional な人間可読 ID である。`apply` を省略または `false` にした呼び出しは dry-run で、sourceを書かずに `targetReference`、`adoptedReferences`、候補graph、diagnostics、`diff.path/beforeHash/afterHash/unifiedDiff` を返す。入力nodeが既にstableかどうかにかかわらず、`targetReference` は現在のsource range/content hash、document全体のbefore hash、正規化済みscope/display IDを固定したapply専用proposal snapshot referenceへ正規化される。`apply:true` は直前dry-runの `targetReference` を `reference` とし、同じ `scope` / `displayID` を渡す場合だけ受け付ける。通常graphのsession referenceを直接applyへ渡すことはできない。同じ共有Core経路でsource range/content hash、document全体hash、proposal parameterを再検証し、変化していれば stale proposal として拒否する。semantic valueを確定できないcharacter referenceを含む既存OpenGraphite identityはvalidation errorとし、対象node/subtreeのadoptionを無変更で拒否する。結果は `schemaVersion`、`applied`、`changed`、`dryRun`、`path`、`scope`、`targetReference`、`adoptedReferences`、optional `diff`、`graph`、`diagnostics` を返す。既存の標準 `id` / 安全な selector が十分な場合はそれを再利用し、必要な optional identity だけを追加する。
 
-`set_css_variable`、`remove_css_variable`、attribute/icon/text/HTML編集、delete/move/copyなどのnode mutation toolは、一意な `data-og-internal-id` またはstable typed `ogref` を要求する。session reference / selector / DOM pathを通常mutationへ直接渡してはならず、stable targetが必要なら先に `adopt_node` のdry-runを確認して明示applyする。
+`set_css_variable` や `set_text_content` の `id` には、`query_nodes` の `internalID` か `reference` を渡す。未注釈の要素を編集しても、自動で ID は付与されない。一時参照は編集後に取り直す。古い参照が `stale-node-reference` で拒否されたときは、原稿と対象を再確認する。CSS セレクターや DOM path を `id` に渡さない。繰り返し使える参照が必要なら `adopt_node` の差分を確認して明示的に適用する。
 
 `set_css_variable` / `remove_css_variable` に `variable` として `object-fit`、`stroke-width`、`mask-image`、`-webkit-mask-image` を指定した場合、wrapper node を `id` で指定しても、server は既存 `node style set/remove` と共通 Core resolver で実際の media / SVG / mask target の `writeSelector` へ透過 route する。対象の標準 `#id`、既存 `data-og-internal-id`、wrapper selector + relative path の順で安全な selector を優先し、未注釈 target に ID を自動追加しない。その他の property は従来通り選択 node 自身の declaration を扱う。この parity のための新規 MCP tool は追加しない。
 
 `list_canvas_annotations` は `chapterID` または `collectionID` のどちらか一方を必須とし、手書き point 列を展開しない要約を返す。`get_canvas_annotation.id` は raw annotation internal ID または `ogref:annotation:<pages|components>:<containerInternalID>:<annotationInternalID>` を受け取る。raw ID には `chapterID` / `collectionID` のどちらか一方が必要であり、typed ID は単独でコンテナを解決できる。typed ID と selector を併記する場合は同じ Chapter / Collection を指す必要がある。
 
 `add_project_page.path`、`create_project_page.path`、`add_project_component.path`、`create_project_component.path` は `.ogp` の `htmlRoot` から見た相対 HTML path であり、絶対 path、`..`、HTML 以外の拡張子は invalid である。`add_project_component.collectionID` と `create_project_component.collectionID` は Collection ID / 内部 ID / `ogref:collection` を受け取り、省略時は先頭または既定 Collection を使う。
+
+`create_project_page` と `create_project_component` は `bodyHTML` を省略すると、CLI と同じ初期内容を生成する。ページには見出しを持つ `main`、部品にはタイトルと既定の `slot` を含む `template` が入る。部品の ID には `status-badge` のような有効な Custom Element 名を使う。
 
 `create_project_page` は page 登録と初期 canvas 配置を同時に扱える。`create_project_component` は component HTML の作成と Collection 登録を行い、配置変更は `place_project_component` で行う。
 

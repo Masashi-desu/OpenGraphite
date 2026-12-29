@@ -395,6 +395,46 @@ extension EditorTests {
 }
 
 extension EditorTests {
+    /// 論理名（日本語）: 部品の見本からマスターを編集する
+    /// 処理概要: 展開中の見本をクリックし、共有する文字サイズの変更と取り消しを確認します。
+    @Test("部品教材の見本から編集するとマスターの CSS だけが変わる")
+    func lessonPlacements() async throws {
+        // コンディション：教材コピーの Components から状態別の配置を開く（Given）
+        let h = try EditorHarness()
+        defer { h.close() }
+        try await h.wait("document.body.dataset.ready === 'true'", in: h.panel)
+        try await h.js("click('sample')")
+        try await h.wait("!get('editor').hidden && find('[data-node]')", in: h.panel)
+        try await h.js("click('components')")
+        try await h.wait("get('group').querySelector('option[value=tutorialcomponents01]')", in: h.panel)
+        try await h.js("set(get('group'),'tutorialcomponents01')")
+        try await h.wait("find('[data-card=tutcompstates01]')", in: h.panel)
+        try await h.js("find('[data-card=tutcompstates01]').click()")
+        try await h.wait("find('[data-node=tutcmpstatitle]')", in: h.panel)
+        try await h.wait("find('.sheet.active[data-instance=tutcompstates01][data-revision] iframe')", in: h.canvas)
+        let base = h.root.appendingPathComponent("Examples/0.1.0/Sample")
+        let files = ["SampleProject/OpenGraphiteSample.ogp", "public/_components/tutorial-components-states.html",
+                     "public/_components/tutorial-components-states.css"].map { base.appendingPathComponent($0) }
+        let originals = try files.map { try Data(contentsOf: $0) }
+        // 検証内容：展開した見本の「プロパティ」を選び、文字を大きくする（When）
+        try await h.pointer(145, 614)
+        let size = "find('input[data-property=font-size]')"
+        try await h.wait("\(size)?.value === '18px' && !\(size).readOnly", in: h.panel)
+        try await h.js("set(\(size),'25px')")
+        try await h.wait("!get('undo').disabled && \(size)?.value === '25px'", in: h.panel)
+        try await h.wait("find('.sheet.active[data-revision]') && find('.outline')", in: h.canvas)
+        try await h.snapshotEditor("tutorial-placements")
+        // 期待値：部品の宣言が一か所だけ変わり、配置と HTML は不変、取り消すと全体が戻る（Then）
+        let changed = try files.map { try Data(contentsOf: $0) }
+        let expected = String(decoding: originals[2], as: UTF8.self)
+            .replacingOccurrences(of: "font-size: 18px", with: "font-size: 25px")
+        #expect(changed == [originals[0], originals[1], Data(expected.utf8)])
+        try await h.js("click('undo')")
+        try await h.wait("get('undo').disabled && \(size)?.value === '18px'", in: h.panel)
+        let restored = try files.map { try Data(contentsOf: $0) }
+        #expect(restored == originals)
+    }
+
     /// 論理名（日本語）: サンプル教材で動きと画像を編集する
     /// 処理概要: 共通 Inspector がラッパーの内側とアニメーションの宣言を正しく編集するか検証します。
     @Test("画像、SVG、アニメーションの教材を Inspector で編集できる")
@@ -421,6 +461,7 @@ extension EditorTests {
             try await h.js("find('[data-node=\(id)]').click()")
             let input = "find('input[data-property=\(property)][data-rendered=\(tag)]')"
             try await h.wait("\(input)?.value === '\(before)' && !\(input).readOnly", in: h.panel)
+            try await h.snapshotEditor("tutorial-\(tag)")
             try await h.js("set(\(input),'\(new)')")
             try await h.wait("!get('undo').disabled && \(input)?.value === '\(new)' && get('timeline').textContent.includes('\(property)')", in: h.panel)
             var expected = String(decoding: originals[0], as: UTF8.self)

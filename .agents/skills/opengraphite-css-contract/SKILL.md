@@ -113,6 +113,8 @@ component 参照では、master を component canvas HTML に置き、page 側�
 
 ## Placement preview state
 
+見本の参照元は同じ component canvas 内で一意の `data-og-internal-id` を持つ要素にする。マスター全体に加え、マスターの `template` 内で編集できる見出しなども指定できる。見本やその親子を参照元に含めない。反映先はマスターと同名の CSS で、見本の表示用コピーは保存しない。
+
 component canvas の `<og-placement>` が別状態を表示するとき、状態値は source HTML ではなく `.ogp` の `canvas.previewContext.placementMocks` に置く。placement key は `data-og-internal-id` の entry を優先し、見つからない場合だけ `data-og-id` の entry へ fallbackする。両方のentryをmergeしない。canvas全体の`fieldMocks`を基底に、選択したplacement entryが同名fieldをoverrideする。
 
 標準 host state は project-defined な汎用 field で表す。
@@ -391,7 +393,7 @@ component instance:
 6. absolute placementでは、containing blockの`position`と対象child自身の`position:absolute` / insetを確認する。flowへ戻す操作は対象childのposition declarationだけを明示diffで変更し、nested childや寸法を暗黙変更しない。
 7. responsiveで形が変わる場合は、実viewportのcomputed styleと、headless inspectionへ渡した`--active-media` / `activeMediaQueries`が同じauthored conditionを指すか確認する。
 8. `<og-instance>` では、page に valid な `rel="opengraphite-components"` link があり、runtime expansion を使う場合は `OpenGraphite.runtime.js` が読み込まれ、master側に一致する`data-og-component`を持つhyphenated Custom Elementと直下`template`があることを確認する。named/default slot assignment、fallback、`variant`、`part`は標準DOM semanticsとして確認する。
-9. placement previewが期待と違う場合は、`.ogp`のinternal-ID entry、fallbackのdisplay-ID entry、`host.*` field、clone hostのstandard attribute/class/ARIA、shadow tree内の`:host(...)` rule、最終computed `display` / `visibility`の順に確認する。source HTMLへpreview stateを追加して回避しない。
-10. runtime preview は正しいが deployment output が違う場合は、`ogkiln build <project.ogp|current> --output <dir>` を確認し、同じtemplateがDeclarative Shadow DOMへ展開され、nested componentとslot順序が一致するか生成HTMLをinspectする。`.ogp`のpreview stateはdeployment outputへ注入されない。
+9. placement previewが期待と違う場合は、`.ogp`のinternal-ID entry、fallbackのdisplay-ID entry、`host.*` field、clone hostのstandard attribute/class/ARIA、shadow tree内の`:host(...)` rule、最終computed `display` / `visibility`の順に確認する。`component-placement-` で始まるエラーが出たら、同じキャンバス内に独立した参照元が残っているかを確認する。同じ部品の複数の状態が描画されても、選択対象は参照元に一意に戻ることを確かめる。source HTMLへpreview stateを追加して回避しない。
+10. runtime preview は正しいが deployment output が違う場合は、`ogkiln build <project.ogp|current> --output <dir>` を確認し、同じtemplateがDeclarative Shadow DOMへ展開され、nested component と slot の順序、生成ホストの class・ARIA・空の属性、ページと部品それぞれを基準とする相対 URL が一致するか生成 HTML を確認する。`.ogp`のpreview stateはdeployment outputへ注入されない。
 11. 未注釈nodeがLayersやagent graphに見えない場合は、annotationを追加する前に通常DOM enumerationを確認する。stable mutationが必要ならgraphのsession locatorを使ってadopt dry-runを行い、diffを確認してからapplyする。
 12. `hasIncompleteCSSProvenance`が`true`ならwarningを確認し、外部/root外/読取不能stylesheet、未解決`@import`、malformed source、未対応at-rule/selectorを解消するまでCSS mutationを行わない。computed値が表示されてもauthored winnerを完全に特定できたとはみなさない。

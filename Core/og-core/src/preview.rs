@@ -98,7 +98,7 @@ impl PreviewSite {
         let language = text(r, "language");
         let theme = text(r, "theme");
         let web_fonts = r["webFonts"] == true;
-        let config = json!({"webFonts":web_fonts,"card":data["internalID"],"context":context,"language":language,"theme":theme,
+        let config = json!({"webFonts":web_fonts,"card":data["internalID"],"component":card.component,"context":context,"language":language,"theme":theme,
             "target":text(r,"target"),"interaction":r["interaction"]==true,"width":width,"height":height,"scale":scale});
         let mut inputs = inputs::collect(p, &page, &doc, &config)?;
         if let Some(monitor) = monitor {

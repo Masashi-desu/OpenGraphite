@@ -217,10 +217,10 @@ App の `参照IDから追加` は typed node reference だけを受け取り、
 付箋と手書きは HTML node graph ではなく、`.ogp` の `chapters[].annotations[]` または `collections[].annotations[]` に属する editor-only metadata である。`project inspect` は各 Chapter / Collection の `annotationCount` を返す。詳細な schema と canonical world 座標は [CanvasAnnotations.md](CanvasAnnotations.md) を正本とする。
 
 ```bash
-ogkiln annotation list SampleProject/OpenGraphiteSample.ogp --chapter-id <chapter-id> --json
-ogkiln annotation list SampleProject/OpenGraphiteSample.ogp --collection-id <collection-id> --json
-ogkiln annotation get SampleProject/OpenGraphiteSample.ogp --chapter-id <chapter-id> --id <annotation-internal-id> --json
-ogkiln annotation get SampleProject/OpenGraphiteSample.ogp --id ogref:annotation:pages:<chapter-internal-id>:<annotation-internal-id> --json
+ogkiln annotation list SampleProject/OpenGraphiteSample.ogp --chapter-id tutorials --json
+ogkiln annotation list SampleProject/OpenGraphiteSample.ogp --collection-id tutorials --json
+ogkiln annotation get SampleProject/OpenGraphiteSample.ogp --chapter-id tutorials --id tutstickynote08 --json
+ogkiln annotation get SampleProject/OpenGraphiteSample.ogp --id ogref:annotation:pages:tutorialpages01:tutstylusink10 --json
 ```
 
 `annotation list` は手書き点列を展開せず、付箋本文、frame、色、stroke / point count を返す。`annotation get` は typed annotation reference と完全な stroke / point payload を返す。CLI と MCP の annotation interface は読み取り専用であり、HTML / CSS を変更しない。
@@ -255,19 +255,23 @@ nodeの互換`layout`表示値はattributeではなくresolved `display` / `flex
 
 `node style set/remove`も同じactive media集合を受け取る。responsive candidateがwinnerなら、そのcandidateのselector / at-rule / `!important` / source orderを保持してvalue rangeだけを更新する。direct companion / inline winnerのremoveは対象declarationだけを削除するが、longhandがshorthandから解決されているremoveは他subpropertyを安全に保持できないため `shorthand-css-removal-unsupported` でno-writeになる。
 
+同名 CSS の既存の宣言を変更すると、その宣言が適用されるすべての要素に反映される。`cssSourceTrace` で適用元を確認し、比較したい要素がある教材では変更する値を別の宣言として定義する。教材 02 では `.stack` と `.row` が `display` を共有し、`gap` を個別に持つ。
+
 node style mutationはproject CSSをcascade candidateとして読むが、`.ogp`の`cssLibrary`を直接変更しない。read-only project / linked / embedded winnerへのsetは、そのwinnerのactive media scopeと`!important`を引き継ぎ、winnerより高いspecificityを安全に構成できる場合だけcompanion CSSへnode-scoped overrideを追加する。安全なspecificityを構成できなければ `css-specificity-override-unsafe`、postconditionで要求値がcompanion / inline winnerにならなければ `css-mutation-postcondition-failed` でno-writeになる。read-only winnerしかないremoveはproject/linked sourceを変更せず、`read-only-css-winner` でno-writeになるため、「removeでproject値も消える」とは扱わない。CSS libraryを変更するのは`design-token set/remove`と同名MCP toolだけである。
 
 media / icon wrapper の inspection は DOM relation から実際の描画 element を解決する。image fit は descendant `img` / `video` の `object-fit`、inline icon の線幅は `svg` / SVG descendant の `stroke-width`、CDN mask は child の `mask-image` / `-webkit-mask-image` を source trace と computed style の対象にする。wrapper に存在する `data-og-icon-library` / `data-og-icon-name` / `data-og-icon-source` は optional provenance として graph に保持するが、描画値の代替にはしない。旧 media / icon helper は明示 migration input に限り、通常 graph や style write で生成しない。
 
 `scale` は選択 node 自身の source-aware CSS property として通常の style set / remove 経路を使う。たとえば水平 flip は `ogkiln node style set <project> --page-id <page> --id <node> --var scale --value '-1 1'`、垂直 flip は値 `1 -1` で設定でき、MCP の `set_css_variable` も同じ Core 経路を使う。書き戻しは `scale` declaration だけを更新し、source に既にある独立した `rotate` / `transform` を合成・上書きしない。
 
-Agent node はこの解決結果を `renderingTargets: [OpenGraphiteAgentRenderingTarget]` で返す。各 target は `kind`、`tagName`、`relation`、`relationSelector`、`writeSelector`、`targetInternalID`、`authoredValues`、`resolvedValues`、`sourceTrace` を持つ。`kind` は `media` / `svg` / `mask`、`relation` は `self` / `direct-child` / `descendant` である。`relationSelector` は `:scope`、`:scope > img`、必要時の `:nth-of-type(n)` を含む selector など、wrapper から対象を再解決する query 用の相対 selector である。`writeSelector` は companion CSS への安全な書き込み先であり、対象の標準 `id`、既存 `data-og-internal-id`、wrapper の selector と相対 path の順に優先する。対象 child が未注釈なら `targetInternalID` は `null` のままであり、inspection や style write のために annotation を追加しない。`authoredValues` / `resolvedValues` / `sourceTrace` は wrapper ではなく実際の target の値と provenance を返す。
+各ノードの `renderingTargets` 配列には、描画対象ごとに `kind`（`media` / `svg` / `mask`）、`tagName`、`relation`（`self` / `direct-child` / `descendant`）、`relationSelector`、`writeSelector`、`authoredValues`、`resolvedValues`、`sourceTrace` が入る。描画対象に `data-og-internal-id` がある場合だけ `targetInternalID` が加わる。検査時に識別用の属性は追加しない。
+
+`relationSelector` は選択した要素から描画対象を探す相対セレクターで、`:scope`、`:scope > img` や `:nth-of-type(n)` を使う。`writeSelector` は新しい規則を書くときの候補で、描画対象の一意な標準 `id`、一意な `data-og-internal-id`、親側の識別子と相対パスの順に探す。特定できなければ空文字列になる。`authoredValues`、`resolvedValues`、`sourceTrace` は実際の描画対象での宣言、解決値、適用元を示す。
 
 各 node は `reference`、`annotationStatus` (`none` / `partial` / `complete`)、`referenceStability` (`session` / `stable`)、`locator`、optional `parentReference` を返す。`locator` は `documentURL`、既存の標準 `id` を優先する optional `selector`、`domPath`、`sourceRange.start/end`、`contentHash` を持つ。annotation status と stability は独立しており、一意な `data-og-internal-id` があればpartialでもstable typed `ogref:node` / `ogref:component-node`、それ以外は現在のsource revisionに限るsession referenceである。互換フィールドの `id` / `internalID` はannotationがなければ空になり得る。
 
 nodeの操作可能性は単一の`type`ではなく、raw value昇順でdeterministicな`capabilities`として返す。値は`drag-position`、`edit-control`、`edit-icon`、`edit-layout`、`edit-link`、`edit-media`、`edit-text`、`group`、`receive-children`、`reorder-flow`、`ungroup`である。`capabilityEvidence`は`isProjectResourceRoot`、`isNativeControl`、`isCustomElement`、`isLink`、`hasDirectText`、`hasElementChildren`、`hasMediaContent`、`hasSVGContent`、`hasMaskContent`、optional `ariaRole`、optional `resolvedDisplay`を返す。旧sourceに属性が存在する場合だけ`legacyTypeHint`へraw `data-og-type`値を返し、旧node JSONの`type` keyは返さない。
 
-Core の related-target write 入口は `OpenGraphiteAgentCore.setRelatedStyleDeclaration(property:value:wrapperNodeID:...)` である。既存の node style set / remove は `object-fit`、`stroke-width`、`mask-image`、`-webkit-mask-image` のみこの resolver へ透過 route し、その他の property は選択 node 自身の declaration を扱う。CLI と MCP は新しい command / tool を追加せず、この同じ Core 経路を使う。
+CLI の `node style set` / `node style remove` と MCP は、[Rust コアの CSS 編集処理](../../Core/og-core/src/css/mutation.rs) を共有する。`object-fit` は画像や動画、`stroke-width` は SVG、`mask-image` と `-webkit-mask-image` はマスクを描画する要素に書き込む。その他のプロパティは選択した要素自身を編集する。
 
 ```json
 {
@@ -383,9 +387,20 @@ ogkiln node adopt SampleProject/OpenGraphiteSample.ogp --page-id tutorial-object
 
 component placement は `data-og-source-component-internal-id` と `data-og-source-node-internal-id` で参照元を保持する。project validation は source component が現在の component canvas と一致し、source node が同じ component HTML 内に存在することを検証する。AI が placement の preview 状態を変える場合は `.ogp` の `canvas.previewContext.placementMocks[placementInternalID]` を編集する。internal ID の entry がなければ display ID の entry へ fallback するが、両方の entry は merge せず internal ID 側が優先する。canvas の `fieldMocks` を基底に、選択された placement entry を同名 field の override として重ねる。placement host は開閉可能な参照表示であり、内部に表示される clone node は実体を持たない。clone node を選択して編集する場合、保存対象は同じ `data-og-internal-id` を持つ参照元 component node であり、agent 向け参照 ID も `ogref:component-node:<collectionInternalID>:<componentInternalID>:<nodeInternalID>` を指す。placement host の companion CSS declaration は、その placement 側の表示枠 override として編集する。
 
+部品の見本を含む HTML の検証と構造編集では、配置先と参照先の対応も検査する。エラーの `path` と `nodeID` で、修正が必要な見本を特定できる。
+
+| 診断コード | 確認すること |
+|---|---|
+| `component-placement-outside-collection` | Pages には `og-instance` を使い、`og-placement` は Components に置く。静的出力でも混入を拒否する。 |
+| `component-placement-wrong-component` | `data-og-source-component-internal-id` に同じキャンバスの内部 ID を指定する。 |
+| `component-placement-missing-source` | `data-og-source-node-internal-id` に一意な参照先を指定する。削除する場合は先に見本を外す。 |
+| `component-placement-nested-source` | 見本を含む要素や見本の内側を参照せず、独立した要素を指定する。 |
+
 ## Diagnostics
 
 検証結果は severity、code、message、path、nodeID を持つ。
+
+ページの部品参照は静的出力と同じ定義を使って検証する。`missing-component-master` はページの `link[rel=opengraphite-components]` とマスターの `data-og-component`、`component-build-failed` は診断が示すパスと定義、`component-expansion-cycle` は部品の循環と入れ子の深さを確認する。
 
 `validate` は編集グラフと共通の CSS 参照解決、セレクター照合、略記展開を使う。宣言名の検査は各要素に直接適用される候補を対象とし、親から継承した値や非アクティブな条件の値をその要素に保存された宣言として扱わない。編集用の座標、操作可否、計算済みの値は生成しない。
 
@@ -407,52 +422,77 @@ missing `data-og-id` / `data-og-internal-id` / `data-og-type` は error では�
 
 ## Edit Operations
 
-AI と MCP は HTML 全体の置換より次の node 単位操作を優先する。
+編集範囲を絞り、対象の node と CSS の出典を確認してから変更します。次の例は macOS のリポジトリ直下で、`ogkiln` を PATH に置いて順に実行します。開発用ラッパーを使う場合は `ogkiln` を `./Scripts/ogkiln` に置き換えます。同じシェルで `WORK` と `PROJECT` を引き継ぎ、すべての編集を一時コピーに限定します。
+
+### 対象を調べる
 
 ```bash
+WORK=$(mktemp -d)
+cp -R SampleProject public CSS "$WORK/"
+PROJECT="$WORK/SampleProject/OpenGraphiteSample.ogp"
 ogkiln contract get --json
-ogkiln project current --json
-ogkiln project create --root ../MySite --output ../MySite/OpenGraphiteProject.ogp --json
-ogkiln design-token list SampleProject/OpenGraphiteSample.ogp --json
-ogkiln design-token set SampleProject/OpenGraphiteSample.ogp --name --color-accent --value '#f5f7f8'
-ogkiln design-token remove SampleProject/OpenGraphiteSample.ogp --name --space-medium
-ogkiln locale-typography list SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --json
-ogkiln locale-typography set SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --locale ja-JP --value '"Noto Sans JP", sans-serif' --json
-ogkiln locale-typography remove SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --locale ja-JP --json
-ogkiln project page create SampleProject/OpenGraphiteSample.ogp --page-id tutorial --path tutorial.html --title Tutorial --body-file tutorial.body.html --x 2960 --y 0
-ogkiln project page add SampleProject/OpenGraphiteSample.ogp --page-id archive --path archive.html --x 4440 --y 0
-ogkiln project page place SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:2opic2blumreb --name Desktop --x 3040 --y 0
-ogkiln project page document SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --lang-source binding --lang ja --lang-field selectedLanguage --dir-source auto --dir ltr
-ogkiln project page place SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --preview-mock selectedLanguage=ja
-ogkiln project component create SampleProject/OpenGraphiteSample.ogp --collection-id component-main --component-id shared-ui --path _components/shared-ui.html --title 'Shared UI' --body-file shared-ui.body.html
-ogkiln project component add SampleProject/OpenGraphiteSample.ogp --collection-id component-main --component-id aux-ui --path _components/aux-ui.html --width 960 --height 900
-ogkiln project component place SampleProject/OpenGraphiteSample.ogp --component-id <shared-ui-internal-id> --name Desktop --width 1180 --height 1900
-ogkiln project component remove SampleProject/OpenGraphiteSample.ogp --component-id <aux-ui-internal-id>
-ogkiln screenshot canvas SampleProject/OpenGraphiteSample.ogp --chapter-id main --output screenshots/canvas.png
-ogkiln screenshot page SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:2opic2blumreb --output screenshots/docs.png
-ogkiln screenshot page SampleProject/OpenGraphiteSample.ogp --component-id ogref:component:component-main:dssystemcomp01 --output screenshots/design-system-components.png
-ogkiln screenshot page SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:2opic2blumreb --width 390 --height 900 --full-page --output screenshots/docs-mobile.png
-ogkiln screenshot node SampleProject/OpenGraphiteSample.ogp --id ogref:node:1gibtxulofmr0:2opic2blumreb:fb1954bc9811 --output screenshots/doc-cli.png
-ogkiln screenshot node SampleProject/OpenGraphiteSample.ogp --id ogref:component-node:component-main:dssystemcomp01:3af881fc5123 --output screenshots/feature-card.png
-ogkiln build SampleProject/OpenGraphiteSample.ogp --output dist
-ogkiln node query SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --capability edit-link --capability edit-text --text-contains Docs --json
-ogkiln node query SampleProject/OpenGraphiteSample.ogp --component-id ogref:component:component-main:dssystemcomp01 --capability receive-children --capability edit-layout --json
-ogkiln node get SampleProject/OpenGraphiteSample.ogp --id ogref:node:1gibtxulofmr0:kl1xxsgkiuue:3aefceddb042 --json
-ogkiln node adopt SampleProject/OpenGraphiteSample.ogp --page-id tutorial-objects --reference <session-reference> --scope node --json
-ogkiln node adopt SampleProject/OpenGraphiteSample.ogp --page-id tutorial-objects --reference <target-reference-from-dry-run> --scope node --apply --json
-ogkiln node style set SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --id 3aefceddb042 --var gap --value 32px
-ogkiln node style set SampleProject/OpenGraphiteSample.ogp --component-id ogref:component:component-main:dssystemcomp01 --id 3af881fc5123 --var padding --value 48px
-ogkiln node style remove SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --id 3aefceddb042 --var gap
-ogkiln node attr set SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --id 121eafb2db25 --name href --value './index.html'
-ogkiln node text set SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --id eace7f6a5b08 --value 'OpenGraphite'
-ogkiln node text set SampleProject/OpenGraphiteSample.ogp --component-id ogref:component:component-main:dssystemcomp01 --id 57d89af48b12 --value 'Reusable card'
-ogkiln node html insert SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --id 72222bd6f11e --position prepend --html '<Header data-og-id="site-header"></Header>'
-ogkiln node html insert SampleProject/OpenGraphiteSample.ogp --component-id ogref:component:component-main:dssystemcomp01 --id dssystemregistry01 --position append --html '<feature-card data-og-id="feature-card-master" data-og-component="feature-card" part="root"><template><slot>Fallback</slot></template></feature-card>'
-ogkiln node html replace SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --id 3aefceddb042 --html '<Hero data-og-id="hero"></Hero>'
-ogkiln node delete SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --id <node-internal-id>
-ogkiln node move SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --id efeaffcc2273 --target 3aefceddb042 --position after
-ogkiln node copy SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --id d9778be9a854 --target b01aee52375f --position append --id-prefix copy-
+ogkiln project inspect "$PROJECT" --json
+ogkiln annotation list "$PROJECT" --chapter-id tutorials --json
+ogkiln design-token list "$PROJECT" --json
+ogkiln locale-typography list "$PROJECT" --page-id home --json
+ogkiln node query "$PROJECT" --page-id home --id-contains nav-docs --capability edit-link --json
+ogkiln node get "$PROJECT" --id ogref:node:1gibtxulofmr0:kl1xxsgkiuue:1rl4q0jsthuim --json
 ```
+
+`node query` では、指定した capability をすべて持つリンクを絞り込みます。続く `node get` は見出しと説明をまとめる `hero-copy` の余白を確認します。`--id` に完全な `ogref:node` または `ogref:component-node` を渡すと、グループと配置を参照から解決します。配置を併記して参照と食い違った場合は失敗します。
+
+### CSS、リンク、本文を変更する
+
+```bash
+ogkiln node style set "$PROJECT" --page-id home --id 1rl4q0jsthuim --var gap --value 32px
+ogkiln node attr set "$PROJECT" --page-id home --id d18d27ada2f2 --name href --value './docs.html#inspect'
+ogkiln node text set "$PROJECT" --page-id tutorial-objects --id tutobjtextdemo --value 'Hello, OpenGraphite!'
+```
+
+通常の編集は成功時に保存されます。`--dry-run` を受け付けるのは `node adopt` だけです。未対応の引数、`--dry-run` と `--apply` の同時指定、`--id` の重複、本文とファイルの同時指定は、処理を始める前に終了コード 2 で拒否します。繰り返し指定できる引数は [CLI の仕様](OgkilnCLI.md#principles) を参照してください。未注釈の要素へ ID を付与するには、まず差分を確認してから同じ条件で提案を適用します。次の例では `jq` を使います。
+
+```bash
+ogkiln node adopt "$PROJECT" --page-id tutorial-objects \
+  --selector '#plain-standard-card' --scope node --dry-run --json \
+  > "$WORK/proposal.json"
+jq '{dryRun, applied, targetReference, diff}' "$WORK/proposal.json"
+REF=$(jq -er '.targetReference' "$WORK/proposal.json")
+ogkiln node adopt "$PROJECT" --page-id tutorial-objects \
+  --reference "$REF" --scope node --apply --json |
+  jq '{applied, adoptedReferences, diagnostics}'
+```
+
+### 新しいページで構造を編集する
+
+```bash
+ogkiln project page create "$PROJECT" --page-id trial --path trial.html --title 'Trial' --body-html '<main data-og-internal-id="trialmain01"><p data-og-internal-id="trialintro01">Intro</p></main>'
+ogkiln project page place "$PROJECT" --page-id trial --name Trial --width 720 --height 900
+ogkiln node html insert "$PROJECT" --page-id trial --id trialmain01 --position append --html '<p data-og-id="sample" data-og-internal-id="trialtext01">Example</p>'
+ogkiln node move "$PROJECT" --page-id trial --id trialtext01 --target trialintro01 --position before
+ogkiln node copy "$PROJECT" --page-id trial --id trialtext01 --target trialmain01 --position append --id-prefix copy-
+ogkiln node html replace "$PROJECT" --page-id trial --id trialtext01 --html '<h1 data-og-id="sample" data-og-internal-id="trialtext01">Heading</h1>'
+ogkiln node delete "$PROJECT" --page-id trial --id trialintro01
+```
+
+### 部品を調べ、作成する
+
+```bash
+ogkiln node query "$PROJECT" --component-id design-system-components --capability receive-children --capability edit-layout --json
+ogkiln node text set "$PROJECT" --component-id design-system-components --id 57d89af48b12 --value 'Reusable card'
+ogkiln project component create "$PROJECT" --collection-id component-main --component-id trial-parts --path _components/trial-parts.html --title 'Trial parts' --body-html '<trial-part data-og-component="trial-part"><template><slot>Example</slot></template></trial-part>'
+ogkiln project component place "$PROJECT" --component-id trial-parts --name Trial --width 720 --height 900
+```
+
+### 保存結果と出力を確認する
+
+```bash
+ogkiln validate "$PROJECT" --json
+ogkiln screenshot node "$PROJECT" --id ogref:node:1gibtxulofmr0:2opic2blumreb:docsinspect001 --output "$WORK/inspect.png"
+ogkiln screenshot page "$PROJECT" --component-id tutorial-components-states --output "$WORK/states.png"
+ogkiln build "$PROJECT" --output "$WORK/site"
+```
+
+`inspect.png` にはドキュメントの CLI 調査手順、`states.png` には同じ部品の状態別プレビューが写ります。公開用の `site` にはページと必要な資源を出力します。登録や削除、言語設定の全引数は [CLI 仕様](OgkilnCLI.md) で確認できます。
 
 `.ogp` に登録されていない HTML は直接編集しない。既存 page HTML は `project page add`、新規 page HTML は `project page create` により既定 Chapter の `pages[]` に追加してから node operation の対象にする。component master を置く HTML は `project component add` または `project component create` により Collection の `components[]` に追加し、`--component-id` で同じ node operation の対象にする。
 
@@ -462,7 +502,7 @@ ogkiln node copy SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibt
 
 write operation は次の制約を持つ。
 
-- stable mutation の対象 node は一意な `data-og-internal-id` または stable typed `ogref` で解決できること。未注釈nodeは先に明示adoptすること。
+- 未注釈の要素には配置と最新の `reference` を指定し、編集後は再検索する。変更をまたぐ安定した参照が必要なら `node adopt` の提案を確認して明示的に適用し、一意な `data-og-internal-id` または stable typed `ogref` を使う。
 - `node adopt` のdry-runだけがinspection済みreference / selector / DOM pathを受け取り、applyはdry-runが返したproposal snapshot referenceと同じscope/display IDに限定してsource range/content hash、document全体hash、proposal parameterを再検証し、optional identityを追加できること。
 - `data-og-id` が重複している場合は失敗すること。
 - `data-og-internal-id` が重複している場合は失敗すること。

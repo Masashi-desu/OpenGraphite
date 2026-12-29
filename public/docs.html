@@ -3,488 +3,482 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="OpenGraphite 利用者のためのprojectセットアップ、検査、編集、検証、配布手順。開発者向け手順は付録に分離しています。">
-    <title>OpenGraphite Documentation</title>
-    <link rel="icon" href="data:,">
+    <meta name="description" content="OpenGraphite の技術ドキュメント。プロジェクトの作成、要素と CSS の編集、コンポーネント、翻訳、キーボード操作、ogkiln CLI、MCP、診断コードを検索できます。">
+    <title data-og-text-source="binding" data-i18n-key="docs.title">ドキュメント | OpenGraphite</title>
+    <link rel="icon" href="./assets/OpenGraphite.png">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
+    <link rel="stylesheet" href="./assets/site.css">
+    <link rel="stylesheet" href="./assets/snippets.css">
     <link rel="stylesheet" href="./docs.css">
-    <link rel="stylesheet" href="./_components/design-system.css">
+    <link rel="stylesheet" href="./assets/scrollbars.css">
+    <script src="./site.js" defer></script>
     <script src="./OpenGraphite.runtime.js" defer></script>
     <script src="./_components/site-header.js" defer></script>
     <script src="./i18n.js" defer></script>
     <script src="./docs-code.js" defer></script>
+    <script src="./docs.js" defer></script>
+    <script src="./assets/scrollbars.js" defer></script>
   </head>
-  <body>
+  <body id="top">
     <link rel="opengraphite-components" href="./_components/design-system-components.html">
-    <OpenGraphitePage class="docs-page" data-og-id="page" data-og-internal-id="ef8e793c1658">
-      <og-instance data-og-id="site-header" data-og-component="site-header" data-og-internal-id="9887112f291a">
-          <a slot="nav" href="./index.html" data-og-id="nav-home" data-og-internal-id="b6fad7f280fb">
-            <NavLabel data-og-id="nav-home-label" data-og-text-source="binding" data-i18n-key="site.nav.home" data-og-internal-id="docsnavhomelabel" data-og-text-variant-eng="Home">ホーム</NavLabel>
-          </a>
-          <a slot="nav" href="./downloads.html" data-og-id="nav-downloads" data-og-internal-id="f643c144d6ee">
-            <NavLabel data-og-id="nav-downloads-label" data-og-text-source="binding" data-i18n-key="site.nav.downloads" data-og-internal-id="docsnavdownloadslabel" data-og-text-variant-eng="Downloads">ダウンロード</NavLabel>
-          </a>
-          <a slot="nav" href="./docs.html" aria-current="page" data-og-id="nav-docs" data-og-internal-id="b61ca0c3c3e9">
-            <NavLabel data-og-id="nav-docs-label" data-og-text-source="binding" data-i18n-key="site.nav.docs" data-og-internal-id="docsnavdocslabel" data-og-text-variant-eng="Docs">ドキュメント</NavLabel>
-          </a>
-          <a slot="nav" class="site-header-switcher" href="./_components/design-system.html" data-og-id="nav-design-system" data-og-internal-id="docsnavdesignsystem">
-            <NavLabel data-og-id="nav-design-system-label" data-og-text-source="binding" data-i18n-key="site.nav.designSystem" data-og-internal-id="docsnavdesignsystemlabel" data-og-text-variant-eng="Design System">デザインシステム</NavLabel>
-          </a>
+    <a class="skip" href="#main" data-og-text-source="binding" data-i18n-key="site.skip">本文へ移動</a>
+    <div class="web-page" data-og-id="page" data-og-internal-id="ef8e793c1658">
+      <og-instance data-og-component="site-header" data-og-id="site-header" data-og-internal-id="9887112f291a">
+        <a slot="brand" href="./index.html" data-og-id="brand-link" data-og-internal-id="docsbrandlink01">OpenGraphite</a>
+        <a slot="nav" href="./index.html" data-og-id="nav-home" data-og-internal-id="b6fad7f280fb"><span data-og-id="nav-home-label" data-og-internal-id="docsnavhomelabel" data-og-text-source="binding" data-i18n-key="site.nav.home">ホーム</span></a>
+        <a slot="nav" href="./downloads.html" data-og-id="nav-downloads" data-og-internal-id="f643c144d6ee"><span data-og-id="nav-downloads-label" data-og-internal-id="docsnavdownloadslabel" data-og-text-source="binding" data-i18n-key="site.nav.downloads">導入方法</span></a>
+        <a slot="nav" href="./docs.html" aria-current="page" data-og-id="nav-docs" data-og-internal-id="b61ca0c3c3e9"><span data-og-id="nav-docs-label" data-og-internal-id="docsnavdocslabel" data-og-text-source="binding" data-i18n-key="site.nav.docs">ドキュメント</span></a>
+        <a slot="nav" href="?lang=eng" class="site-header-switcher" lang="en" hreflang="en" data-og-id="nav-language" data-og-internal-id="docsnavlanguage01" data-og-text-source="binding" data-i18n-key="site.language">English</a>
       </og-instance>
-
-      <main class="docs-frame" data-og-id="docs-frame" data-og-internal-id="docsframe0001">
-        <header class="docs-titlebar" data-og-id="docs-titlebar" data-og-internal-id="docstitlebar01">
-          <div>
-            <p class="docs-kicker" data-og-text-source="binding" data-i18n-key="docs.ops.kicker" data-og-text-variant-eng="OPERATIONS REFERENCE">運用リファレンス</p>
-            <h1 data-og-text-source="binding" data-i18n-key="docs.ops.title" data-og-text-variant-eng="OpenGraphite operations documentation">OpenGraphite 運用ドキュメント</h1>
-            <p class="docs-summary" data-og-text-source="binding" data-i18n-key="docs.ops.summary" data-og-text-variant-eng="This runbook is primarily for people using OpenGraphite through the App, ogkiln CLI, or MCP. It covers opening, inspecting, editing, validating, and delivering a project from one Web source of truth. Repository development is isolated in the contributor appendix.">このrunbookは、App、ogkiln CLI、MCPでOpenGraphiteを使用する人を主対象にしています。ひとつのWeb正本からprojectを開き、検査、編集、検証、配布する流れを扱います。repository自体の開発手順はコントリビューター付録に分離しています。</p>
-            <div class="audience-guide" aria-label="Document audiences">
-              <div class="audience-guide-primary">
-                <span class="audience-badge" data-og-text-source="binding" data-i18n-key="docs.ops.audience.user" data-og-text-variant-eng="OPENGRAPHITE USERS">OPENGRAPHITE利用者</span>
-                <p data-og-text-source="binding" data-i18n-key="docs.ops.audience.user.body" data-og-text-variant-eng="Sections 1–9 are the operating guide for people who open and edit projects. Start here.">第1〜9章はprojectを開いて編集する人の運用ガイドです。まずこちらを参照してください。</p>
+      <main class="docs" id="main" data-og-id="docs-frame" data-og-internal-id="docsframe0001">
+        <header class="page-intro" data-og-id="docs-titlebar" data-og-internal-id="docstitlebar01">
+          <h1 data-og-text-source="binding" data-i18n-key="docs.heading">ドキュメント</h1>
+          <a class="text-link" href="./downloads.html" data-og-text-source="binding" data-i18n-key="docs.install">導入方法 →</a>
+        </header>
+        <aside class="reference-nav" data-og-id="docs-sidebar" data-og-internal-id="docssidebar01">
+          <div class="reference-menu">
+            <div class="lookup" hidden>
+              <label class="query">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="6.75" cy="6.75" r="5"></circle><path d="m10.5 10.5 4 4"></path></svg>
+                <input type="search" id="doc-query" placeholder=" " autocomplete="off" spellcheck="false" aria-controls="doc-results" aria-keyshortcuts="Meta+k Control+k">
+                <span class="query-label" data-og-text-source="binding" data-i18n-key="docs.search">ドキュメントを検索</span>
+                <kbd aria-hidden="true">Ctrl K</kbd>
+              </label>
+              <button type="button" class="toc-toggle" aria-expanded="false" aria-controls="doc-index">
+                <span data-og-text-source="binding" data-i18n-key="docs.contents">目次</span>
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m3 5 4 4 4-4"></path></svg>
+              </button>
+            </div>
+            <nav class="toc" id="doc-index" aria-labelledby="toc-title">
+              <p id="toc-title" class="sr-only" data-og-text-source="binding" data-i18n-key="docs.contents">目次</p>
+              <div class="toc-group">
+                <p id="toc-workspace" class="toc-heading" data-og-text-source="binding" data-i18n-key="docs.group.workspace">プロジェクト</p>
+                <a href="#start"><span data-og-text-source="binding" data-i18n-key="docs.nav.start">プロジェクトとページ</span></a>
+                <a href="#source-contract"><span data-og-text-source="binding" data-i18n-key="docs.nav.source-contract">ファイル構成と保存先</span></a>
               </div>
-              <div>
-                <span class="audience-badge audience-badge-secondary" data-og-text-source="binding" data-i18n-key="docs.ops.audience.contributor" data-og-text-variant-eng="CONTRIBUTORS">コントリビューター</span>
-                <p data-og-text-source="binding" data-i18n-key="docs.ops.audience.contributor.body" data-og-text-variant-eng="Only the appendix covers changing and building the OpenGraphite repository itself.">OpenGraphite repository自体を変更・buildする手順だけを末尾の付録で扱います。</p>
+              <div class="toc-group">
+                <p id="toc-editing" class="toc-heading" data-og-text-source="binding" data-i18n-key="docs.group.editing">編集と表示</p>
+                <a href="#editor"><span data-og-text-source="binding" data-i18n-key="docs.nav.editor">要素とレイヤー</span></a>
+                <a href="#layout"><span data-og-text-source="binding" data-i18n-key="docs.nav.layout">レイアウトと外観</span></a>
+                <a href="#components"><span data-og-text-source="binding" data-i18n-key="docs.nav.components">部品とスロット</span></a>
+                <a href="#localization"><span data-og-text-source="binding" data-i18n-key="docs.nav.localization">言語と翻訳</span></a>
+                <a href="#canvas"><span data-og-text-source="binding" data-i18n-key="docs.nav.canvas">キャンバスとプレビュー</span></a>
+                <a href="#shortcuts"><span data-og-text-source="binding" data-i18n-key="docs.nav.shortcuts">キーボードショートカット</span></a>
               </div>
+              <div class="toc-group">
+                <p id="toc-automation" class="toc-heading" data-og-text-source="binding" data-i18n-key="docs.group.automation">CLI と連携</p>
+                <a href="#inspect"><span data-og-text-source="binding" data-i18n-key="docs.nav.inspect">ogkiln CLI と要素の検索</span></a>
+                <a href="#edit"><span data-og-text-source="binding" data-i18n-key="docs.nav.edit">CLI で HTML と CSS を編集</span></a>
+                <a href="#verify"><span data-og-text-source="binding" data-i18n-key="docs.nav.verify">検証・撮影・静的出力</span></a>
+                <a href="#mcp"><span data-og-text-source="binding" data-i18n-key="docs.nav.mcp">MCP 接続</span></a>
+                <a href="#troubleshoot"><span data-og-text-source="binding" data-i18n-key="docs.nav.troubleshoot">エラー・診断コードと対処</span></a>
+              </div>
+            </nav>
+            <div class="search-panel" hidden>
+              <div role="status" aria-atomic="true">
+                <p class="result-heading"><span id="match-count"></span> <span data-og-text-source="binding" data-i18n-key="docs.results">件の検索結果</span></p>
+                <p class="no-results" hidden data-og-text-source="binding" data-i18n-key="docs.noResults">一致する項目がありません。別の言葉で検索してください。</p>
+              </div>
+              <div id="doc-results"></div>
             </div>
           </div>
-          <dl class="docs-status" aria-label="Documentation scope">
-            <div>
-              <dt data-og-text-source="binding" data-i18n-key="docs.ops.status.source" data-og-text-variant-eng="SOURCE">正本</dt>
-              <dd>HTML / CSS / .ogp</dd>
-            </div>
-            <div>
-              <dt data-og-text-source="binding" data-i18n-key="docs.ops.status.interfaces" data-og-text-variant-eng="INTERFACES">操作面</dt>
-              <dd>App / CLI / MCP</dd>
-            </div>
-            <div>
-              <dt data-og-text-source="binding" data-i18n-key="docs.ops.status.updated" data-og-text-variant-eng="VERIFIED">検証日</dt>
-              <dd>2026-08-09</dd>
-            </div>
-          </dl>
-        </header>
-
-        <div class="docs-layout">
-          <aside class="docs-sidebar" aria-label="Documentation navigation">
-            <nav class="docs-nav">
-              <p data-og-text-source="binding" data-i18n-key="docs.ops.nav.label" data-og-text-variant-eng="FOR END USERS">エンドユーザー向け</p>
-              <a href="#start" data-og-text-source="binding" data-i18n-key="docs.ops.nav.start" data-og-text-variant-eng="1. Open a project">1. projectを開く</a>
-              <a href="#source-contract" data-og-text-source="binding" data-i18n-key="docs.ops.nav.contract" data-og-text-variant-eng="2. Source contract">2. 正本契約</a>
-              <a href="#inspect" data-og-text-source="binding" data-i18n-key="docs.ops.nav.inspect" data-og-text-variant-eng="3. Inspect">3. 検査</a>
-              <a href="#edit" data-og-text-source="binding" data-i18n-key="docs.ops.nav.edit" data-og-text-variant-eng="4. Edit safely">4. 安全な編集</a>
-              <a href="#components" data-og-text-source="binding" data-i18n-key="docs.ops.nav.components" data-og-text-variant-eng="5. Components">5. Components</a>
-              <a href="#localization" data-og-text-source="binding" data-i18n-key="docs.ops.nav.i18n" data-og-text-variant-eng="6. i18n">6. i18n</a>
-              <a href="#verify" data-og-text-source="binding" data-i18n-key="docs.ops.nav.verify" data-og-text-variant-eng="7. Verify and build">7. 検証とbuild</a>
-              <a href="#mcp" data-og-text-source="binding" data-i18n-key="docs.ops.nav.mcp" data-og-text-variant-eng="8. MCP">8. MCP</a>
-              <a href="#troubleshoot" data-og-text-source="binding" data-i18n-key="docs.ops.nav.troubleshoot" data-og-text-variant-eng="9. Troubleshoot">9. 問題の切り分け</a>
-              <a class="docs-nav-contributor" href="#contributors" data-og-text-source="binding" data-i18n-key="docs.ops.nav.contributors" data-og-text-variant-eng="Contributor appendix">コントリビューター付録</a>
-            </nav>
-          </aside>
-
-          <article class="docs-article" data-og-id="docs-article" data-og-internal-id="docsarticle001">
-            <section id="start" class="docs-section" data-og-id="docs-start" data-og-internal-id="docsstart0001">
-              <div class="section-heading">
-                <span>01</span>
-                <div>
-                  <h2 data-og-text-source="binding" data-i18n-key="docs.ops.start.title" data-og-text-variant-eng="Open a project in OpenGraphite">OpenGraphiteでprojectを開く</h2>
-                  <p data-og-text-source="binding" data-i18n-key="docs.ops.start.body" data-og-text-variant-eng="Install OpenGraphite from the Downloads guide, launch the App, then choose Open Sample Project or open your own .ogp project. Opening and previewing a project never rewrite its Web source.">ダウンロードページの手順でOpenGraphiteを導入し、Appを起動して「Open Sample Project」または手元の.ogp projectを開きます。projectを開いてpreviewするだけではWeb sourceを書き換えません。</p>
-                </div>
-              </div>
-              <div class="notice notice-info">
-                <strong data-og-text-source="binding" data-i18n-key="docs.ops.start.requirements.title" data-og-text-variant-eng="Choose the interface that matches your work">作業に合う操作面を選ぶ</strong>
-                <p data-og-text-source="binding" data-i18n-key="docs.ops.start.requirements.body" data-og-text-variant-eng="Use the App for visual editing. Use ogkiln CLI for repeatable inspection and automation, and MCP when an AI client must use the same validated operations. All three interfaces share the same Core contract.">見た目を確認しながら編集する場合はApp、再現可能な検査や自動化にはogkiln CLI、AI clientから同じ検証済みoperationを使う場合はMCPを選びます。3つの操作面は同じCore契約を共有します。</p>
-              </div>
-              <div class="decision-list">
-                <div><strong>1</strong><p data-og-text-source="binding" data-i18n-key="docs.ops.start.step.install" data-og-text-variant-eng="Install and launch OpenGraphite by following the Downloads guide.">ダウンロードページの手順に沿ってOpenGraphiteを導入し、Appを起動します。</p></div>
-                <div><strong>2</strong><p data-og-text-source="binding" data-i18n-key="docs.ops.start.step.open" data-og-text-variant-eng="Choose Open Sample Project to learn the workflow, or open the .ogp file for the project you intend to edit.">操作を確認する場合は「Open Sample Project」、実作業では対象projectの.ogp fileを開きます。</p></div>
-                <div><strong>3</strong><p data-og-text-source="binding" data-i18n-key="docs.ops.start.step.confirm" data-og-text-variant-eng="Confirm the Project and Public paths shown in the header before inspecting or writing any source.">検査や書き込みの前に、headerに表示されるProjectとPublicのpathが対象と一致することを確認します。</p></div>
-              </div>
-              <ul class="check-list">
-                <li><span aria-hidden="true">✓</span><span data-og-text-source="binding" data-i18n-key="docs.ops.start.check.app" data-og-text-variant-eng="The intended .ogp project opens and its registered pages appear on the canvas.">対象の.ogp projectが開き、登録pageがcanvasに表示される。</span></li>
-                <li><span aria-hidden="true">✓</span><span data-og-text-source="binding" data-i18n-key="docs.ops.start.check.project" data-og-text-variant-eng="The displayed Project and Public paths resolve to the source you intend to edit.">表示中のProjectとPublicのpathが編集対象sourceを指している。</span></li>
-                <li><span aria-hidden="true">✓</span><span data-og-text-source="binding" data-i18n-key="docs.ops.start.check.clean" data-og-text-variant-eng="Opening, previewing, and inspecting have not added annotations or changed source files.">open、preview、inspectionだけではannotationやsource差分が増えていない。</span></li>
-              </ul>
-            </section>
-
-            <section id="source-contract" class="docs-section" data-og-id="docs-source-contract" data-og-internal-id="docssource0001">
-              <div class="section-heading">
-                <span>02</span>
-                <div>
-                  <h2 data-og-text-source="binding" data-i18n-key="docs.ops.contract.title" data-og-text-variant-eng="Keep one editable source of truth">編集可能な正本をひとつに保つ</h2>
-                  <p data-og-text-source="binding" data-i18n-key="docs.ops.contract.body" data-og-text-variant-eng="OpenGraphite edits ordinary Web source. Standard HTML carries structure and meaning; standard CSS carries rendering values; .ogp carries project and canvas metadata.">OpenGraphiteが編集するのは通常のWeb sourceです。標準HTMLが構造と意味、標準CSSが描画値、.ogpがprojectとcanvas metadataを担います。</p>
-                </div>
-              </div>
-              <div class="rule-grid">
-                <article><h3>HTML</h3><p data-og-text-source="binding" data-i18n-key="docs.ops.contract.html" data-og-text-variant-eng="Use semantic tags, standard attributes, and readable fallback content. Optional data-og-id and data-og-internal-id exist only where collaboration needs stable identity.">semantic tag、標準attribute、読めるfallback contentを使います。optionalなdata-og-id / data-og-internal-idはstable identityが必要な場所だけに置きます。</p></article>
-                <article><h3>CSS</h3><p data-og-text-source="binding" data-i18n-key="docs.ops.contract.css" data-og-text-variant-eng="Store design values in standard properties. Shared project tokens are ordinary custom properties in the configured cssLibrary.">design valueは標準propertyへ保存します。projectで共有するtokenは設定済みcssLibrary内の通常のcustom propertyです。</p></article>
-                <article><h3>.ogp</h3><p data-og-text-source="binding" data-i18n-key="docs.ops.contract.ogp" data-og-text-variant-eng="Store registration, canvas placement, viewport, guides, annotations, references, and preview mocks. Do not duplicate page DOM or design values.">登録、canvas配置、viewport、Guide、annotation、reference、preview mockを保持します。page DOMやdesign valueは複製しません。</p></article>
-                <article><h3>Generated output</h3><p data-og-text-source="binding" data-i18n-key="docs.ops.contract.generated" data-og-text-variant-eng="Runtime-expanded DOM, screenshots, and static build output are derived artifacts. Review and edit their source resources instead.">runtime展開DOM、screenshot、static build outputは派生物です。対応するsource resourceをreview・編集します。</p></article>
-              </div>
-              <div class="code-panel">
-                <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
-                  <span class="docs-code-language" slot="language">html</span>
-                  <span class="docs-code-label" slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode" data-og-text-variant-eng="Copy code">コードをコピー</span>
-                  <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied" data-og-text-variant-eng="Copied">コピーしました</span>
-                  <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed" data-og-text-variant-eng="Copy failed">コピーできませんでした</span>
-                  <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="html">&lt;!doctype html&gt;
-&lt;html lang="ja"&gt;
+        </aside>
+        <article data-og-id="docs-article" data-og-internal-id="docsarticle001">
+          <section id="start" data-og-id="docs-start" data-og-internal-id="docsstart0001">
+            <h2><a href="#start"><span data-og-text-source="binding" data-i18n-key="docs.nav.start">プロジェクトとページ</span></a></h2>
+            <p data-og-text-source="binding" data-i18n-key="docs.start.open">OpenGraphite では、<code>.ogp</code> ファイルを開いてサイトを編集します。ホームの「プロジェクトを開く」から作業するファイルを選びます。</p>
+            <h3 id="new-project"><a href="#new-project"><span data-og-text-source="binding" data-i18n-key="docs.start.new-project">新規プロジェクトを作成する</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.start.create">ホームで「新規プロジェクト」を選び、空のフォルダに <code>Site.ogp</code> という名前で保存します。左側の Pages で Main を選ぶと、最初のページ <code>index.html</code> が表示されます。</p>
+            <p data-og-text-source="binding" data-i18n-key="docs.start.first">見出しを変えるには、描画エンジンを「システム」にして文字をダブルクリックし、入力後に <kbd>Enter</kbd> で確定します。変更は <code>public/index.html</code> に自動保存されます。</p>
+            <h3 id="register"><a href="#register"><span data-og-text-source="binding" data-i18n-key="docs.start.register">既存の HTML を登録する</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.start.existing">既存のサイトに <code>.ogp</code> がない場合は、<code>public</code> フォルダと同じ階層に新規プロジェクトを保存します。すでに <code>public</code> がある場合は空の一覧で始まります。使うページを個別に登録してください。</p>
+            <p data-og-text-source="binding" data-i18n-key="docs.start.add">Pages で登録先のチャプターを選び、ページ一覧の「＋」から「既存の HTML を登録」を選びます。例えば <code>public/news/index.html</code> なら、登録 ID に <code>news</code>、HTML パスに <code>news/index.html</code> を入力します。</p>
+            <p data-og-text-source="binding" data-i18n-key="docs.start.addNew">ファイルも作る場合は「＋」から「新規作成」を選びます。登録 ID、HTML パス、タイトル、言語、配置名、幅と高さを指定すると、HTML と同名の CSS が作成されます。</p>
+            <h3 id="page-menu"><a href="#page-menu"><span data-og-text-source="binding" data-i18n-key="docs.start.page-menu">名前の変更と削除</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.start.manage">ページ一覧で対象を右クリックします。「ファイル名を変更…」は同名 CSS とプロジェクト内の参照も更新します。「登録を解除…」はファイルを残します。「完全に削除…」は HTML と同名 CSS も削除します。</p>
+          </section>
+          <section id="source-contract" data-og-id="docs-source-contract" data-og-internal-id="docssource0001">
+            <h2><a href="#source-contract"><span data-og-text-source="binding" data-i18n-key="docs.nav.source-contract">ファイル構成と保存先</span></a></h2>
+            <p data-og-text-source="binding" data-i18n-key="docs.source-contract.save">編集を確定すると、対象のファイルに変更が保存されます。次の表は、<code>Site.ogp</code> と同じ階層に <code>public</code> と <code>CSS</code> がある場合の保存先です。</p>
+            <dl class="terms">
+              <div id="file-project"><dt><code>Site.ogp</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.source-contract.file-project">ページと部品の登録、キャンバスの配置や寸法、ガイド、付箋、手書き、プレビュー設定。</dd></div>
+              <div id="file-html"><dt><code>public/index.html</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.source-contract.file-html">要素の順序、本文、リンク、画像のパス、部品に渡す内容。要素の <code>style</code> 属性もここにあります。</dd></div>
+              <div id="file-css"><dt><code>public/index.css</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.source-contract.file-css">ページと同名のスタイルシート。ページ固有のレイアウトや見た目、新しい上書き規則の保存先です。</dd></div>
+              <div id="file-library"><dt><code>CSS/OpenGraphite.css</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.source-contract.file-library">複数のページで使う色や書体などの共通変数。インスペクタの「プロジェクト」からデザイントークンを変更します。</dd></div>
+              <div id="file-component"><dt><code>public/_components/</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.source-contract.file-component">部品のマスターを置く標準のフォルダ。HTML と同名 CSS の変更は、そのマスターを使うページに反映されます。</dd></div>
+              <div id="file-translation"><dt><code>public/locales/ja.json</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.source-contract.file-translation">日本語の訳文の保存例です。ファイルの場所はページの翻訳設定で決まります。</dd></div>
+            </dl>
+            <h3 id="paths"><a href="#paths"><span data-og-text-source="binding" data-i18n-key="docs.source-contract.paths">相対パスの基準</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.source-contract.root">HTML パスは <code>.ogp</code> の <code>htmlRoot</code> からの相対パスです。既定値は <code>public</code> です。<code>repositoryRoot</code> がある場合は、<code>.ogp</code> の場所からそのフォルダを解決し、そこを基準に <code>htmlRoot</code> と <code>cssLibrary</code> を読みます。</p>
+            <h3 id="undo"><a href="#undo"><span data-og-text-source="binding" data-i18n-key="docs.source-contract.undo">取り消しと外部の変更</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.source-contract.history">直前の編集は Mac で <kbd>⌘Z</kbd>、Windows で <kbd>Ctrl+Z</kbd> で取り消せます。「履歴」では戻す時点を選べます。別のエディタで保存した場合は変更が読み込まれたことを確認し、対象のレイヤーを選び直します。</p>
+          </section>
+          <section id="editor" data-og-id="docs-editor" data-og-internal-id="docseditor01">
+            <h2><a href="#editor"><span data-og-text-source="binding" data-i18n-key="docs.nav.editor">要素とレイヤー</span></a></h2>
+            <p data-og-text-source="binding" data-i18n-key="docs.editor.choose">左の Pages でページを選び、キャンバスまたは「レイヤー」で要素を選びます。右のインスペクタにタグ名、寸法、変更できる項目が表示されます。レイヤーの検索欄で候補を絞れます。</p>
+            <dl class="terms">
+              <div id="insert-element"><dt><span data-og-text-source="binding" data-i18n-key="docs.editor.insert-element.term">要素を追加</span></dt><dd data-og-text-source="binding" data-i18n-key="docs.editor.insert-element">レイヤーの「＋」からフレーム、テキスト、リンク、画像などを選びます。子要素を持てる要素を選んでいる場合はその末尾に、それ以外は選択要素の直後に入ります。</dd></div>
+              <div id="edit-text"><dt><span data-og-text-source="binding" data-i18n-key="docs.editor.edit-text.term">本文を書き換える</span></dt><dd data-og-text-source="binding" data-i18n-key="docs.editor.edit-text">右側の「内容」で編集し、入力欄から離れて確定します。キャンバスで文字を直接編集するときは「システム」表示でダブルクリックし、<kbd>Enter</kbd> で確定、<kbd>Esc</kbd> で取り消します。</dd></div>
+              <div id="links"><dt><span data-og-text-source="binding" data-i18n-key="docs.editor.links.term">リンクと画像</span></dt><dd data-og-text-source="binding" data-i18n-key="docs.editor.links">リンクを選び、右の HTML 欄で <code>href</code> を編集します。画像は <code>src</code> に画像のパス、<code>alt</code> に代替テキストを入力します。</dd></div>
+              <div id="layer-actions"><dt><span data-og-text-source="binding" data-i18n-key="docs.editor.layer-actions.term">複製・ロック・非表示</span></dt><dd data-og-text-source="binding" data-i18n-key="docs.editor.layer-actions">レイヤーを右クリックするか「レイヤー操作…」を開きます。ロックを解除すると再び編集できます。非表示の要素はレイヤーから選んで「表示」に戻せます。</dd></div>
+              <div id="edit-html"><dt><span data-og-text-source="binding" data-i18n-key="docs.editor.edit-html.term">HTML を直接編集</span></dt><dd data-og-text-source="binding" data-i18n-key="docs.editor.edit-html">「レイヤー操作…」の「HTML を編集…」で選択した要素全体を編集します。子要素を残す場合はそのマークアップも含めます。</dd></div>
+            </dl>
+            <h3 id="references"><a href="#references"><span data-og-text-source="binding" data-i18n-key="docs.editor.references">参照 ID をコピーして同じ要素を別の場所で編集する</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.editor.ref">レイヤーの「キャンバスに参照を配置」で要素を切り出して表示できます。別のチャプターに置くには、インスペクタの「参照 ID をコピー」を押し、移動先でレイヤーの選択を解除して「参照 ID から配置…」に貼り付けます。どちらで編集しても同じ原稿が更新されます。</p>
+            <p data-og-text-source="binding" data-i18n-key="docs.editor.refStable">レイヤーのメニューに「安定した参照 ID を付ける…」が表示される場合は、追加される属性を確認して ID を付けてから参照をコピーします。</p>
+          </section>
+          <section id="layout" data-og-id="docs-layout" data-og-internal-id="docslayout01">
+            <h2><a href="#layout"><span data-og-text-source="binding" data-i18n-key="docs.nav.layout">レイアウトと外観</span></a></h2>
+            <p data-og-text-source="binding" data-i18n-key="docs.layout.select">キャンバス上の要素を選び、インスペクタで値を変更します。数値は単位を含めて入力できます。項目名を左右にドラッグすると連続して調整でき、<kbd>Shift</kbd> で大きく、<kbd>Option</kbd> または <kbd>Alt</kbd> で細かく変えられます。</p>
+            <dl class="terms">
+              <div id="flex"><dt><span data-og-text-source="binding" data-i18n-key="docs.layout.flex.term">横並びと縦並び</span></dt><dd data-og-text-source="binding" data-i18n-key="docs.layout.flex">親要素の「レイアウト」で「表示」を <code>flex</code> にします。「方向」は横が <code>row</code>、縦が <code>column</code> です。子要素の間隔は「間隔」<code>gap</code> で調整します。</dd></div>
+              <div id="grid"><dt><span data-og-text-source="binding" data-i18n-key="docs.layout.grid.term">グリッドで列と行をそろえる</span></dt><dd data-og-text-source="binding" data-i18n-key="docs.layout.grid">親の「表示」を <code>grid</code> にします。等幅の 3 列にするには「列」<code>grid-template-columns</code> に <code>repeat(3, 1fr)</code> を指定します。</dd></div>
+              <div id="spacing"><dt><span data-og-text-source="binding" data-i18n-key="docs.layout.spacing.term">余白とサイズ</span></dt><dd data-og-text-source="binding" data-i18n-key="docs.layout.spacing">内側の余白は <code>padding</code>、外側は <code>margin</code> です。要素の幅と高さは <code>width</code> と <code>height</code> を使います。</dd></div>
+              <div id="position"><dt><span data-og-text-source="binding" data-i18n-key="docs.layout.position.term">位置を固定する基準</span></dt><dd data-og-text-source="binding" data-i18n-key="docs.layout.position">親の「配置」を <code>relative</code>、子を <code>absolute</code> にします。子の <code>top</code> と <code>left</code> で、親の上端と左端からの距離を指定します。</dd></div>
+              <div id="typography"><dt><span data-og-text-source="binding" data-i18n-key="docs.layout.typography.term">書体とカラー</span></dt><dd data-og-text-source="binding" data-i18n-key="docs.layout.typography">「テキスト」で書体、文字サイズ、行の高さ、文字色を変更します。「外観」で背景、境界線、角丸、不透明度を調整します。</dd></div>
+              <div id="image-fit"><dt><span data-og-text-source="binding" data-i18n-key="docs.layout.image-fit.term">画像の収まり</span></dt><dd data-og-text-source="binding" data-i18n-key="docs.layout.image-fit">画像の幅と高さを決め、<code>object-fit</code> を変更します。<code>contain</code> は画像全体を表示し、<code>cover</code> は枠を埋めてはみ出す部分を切り取ります。</dd></div>
+            </dl>
+            <h3 id="css-source"><a href="#css-source"><span data-og-text-source="binding" data-i18n-key="docs.layout.css-source">CSS の適用元を確認する</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.layout.winner">入力欄にポインタを重ねると、プロパティや適用元、取得できた計算値を確認できます。同じ CSS 規則に複数の要素が一致する場合、その宣言を変更すると全体に反映されます。特定の要素だけに適用したい場合は、その要素を識別できるセレクターを使います。</p>
+            <p data-og-text-source="binding" data-i18n-key="docs.layout.write">同名 CSS やインラインの宣言が有効なら、その宣言が編集先になります。共有 CSS が有効な場合は、対象の要素に限定して上書きできるときに同名 CSS へ規則を追加します。</p>
+          </section>
+          <section id="components" data-og-id="docs-components" data-og-internal-id="docscomponent01">
+            <h2><a href="#components"><span data-og-text-source="binding" data-i18n-key="docs.nav.components">部品とスロット</span></a></h2>
+            <p data-og-text-source="binding" data-i18n-key="docs.components.master">複数のページで使うヘッダーやボタンは、Components に元の形を定義します。これがマスターです。ページにはその部品を参照するインスタンスを置きます。</p>
+            <h3 id="component-create"><a href="#component-create"><span data-og-text-source="binding" data-i18n-key="docs.components.component-create">コンポーネントを作成してページに置く</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.components.create">左側で Components を選び、「＋」から「新規作成」を開きます。登録 ID には <code>status-badge</code> のようにハイフンを含む名前を指定します。HTML パスの例は <code>_components/status-badge.html</code> です。</p>
+            <p data-og-text-source="binding" data-i18n-key="docs.components.insert">Pages に戻り、挿入先の要素を選びます。レイヤーの「＋」から「コンポーネント…」を開いて部品を選びます。共通部分を変更するには、インスタンスを選択して「マスターを開く」を押します。</p>
+            <p data-og-text-source="binding" data-i18n-key="docs.components.newMaster">CLI から同じ部品を作る場合は、<code>Site.ogp</code> のあるフォルダで次を実行します。HTML、同名の CSS、表示に使う <code>OpenGraphite.runtime.js</code> が用意されます。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">ogkiln</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">ogkiln project component create Site.ogp --component-id status-badge --path _components/status-badge.html --title Status --json</code></pre>
+            </og-instance>
+            <h3 id="slots"><a href="#slots"><span data-og-text-source="binding" data-i18n-key="docs.components.slots">配置ごとに文言を変える</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.components.slotsBody">マスターの <code>template</code> に <code>slot</code> を置きます。以下は <code>body</code> 内の部品定義です。値を渡さなければ <code>Draft</code> と表示されます。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">_components/status-badge.html</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="html">&lt;status-badge data-og-component="status-badge"&gt;
+  &lt;template&gt;
+    &lt;link rel="stylesheet" href="status-badge.css"&gt;
+    &lt;span part="label"&gt;&lt;slot name="label"&gt;Draft&lt;/slot&gt;&lt;/span&gt;
+  &lt;/template&gt;
+&lt;/status-badge&gt;</code></pre>
+            </og-instance>
+            <h3 id="component-links"><a href="#component-links"><span data-og-text-source="binding" data-i18n-key="docs.components.component-links">手書きの HTML で部品を読み込む</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.components.links">アプリから挿入すると、ページに必要なリンクが追加されます。HTML を直接編集する場合は、ページの <code>head</code> からマスターとランタイムを読み込みます。パスはそのページからの相対指定です。すでにある行は追加する必要がありません。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">public/index.html · head</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="html">&lt;link rel="opengraphite-components" href="./_components/status-badge.html"&gt;
+&lt;script src="./OpenGraphite.runtime.js" defer&gt;&lt;/script&gt;</code></pre>
+            </og-instance>
+            <p data-og-text-source="binding" data-i18n-key="docs.components.slotMatch">ページ側の <code>slot</code> 属性をマスターの <code>name</code> と一致させると、この配置だけが <code>Published</code> と表示されます。<code>part</code> を公開した箇所にはページ側から <code>::part(label)</code> でスタイルを指定できます。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">public/index.html · body</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="html">&lt;og-instance data-og-component="status-badge"&gt;
+  &lt;span slot="label"&gt;Published&lt;/span&gt;
+&lt;/og-instance&gt;</code></pre>
+            </og-instance>
+            <p data-og-text-source="binding" data-i18n-key="docs.components.verify"><a href="#validate">プロジェクトを検証</a>すると、ページで使っている部品の参照を確認できます。静的な書き出しでは部品の定義がページに埋め込まれます。</p>
+            <p class="note" data-og-text-source="binding" data-i18n-key="docs.components.states">Components 上で同じマスターの状態を見比べるには <code>og-placement</code> と配置の <code>previewContext.placementMocks</code> を使います。見本を編集すると参照元のマスターが変わります。ページに配置する要素は <code>og-instance</code> です。</p>
+          </section>
+          <section id="localization" data-og-id="docs-i18n" data-og-internal-id="docsi18n00001">
+            <h2><a href="#localization"><span data-og-text-source="binding" data-i18n-key="docs.nav.localization">言語と翻訳</span></a></h2>
+            <p data-og-text-source="binding" data-i18n-key="docs.localization.language">文書の言語と文字の方向は、右側の「プロジェクト」から「文書の言語と方向…」で設定します。特定の言語だけ書体を変えるには「言語別の書体を追加…」を使います。</p>
+            <h3 id="translation-key"><a href="#translation-key"><span data-og-text-source="binding" data-i18n-key="docs.localization.translation-key">テキストに訳文を設定する</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.localization.key">テキストを選択し、「内容」の「翻訳キーを設定…」で <code>home.title</code> などのキーを入力します。HTML に <code>data-i18n-key</code> が追加され、同じキーを持つ要素は訳文を共有します。</p>
+            <p data-og-text-source="binding" data-i18n-key="docs.localization.setup">初めて設定するページでは「プロジェクト」から「翻訳の設定…」を開き、言語を <code>ja,en</code> のように指定して「不足分を作成」を選びます。既定の設定では <code>i18n.js</code> と <code>locales</code> 内の言語別 JSON を使います。既存の訳文は保持されます。</p>
+            <p data-og-text-source="binding" data-i18n-key="docs.localization.preview">「言語ごとのテキスト」の各言語欄で訳文を編集します。「表示言語」を切り替えるだけなら、文書の言語や訳文は保存し直されません。</p>
+            <h3 id="i18n-cli"><a href="#i18n-cli"><span data-og-text-source="binding" data-i18n-key="docs.localization.i18n-cli">CLI で翻訳先を確認する</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.localization.inspect"><code>Site.ogp</code> のページ <code>home</code> に設定したキー <code>home.title</code> を調べる例です。対象の言語の <code>path</code>、<code>editable</code>、<code>value</code> を確認します。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">ogkiln</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">ogkiln i18n inspect Site.ogp --page-id home --key home.title --locales ja,en --json</code></pre>
+            </og-instance>
+            <p data-og-text-source="binding" data-i18n-key="docs.localization.set">訳文の更新には <code>i18n resource set</code> を使い、<code>--locale</code>、<code>--key</code>、<code>--value</code> を指定します。直前に取得した同じ言語とキーの <code>expected</code> を <code>--expected</code> に渡すと、他の編集と競合した場合に書き込みが止まります。</p>
+          </section>
+          <section id="canvas" data-og-id="docs-canvas" data-og-internal-id="docscanvas01">
+            <h2><a href="#canvas"><span data-og-text-source="binding" data-i18n-key="docs.nav.canvas">キャンバスとプレビュー</span></a></h2>
+            <h3 id="responsive"><a href="#responsive"><span data-og-text-source="binding" data-i18n-key="docs.canvas.responsive">レスポンシブ表示を比較する</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.canvas.width">Pages の一覧でページを右クリックし、「別の幅で配置…」を選びます。新しい登録 ID と幅・高さを指定すると、同じ HTML が別の大きさでも表示されます。各配置の寸法は、一覧のページ名をダブルクリックして「配置とプレビュー」で変更できます。</p>
+            <p class="note" data-og-text-source="binding" data-i18n-key="docs.canvas.media">配置の幅はプレビューの表示領域を変えます。同じ HTML と CSS を共有するため、片方の幅だけで見た目を変える場合は <code>@media</code> に条件を記述します。</p>
+            <h3 id="interaction"><a href="#interaction"><span data-og-text-source="binding" data-i18n-key="docs.canvas.interaction">選択、操作、画面遷移</span></a></h3>
+            <dl class="terms">
+              <div id="interact"><dt><span data-og-text-source="binding" data-i18n-key="docs.canvas.interact.term">ページを操作</span></dt><dd data-og-text-source="binding" data-i18n-key="docs.canvas.interact">ツールバーの「ページを操作」または <kbd>I</kbd> でリンクやフォームを操作できます。<kbd>Esc</kbd> で編集に戻ります。</dd></div>
+              <div id="flow"><dt><code>Normal / Flow</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.canvas.flow">通常の編集には Normal を使います。Flow に切り替えると登録ページ間のリンクを確認できます。</dd></div>
+              <div id="engines"><dt><span data-og-text-source="binding" data-i18n-key="docs.canvas.engines.term">描画エンジン</span></dt><dd data-og-text-source="binding" data-i18n-key="docs.canvas.engines">「システム」は Mac では WKWebView、Windows では WebView2 を使います。追加パックの WebKit や Chromium で表示を比較し、直接入力やドラッグを行うときは「システム」に戻します。</dd></div>
+            </dl>
+            <h3 id="annotations"><a href="#annotations"><span data-og-text-source="binding" data-i18n-key="docs.canvas.annotations">ガイド、付箋、手書き</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.canvas.marks">レイヤーの選択を解除して「ガイドを追加…」から位置を指定します。付箋は <kbd>N</kbd> を押してキャンバスをクリックし、手書きには <kbd>P</kbd> を使います。ガイドと注釈は <code>.ogp</code> に保存され、静的な HTML の出力には入りません。</p>
+            <h3 id="contributors"><a href="#contributors"><span data-og-text-source="binding" data-i18n-key="docs.canvas.contributors">OpenGraphite 自身の画面を編集する</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.canvas.design">ホームで「OpenGraphite のデザインを開く」を選ぶと、アプリ画面の編集用コピーを開けます。「プロジェクト」の「デザインのビルド結果を確認」で変更後の操作画面を確認できます。</p>
+          </section>
+          <section id="shortcuts" data-og-id="docs-shortcuts" data-og-internal-id="docsshortcuts01">
+            <h2><a href="#shortcuts"><span data-og-text-source="binding" data-i18n-key="docs.nav.shortcuts">キーボードショートカット</span></a></h2>
+            <p data-og-text-source="binding" data-i18n-key="docs.shortcuts.context">キャンバスにフォーカスがあり、テキストや数値を入力していないときの操作です。</p>
+            <table class="keys"><thead><tr><th scope="col"><span data-og-text-source="binding" data-i18n-key="docs.shortcuts.action">操作</span></th><th scope="col">macOS</th><th scope="col">Windows</th></tr></thead><tbody>
+              <tr><th scope="row" data-og-text-source="binding" data-i18n-key="docs.shortcuts.new">新規プロジェクト</th><td><kbd>⌘N</kbd></td><td><kbd>Ctrl+N</kbd></td></tr>
+              <tr><th scope="row" data-og-text-source="binding" data-i18n-key="docs.shortcuts.open">プロジェクトを開く</th><td><kbd>⌘O</kbd></td><td><kbd>Ctrl+O</kbd></td></tr>
+              <tr><th scope="row" data-og-text-source="binding" data-i18n-key="docs.shortcuts.undo">取り消し</th><td><kbd>⌘Z</kbd></td><td><kbd>Ctrl+Z</kbd></td></tr>
+              <tr><th scope="row" data-og-text-source="binding" data-i18n-key="docs.shortcuts.redo">やり直し</th><td><kbd>⇧⌘Z</kbd></td><td><kbd>Ctrl+Y</kbd></td></tr>
+              <tr><th scope="row" data-og-text-source="binding" data-i18n-key="docs.shortcuts.fit">全体を表示</th><td><kbd>⌘0</kbd></td><td><kbd>Ctrl+0</kbd></td></tr>
+              <tr><th scope="row" data-og-text-source="binding" data-i18n-key="docs.shortcuts.reload">再読み込み</th><td><kbd>⌘R</kbd></td><td><kbd>F5</kbd></td></tr>
+              <tr><th scope="row" data-og-text-source="binding" data-i18n-key="docs.shortcuts.group">グループ化</th><td><kbd>⌘G</kbd></td><td><kbd>Ctrl+G</kbd></td></tr>
+              <tr><th scope="row" data-og-text-source="binding" data-i18n-key="docs.shortcuts.ungroup">グループ解除</th><td><kbd>⇧⌘G</kbd></td><td><kbd>Ctrl+Shift+G</kbd></td></tr>
+              <tr><th scope="row" data-og-text-source="binding" data-i18n-key="docs.shortcuts.pointer">選択 / 手のひら</th><td colspan="2"><kbd>V</kbd> / <kbd>H</kbd></td></tr>
+              <tr><th scope="row" data-og-text-source="binding" data-i18n-key="docs.shortcuts.focus">フォーカスの切り替え</th><td colspan="2"><kbd>F</kbd></td></tr>
+              <tr><th scope="row" data-og-text-source="binding" data-i18n-key="docs.shortcuts.interact">ページを操作 / 解除</th><td colspan="2"><kbd>I</kbd> / <kbd>Esc</kbd></td></tr>
+              <tr><th scope="row" data-og-text-source="binding" data-i18n-key="docs.shortcuts.note">付箋 / ペン</th><td colspan="2"><kbd>N</kbd> / <kbd>P</kbd></td></tr>
+              <tr><th scope="row" data-og-text-source="binding" data-i18n-key="docs.shortcuts.eraser">消しゴム / 投げ縄</th><td colspan="2"><kbd>E</kbd> / <kbd>L</kbd></td></tr>
+            </tbody></table>
+          </section>
+          <section id="inspect" data-og-id="docs-inspect" data-og-internal-id="docsinspect001">
+            <h2><a href="#inspect"><span data-og-text-source="binding" data-i18n-key="docs.nav.inspect">ogkiln CLI と要素の検索</span></a></h2>
+            <p data-og-text-source="binding" data-i18n-key="docs.inspect.command"><code>ogkiln</code> は OpenGraphite のコマンドラインツールです。例では実行ファイルを PATH に追加し、<code>Site.ogp</code> があるフォルダで実行します。ファイル名や登録 ID は自分のプロジェクトに合わせて置き換えます。</p>
+            <p data-og-text-source="binding" data-i18n-key="docs.inspect.bin">ソースから使う場合は、<code>ogkiln</code> の部分を Mac ではリポジトリ内の <code>Scripts/ogkiln</code>、Windows では <code>build/Windows/ogkiln.exe</code> の絶対パスに置き換えても実行できます。引数の一覧は <code>ogkiln --help</code> で確認できます。</p>
+            <h3 id="project-create"><a href="#project-create"><span data-og-text-source="binding" data-i18n-key="docs.inspect.project-create">プロジェクトを作成する</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.inspect.root">空のフォルダで実行すると、<code>Site.ogp</code>、<code>public/index.html</code>、<code>public/index.css</code>、<code>CSS/OpenGraphite.css</code> が作成されます。初期ページの登録 ID は <code>home</code> です。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">ogkiln</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">ogkiln project create --root . --output Site.ogp --json</code></pre>
+            </og-instance>
+            <p data-og-text-source="binding" data-i18n-key="docs.inspect.public"><code>--root</code> はサイトのルート、<code>--output</code> は作成するプロジェクトファイルのパスです。既存の <code>public</code> フォルダにあるページは <code>project page add</code> で登録します。</p>
+            <h3 id="page-commands"><a href="#page-commands"><span data-og-text-source="binding" data-i18n-key="docs.inspect.page-commands">ページを追加する</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.inspect.newPage">新しいページを作る例です。<code>--path</code> は <code>htmlRoot</code> からの相対パスです。本文を省略すると、タイトルを見出しにした HTML と同名の CSS が作成されます。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">ogkiln</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">ogkiln project page create Site.ogp --page-id news --path news.html --title News --json</code></pre>
+            </og-instance>
+            <h3 id="add-existing"><a href="#add-existing"><span data-og-text-source="binding" data-i18n-key="docs.inspect.add-existing">既存の HTML を CLI で登録する</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.inspect.addPage"><code>public/about.html</code> をページ ID <code>about</code> で登録する例です。登録時にファイルの内容は変わりません。手元にファイルがない場合は、以下の 2 つを <code>public</code> に保存すると、<a href="#edit">HTML と CSS の編集例</a>も試せます。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">public/about.html</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="html">&lt;!doctype html&gt;
+&lt;html lang="en"&gt;
   &lt;head&gt;
     &lt;meta charset="utf-8"&gt;
-    &lt;meta name="viewport" content="width=device-width, initial-scale=1"&gt;
-    &lt;link rel="stylesheet" href="../CSS/OpenGraphite.css"&gt;
-    &lt;link rel="stylesheet" href="./page.css"&gt;
+    &lt;title&gt;About&lt;/title&gt;
+    &lt;link rel="stylesheet" href="about.css"&gt;
   &lt;/head&gt;
   &lt;body&gt;
-    &lt;main id="home"&gt;
-      &lt;h1&gt;Readable source stays editable.&lt;/h1&gt;
-    &lt;/main&gt;
+    &lt;h1 data-og-internal-id="title01"&gt;About&lt;/h1&gt;
   &lt;/body&gt;
 &lt;/html&gt;</code></pre>
-                </og-instance>
-              </div>
-            </section>
+            </og-instance>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">public/about.css</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="css">h1 { font-size: 20px; }
 
-            <section id="inspect" class="docs-section" data-og-id="docs-inspect" data-og-internal-id="docsinspect001">
-              <div class="section-heading">
-                <span>03</span>
-                <div>
-                  <h2 data-og-text-source="binding" data-i18n-key="docs.ops.inspect.title" data-og-text-variant-eng="Inspect before every write">書き込み前に必ず検査する</h2>
-                  <p data-og-text-source="binding" data-i18n-key="docs.ops.inspect.body" data-og-text-variant-eng="Resolve the project scope, validate registered resources, inspect the page graph, and query by capability. Copy returned ogref values; do not invent IDs.">project scopeを解決し、登録resourceをvalidateし、page graphを読み、capabilityでqueryします。返されたogrefをコピーし、IDを推測しません。</p>
-                </div>
-              </div>
-              <div class="code-panel">
-                <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
-                  <span class="docs-code-language" slot="language">bash</span>
-                  <span class="docs-code-label" slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode" data-og-text-variant-eng="Copy code">コードをコピー</span>
-                  <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied" data-og-text-variant-eng="Copied">コピーしました</span>
-                  <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed" data-og-text-variant-eng="Copy failed">コピーできませんでした</span>
-                  <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">PROJECT='SampleProject/OpenGraphiteSample.ogp'
-PAGE='ogref:page:1gibtxulofmr0:kl1xxsgkiuue'
-
-./Scripts/ogkiln project inspect "$PROJECT" --json
-./Scripts/ogkiln validate "$PROJECT" --json
-./Scripts/ogkiln page graph "$PROJECT" --page-id "$PAGE" --json
-./Scripts/ogkiln node query "$PROJECT" \
-  --page-id "$PAGE" \
-  --capability edit-text \
-  --json</code></pre>
-                </og-instance>
-              </div>
-              <div class="decision-list">
-                <div><strong>1</strong><p data-og-text-source="binding" data-i18n-key="docs.ops.inspect.step.scope" data-og-text-variant-eng="Confirm the resolved root, htmlRoot, cssLibrary, Chapters, Collections, pages, and components.">resolved root、htmlRoot、cssLibrary、Chapters、Collections、pages、componentsを確認します。</p></div>
-                <div><strong>2</strong><p data-og-text-source="binding" data-i18n-key="docs.ops.inspect.step.diagnostics" data-og-text-variant-eng="Treat error diagnostics as blockers. Review warnings before selecting an operation.">error diagnosticはblockerとして扱います。warningもoperation選択前に確認します。</p></div>
-                <div><strong>3</strong><p data-og-text-source="binding" data-i18n-key="docs.ops.inspect.step.reference" data-og-text-variant-eng="Use a stable ogref for writes. Explicitly adopt a session reference only when a stable collaboration target is required.">writeにはstable ogrefを使います。session referenceはstableな協業対象が必要な場合だけ明示adoptします。</p></div>
-              </div>
-            </section>
-
-            <section id="edit" class="docs-section" data-og-id="docs-edit" data-og-internal-id="docsedit00001">
-              <div class="section-heading">
-                <span>04</span>
-                <div>
-                  <h2 data-og-text-source="binding" data-i18n-key="docs.ops.edit.title" data-og-text-variant-eng="Make the smallest supported edit">対応する最小operationで編集する</h2>
-                  <p data-og-text-source="binding" data-i18n-key="docs.ops.edit.body" data-og-text-variant-eng="Prefer text, attribute, style, insert, move, or copy operations over whole-document replacement. Each command revalidates its target and writes atomically.">document全体置換より、text、attribute、style、insert、move、copy operationを優先します。各commandは対象を再検証し、atomicに書き込みます。</p>
-                </div>
-              </div>
-              <h3 data-og-text-source="binding" data-i18n-key="docs.ops.edit.adopt.title" data-og-text-variant-eng="Adopt only when stable identity is needed">stable identityが必要なときだけadopt</h3>
-              <div class="code-panel">
-                <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
-                  <span class="docs-code-language" slot="language">bash</span>
-                  <span class="docs-code-label" slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode" data-og-text-variant-eng="Copy code">コードをコピー</span>
-                  <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied" data-og-text-variant-eng="Copied">コピーしました</span>
-                  <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed" data-og-text-variant-eng="Copy failed">コピーできませんでした</span>
-                  <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">PROJECT='SampleProject/OpenGraphiteSample.ogp'
-PAGE='ogref:page:1gibtxulofmr0:kl1xxsgkiuue'
-
-# 1. Dry-run: review the source diff and returned targetReference.
-./Scripts/ogkiln node adopt "$PROJECT" \
-  --page-id "$PAGE" \
-  --reference '&lt;session-reference-from-graph&gt;' \
-  --scope node
-
-# 2. Apply the exact reviewed proposal.
-./Scripts/ogkiln node adopt "$PROJECT" \
-  --page-id "$PAGE" \
-  --reference '&lt;target-reference-from-dry-run&gt;' \
-  --scope node \
-  --apply</code></pre>
-                </og-instance>
-              </div>
-              <h3 data-og-text-source="binding" data-i18n-key="docs.ops.edit.write.title" data-og-text-variant-eng="Use the operation that matches the capability">capabilityに対応するoperationを使う</h3>
-              <div class="code-panel">
-                <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
-                  <span class="docs-code-language" slot="language">bash</span>
-                  <span class="docs-code-label" slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode" data-og-text-variant-eng="Copy code">コードをコピー</span>
-                  <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied" data-og-text-variant-eng="Copied">コピーしました</span>
-                  <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed" data-og-text-variant-eng="Copy failed">コピーできませんでした</span>
-                  <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">PROJECT='SampleProject/OpenGraphiteSample.ogp'
-PAGE='&lt;copied-page-ogref&gt;'
-NODE='&lt;copied-stable-node-ogref&gt;'
-
-./Scripts/ogkiln node get "$PROJECT" --page-id "$PAGE" --id "$NODE" --json
-./Scripts/ogkiln node text set "$PROJECT" --page-id "$PAGE" --id "$NODE" --value '更新後の本文'
-./Scripts/ogkiln node attr set "$PROJECT" --page-id "$PAGE" --id "$NODE" --name aria-label --value '明確なラベル'
-./Scripts/ogkiln validate "$PROJECT" --json</code></pre>
-                </og-instance>
-              </div>
-              <div class="notice notice-warning">
-                <strong data-og-text-source="binding" data-i18n-key="docs.ops.edit.cssguard.title" data-og-text-variant-eng="CSS write guard">CSS write guard</strong>
-                <p data-og-text-source="binding" data-i18n-key="docs.ops.edit.cssguard.body" data-og-text-variant-eng="Before node style set/remove, inspect the same active media conditions and require complete CSS provenance for that target. Never bypass incomplete-css-provenance-write-blocked by editing generated output.">node style set/removeの前に同じactive media条件で検査し、対象のCSS provenanceがcompleteであることを確認します。incomplete-css-provenance-write-blockedを生成物編集で迂回しません。</p>
-              </div>
-              <div class="code-panel">
-                <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
-                  <span class="docs-code-language" slot="language">bash</span>
-                  <span class="docs-code-label" slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode" data-og-text-variant-eng="Copy code">コードをコピー</span>
-                  <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied" data-og-text-variant-eng="Copied">コピーしました</span>
-                  <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed" data-og-text-variant-eng="Copy failed">コピーできませんでした</span>
-                  <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">MEDIA='(max-width: 760px)'
-
-./Scripts/ogkiln node get "$PROJECT" \
-  --page-id "$PAGE" \
-  --id "$NODE" \
-  --active-media "$MEDIA" \
-  --json
-
-# Run only after reviewing provenance and confirming the target is writable.
-./Scripts/ogkiln node style set "$PROJECT" \
-  --page-id "$PAGE" \
-  --id "$NODE" \
-  --var gap \
-  --value 24px \
-  --active-media "$MEDIA"</code></pre>
-                </og-instance>
-              </div>
-            </section>
-
-            <section id="components" class="docs-section" data-og-id="docs-components" data-og-internal-id="docscomponent01">
-              <div class="section-heading">
-                <span>05</span>
-                <div>
-                  <h2 data-og-text-source="binding" data-i18n-key="docs.ops.components.title" data-og-text-variant-eng="Keep components source-first">componentもsource-firstに保つ</h2>
-                  <p data-og-text-source="binding" data-i18n-key="docs.ops.components.body" data-og-text-variant-eng="A registered hyphenated Custom Element owns a direct template. Pages keep lightweight og-instance references and use native slot, part, variant, class, and ARIA semantics.">登録済みhyphenated Custom Elementが直下templateを持ちます。Pagesは軽いog-instance参照を保持し、native slot、part、variant、class、ARIA semanticsを使います。</p>
-                </div>
-              </div>
-              <div class="code-panel">
-                <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
-                  <span class="docs-code-language" slot="language">html</span>
-                  <span class="docs-code-label" slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode" data-og-text-variant-eng="Copy code">コードをコピー</span>
-                  <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied" data-og-text-variant-eng="Copied">コピーしました</span>
-                  <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed" data-og-text-variant-eng="Copy failed">コピーできませんでした</span>
-                  <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="html">&lt;!-- Component resource: public/_components/cards.html --&gt;
-&lt;feature-card data-og-component="feature-card"&gt;
-  &lt;template&gt;
-    &lt;article part="surface"&gt;
-      &lt;h2&gt;&lt;slot name="title"&gt;Fallback title&lt;/slot&gt;&lt;/h2&gt;
-      &lt;slot&gt;Fallback body&lt;/slot&gt;
-    &lt;/article&gt;
-  &lt;/template&gt;
-&lt;/feature-card&gt;
-
-&lt;!-- Page resource --&gt;
-&lt;link rel="opengraphite-components" href="./_components/cards.html"&gt;
-&lt;script src="./OpenGraphite.runtime.js" defer&gt;&lt;/script&gt;
-&lt;og-instance data-og-component="feature-card" variant="featured"&gt;
-  &lt;span slot="title"&gt;Production-ready card&lt;/span&gt;
-  &lt;p&gt;Page-owned content stays in the page source.&lt;/p&gt;
-&lt;/og-instance&gt;</code></pre>
-                </og-instance>
-              </div>
-              <h3 data-og-text-source="binding" data-i18n-key="docs.ops.components.preview.title" data-og-text-variant-eng="Preview state belongs to the canvas manifest">preview stateはcanvas manifestに置く</h3>
-              <div class="code-panel">
-                <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
-                  <span class="docs-code-language" slot="language">json</span>
-                  <span class="docs-code-label" slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode" data-og-text-variant-eng="Copy code">コードをコピー</span>
-                  <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied" data-og-text-variant-eng="Copied">コピーしました</span>
-                  <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed" data-og-text-variant-eng="Copy failed">コピーできませんでした</span>
-                  <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="json">{
-  "previewContext": {
-    "placementMocks": {
-      "placement-internal-id": {
-        "host.variant": "preview",
-        "host.class": "is-loading",
-        "host.aria-busy": "true"
-      }
-    }
-  }
+@media (max-width: 760px) {
+  h1 { font-size: 18px; }
 }</code></pre>
-                </og-instance>
-              </div>
-              <p class="section-note" data-og-text-source="binding" data-i18n-key="docs.ops.components.preview.body" data-og-text-variant-eng="Preview values are projected only onto generated clones. They never enter source HTML or static build output. Internal-ID lookup wins; display-ID is fallback only, and both entries are never merged.">preview値は生成cloneにだけ投影され、source HTMLやstatic build outputには入りません。internal-ID lookupを優先し、display-IDはfallbackだけに使い、両entryはmergeしません。</p>
-            </section>
-
-            <section id="localization" class="docs-section" data-og-id="docs-i18n" data-og-internal-id="docsi18n00001">
-              <div class="section-heading">
-                <span>06</span>
-                <div>
-                  <h2 data-og-text-source="binding" data-i18n-key="docs.ops.i18n.title" data-og-text-variant-eng="Keep text resources and typography explicit">text resourceとtypographyを明示する</h2>
-                  <p data-og-text-source="binding" data-i18n-key="docs.ops.i18n.body" data-og-text-variant-eng="Keep readable fallback text in HTML, translations in locale JSON, and locale typography in standard root font-family and :lang() rules.">HTMLに読めるfallback text、locale JSONに翻訳、標準root font-familyと:lang() ruleにlocale typographyを保持します。</p>
-                </div>
-              </div>
-              <div class="code-panel">
-                <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
-                  <span class="docs-code-language" slot="language">html</span>
-                  <span class="docs-code-label" slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode" data-og-text-variant-eng="Copy code">コードをコピー</span>
-                  <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied" data-og-text-variant-eng="Copied">コピーしました</span>
-                  <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed" data-og-text-variant-eng="Copy failed">コピーできませんでした</span>
-                  <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="html">&lt;h1
-  data-og-text-source="binding"
-  data-i18n-key="home.title"&gt;
-  OpenGraphiteへようこそ
-&lt;/h1&gt;</code></pre>
-                </og-instance>
-              </div>
-              <div class="code-panel">
-                <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
-                  <span class="docs-code-language" slot="language">bash</span>
-                  <span class="docs-code-label" slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode" data-og-text-variant-eng="Copy code">コードをコピー</span>
-                  <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied" data-og-text-variant-eng="Copied">コピーしました</span>
-                  <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed" data-og-text-variant-eng="Copy failed">コピーできませんでした</span>
-                  <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">./Scripts/ogkiln i18n inspect "$PROJECT" --page-id "$PAGE" --locales ja,eng --json
-./Scripts/ogkiln i18n resource set "$PROJECT" \
-  --page-id "$PAGE" \
-  --locale eng \
-  --key home.title \
-  --value 'Welcome to OpenGraphite'
-./Scripts/ogkiln locale-typography set "$PROJECT" \
-  --page-id "$PAGE" \
-  --locale ja \
-  --value '"Noto Sans JP", sans-serif'</code></pre>
-                </og-instance>
-              </div>
-            </section>
-
-            <section id="verify" class="docs-section" data-og-id="docs-verify" data-og-internal-id="docsverify0001">
-              <div class="section-heading">
-                <span>07</span>
-                <div>
-                  <h2 data-og-text-source="binding" data-i18n-key="docs.ops.verify.title" data-og-text-variant-eng="Verify the source and the rendered result">sourceとrendered resultを両方検証する</h2>
-                  <p data-og-text-source="binding" data-i18n-key="docs.ops.verify.body" data-og-text-variant-eng="A successful write is not the finish line. Validate the project, capture the affected page or node, and produce a static build when delivery matters. Repository contributors run the additional quality gate listed in the appendix.">write成功だけでは完了ではありません。projectをvalidateし、変更page/nodeをcaptureし、配布が必要ならstatic buildを作ります。repository contributorだけが付録の追加quality gateを実行します。</p>
-                </div>
-              </div>
-              <div class="code-panel">
-                <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
-                  <span class="docs-code-language" slot="language">bash</span>
-                  <span class="docs-code-label" slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode" data-og-text-variant-eng="Copy code">コードをコピー</span>
-                  <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied" data-og-text-variant-eng="Copied">コピーしました</span>
-                  <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed" data-og-text-variant-eng="Copy failed">コピーできませんでした</span>
-                  <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">PROJECT='SampleProject/OpenGraphiteSample.ogp'
-PAGE='ogref:page:1gibtxulofmr0:kl1xxsgkiuue'
-OUTPUT_DIR="$(mktemp -d)"
-
-./Scripts/ogkiln validate "$PROJECT" --json
-./Scripts/ogkiln screenshot page "$PROJECT" \
-  --page-id "$PAGE" \
-  --output "$OUTPUT_DIR/home.png" \
-  --full-page
-./Scripts/ogkiln build "$PROJECT" --output "$OUTPUT_DIR/dist"</code></pre>
-                </og-instance>
-              </div>
-              <ol class="verify-list">
-                <li><strong data-og-text-source="binding" data-i18n-key="docs.ops.verify.check.validation" data-og-text-variant-eng="Validation">Validation</strong><span data-og-text-source="binding" data-i18n-key="docs.ops.verify.check.validation.body" data-og-text-variant-eng="No error diagnostics; every warning is reviewed and explained.">error diagnosticが0件で、warningをすべてreview・説明できる。</span></li>
-                <li><strong data-og-text-source="binding" data-i18n-key="docs.ops.verify.check.visual" data-og-text-variant-eng="Visual">Visual</strong><span data-og-text-source="binding" data-i18n-key="docs.ops.verify.check.visual.body" data-og-text-variant-eng="The affected viewport, locale, state, and responsive condition match the intended result.">変更したviewport、locale、state、responsive conditionが意図した結果と一致する。</span></li>
-                <li><strong data-og-text-source="binding" data-i18n-key="docs.ops.verify.check.build" data-og-text-variant-eng="Build">Build</strong><span data-og-text-source="binding" data-i18n-key="docs.ops.verify.check.build.body" data-og-text-variant-eng="Static output contains no .ogp metadata and preserves component/slot semantics.">static outputに.ogp metadataが混入せず、component/slot semanticsを維持する。</span></li>
-                <li><strong data-og-text-source="binding" data-i18n-key="docs.ops.verify.check.diff" data-og-text-variant-eng="Diff">Diff</strong><span data-og-text-source="binding" data-i18n-key="docs.ops.verify.check.diff.body" data-og-text-variant-eng="Only the intended Web source and project metadata changed; generated output is not treated as editable source.">意図したWeb sourceとproject metadataだけが変更され、生成物を編集可能な正本として扱っていない。</span></li>
-              </ol>
-            </section>
-
-            <section id="mcp" class="docs-section" data-og-id="docs-mcp" data-og-internal-id="docsmcp000001">
-              <div class="section-heading">
-                <span>08</span>
-                <div>
-                  <h2 data-og-text-source="binding" data-i18n-key="docs.ops.mcp.title" data-og-text-variant-eng="Use MCP through the same Core">MCPも同じCore経路で使う</h2>
-                  <p data-og-text-source="binding" data-i18n-key="docs.ops.mcp.body" data-og-text-variant-eng="The stdio MCP server delegates write tools to Scripts/ogkiln. App, CLI, MCP, humans, and agents therefore share validation, diagnostics, source resolution, and atomic write behavior.">stdio MCP serverのwrite toolはScripts/ogkilnへ委譲されます。App、CLI、MCP、人、agentはvalidation、diagnostics、source解決、atomic write挙動を共有します。</p>
-                </div>
-              </div>
-              <div class="code-panel">
-                <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
-                  <span class="docs-code-language" slot="language">bash</span>
-                  <span class="docs-code-label" slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode" data-og-text-variant-eng="Copy code">コードをコピー</span>
-                  <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied" data-og-text-variant-eng="Copied">コピーしました</span>
-                  <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed" data-og-text-variant-eng="Copy failed">コピーできませんでした</span>
-                  <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">cd /absolute/path/to/OpenGraphite
-node MCP/OpenGraphite/server.mjs</code></pre>
-                </og-instance>
-              </div>
-              <div class="code-panel">
-                <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
-                  <span class="docs-code-language" slot="language">json</span>
-                  <span class="docs-code-label" slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode" data-og-text-variant-eng="Copy code">コードをコピー</span>
-                  <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied" data-og-text-variant-eng="Copied">コピーしました</span>
-                  <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed" data-og-text-variant-eng="Copy failed">コピーできませんでした</span>
-                  <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="json">{
-  "mcpServers": {
-    "OpenGraphite": {
-      "command": "node",
-      "args": [
-        "/absolute/path/to/OpenGraphite/MCP/OpenGraphite/server.mjs"
-      ]
-    }
-  }
+            </og-instance>
+            <p data-og-text-source="binding" data-i18n-key="docs.inspect.registerCommand"><code>Site.ogp</code> と同じフォルダで次のコマンドを実行します。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">ogkiln</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">ogkiln project page add Site.ogp --page-id about --path about.html --json</code></pre>
+            </og-instance>
+            <h3 id="node-query"><a href="#node-query"><span data-og-text-source="binding" data-i18n-key="docs.inspect.node-query">ページと要素の ID を調べる</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.inspect.query"><code>project inspect</code> の <code>pages</code> でファイルの <code>path</code> と登録 ID の <code>id</code> を確認します。<code>node query</code> は指定したページ内の要素を検索します。次の例は <code>home</code> にある <code>h1</code> を返します。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">ogkiln</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">ogkiln project inspect Site.ogp --json
+ogkiln node query Site.ogp --page-id home --tag h1 --json</code></pre>
+            </og-instance>
+            <p data-og-text-source="binding" data-i18n-key="docs.inspect.filters">本文は <code>--text-contains</code>、操作は <code>--capability edit-text</code> などで絞り込めます。部品を調べるときは <code>--page-id</code> を <code>--component-id</code> に置き換えます。ページ全体の構造は <code>page graph</code> で確認できます。</p>
+            <dl class="terms">
+              <div id="node-reference"><dt><code>reference</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.inspect.node-reference"><code>nodes</code> 内の対象の参照をそのまま <code>--id</code> に渡します。<code>ogref:node:</code> または <code>ogref:component-node:</code> で始まる完全な参照なら配置の指定を省略できます。</dd></div>
+              <div id="node-internal"><dt><code>internalID</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.inspect.node-internal"><code>data-og-internal-id</code> の値です。設定済みなら <code>--page-id</code> または <code>--component-id</code> と一緒に使えます。HTML の <code>id</code> は <code>attributes.id</code> にあります。</dd></div>
+              <div id="node-label"><dt><code>data-og-id</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.inspect.node-label">レイヤー名として使われる表示用の ID です。<code>node query</code> の結果では <code>id</code> に入ります。CLI で編集対象を指定する場合は <code>internalID</code> か <code>reference</code> を使います。</dd></div>
+              <div id="node-stability"><dt><code>referenceStability</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.inspect.node-stability"><code>session</code> は現在の原稿に対する一時参照です。配置を指定し、編集後は参照を取り直します。<code>stable</code> は同じ内部 ID を持つ要素を繰り返し参照できます。</dd></div>
+              <div id="capabilities"><dt><code>capabilities</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.inspect.capabilities">対象が受け付ける操作です。本文には <code>edit-text</code>、レイアウトには <code>edit-layout</code> があることを確認します。</dd></div>
+            </dl>
+            <h3 id="current-project"><a href="#current-project"><span data-og-text-source="binding" data-i18n-key="docs.inspect.current-project">アプリで最後に開いたプロジェクト</span></a></h3>
+            <p class="note" data-og-text-source="binding" data-i18n-key="docs.inspect.current"><code>Site.ogp</code> の代わりに <code>current</code> を渡すと、アプリで最後に開いたプロジェクトを使います。対象は <code>ogkiln project current --json</code> で確認できます。</p>
+          </section>
+          <section id="edit" data-og-id="docs-edit" data-og-internal-id="docsedit00001">
+            <h2><a href="#edit"><span data-og-text-source="binding" data-i18n-key="docs.nav.edit">CLI で HTML と CSS を編集</span></a></h2>
+            <p data-og-text-source="binding" data-i18n-key="docs.edit.target">以下は <code>Site.ogp</code> のページ <code>about</code> にある見出しを変更する例です。<a href="#add-existing">使用する HTML と CSS</a> では見出しに内部 ID <code>title01</code> を付けています。自分のページでは <a href="#node-query">node query</a> が返す <code>internalID</code> または <code>reference</code> を <code>--id</code> に指定します。</p>
+            <p class="note" data-og-text-source="binding" data-i18n-key="docs.edit.writes">編集コマンドは成功するとすぐにファイルに書き込みます。変更前に対象のページと要素を確認してください。<code>--dry-run</code> が使えるのは <code>node adopt</code> だけです。</p>
+            <h3 id="node-style"><a href="#node-style"><span data-og-text-source="binding" data-i18n-key="docs.edit.node-style">CSS の値と適用元を調べて変更する</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.edit.trace"><code>node get</code> の <code>node.cssResolvedValues</code> は CLI が解決した値、<code>node.cssSourceTrace</code> はその判断に使った宣言と出典です。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">ogkiln</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">ogkiln node get Site.ogp --page-id about --id title01 --json</code></pre>
+            </og-instance>
+            <p data-og-text-source="binding" data-i18n-key="docs.edit.font"><code>--var</code> に CSS プロパティ名、<code>--value</code> に値を渡します。次の例では通常の見出しが <code>20px</code> から <code>32px</code> に変わります。変更後に <code>node get</code> で <code>font-size</code> と保存先を確認できます。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">ogkiln</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">ogkiln node style set Site.ogp --page-id about --id title01 --var font-size --value 32px --json</code></pre>
+            </og-instance>
+            <h3 id="active-media"><a href="#active-media"><span data-og-text-source="binding" data-i18n-key="docs.edit.active-media">メディアクエリ内の宣言を編集する</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.edit.media">既存の <code>@media (max-width: 760px)</code> 内で、見出しの <code>font-size</code> を <code>18px</code> から <code>24px</code> に変更します。<code>--active-media</code> は CSS を評価する条件です。適用元を確認し、同じ条件を編集コマンドにも渡します。この指定で新しいメディアクエリは作られません。画面を撮影するときの幅は <code>screenshot page</code> の <code>--width</code> で指定します。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">ogkiln</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">ogkiln node get Site.ogp --page-id about --id title01 --active-media "(max-width: 760px)" --json</code></pre>
+            </og-instance>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">ogkiln</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">ogkiln node style set Site.ogp --page-id about --id title01 --var font-size --value 24px --active-media "(max-width: 760px)" --json</code></pre>
+            </og-instance>
+            <h3 id="node-text"><a href="#node-text"><span data-og-text-source="binding" data-i18n-key="docs.edit.node-text">本文、属性、要素全体の変更</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.edit.text">テキストだけを持つ要素は <code>node text set</code> で変更します。次の例では見出しが <code>About us</code> になります。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">ogkiln</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">ogkiln node text set Site.ogp --page-id about --id title01 --value "About us" --json</code></pre>
+            </og-instance>
+            <dl class="terms">
+              <div id="node-attr"><dt><code>node attr set</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.edit.node-attr">リンク先なら <code>--name href --value "./news.html"</code> を指定します。属性を外すには <code>node attr remove</code> を使います。</dd></div>
+              <div id="node-replace"><dt><code>node html replace</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.edit.node-replace"><code>--html-file heading.html</code> で、選択した要素全体をファイル内の HTML に置き換えます。</dd></div>
+              <div id="node-insert"><dt><code>node html insert</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.edit.node-insert"><code>--html-file item.html</code> と <code>--position</code> を指定します。兄弟として挿入する位置は <code>before</code> または <code>after</code>、子として挿入する位置は <code>prepend</code> または <code>append</code> です。</dd></div>
+            </dl>
+            <h3 id="adopt"><a href="#adopt"><span data-og-text-source="binding" data-i18n-key="docs.edit.adopt">繰り返し編集する要素に ID を付ける</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.edit.adoptBody"><code>home</code> にある <code>&lt;h1 id="headline"&gt;</code> を指定し、追加する属性の差分を確認する例です。<code>--selector</code> には <code>node query</code> の <code>locator.selector</code> を使えます。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">ogkiln</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">ogkiln node adopt Site.ogp --page-id home --selector "#headline" --scope node --dry-run --json</code></pre>
+            </og-instance>
+            <p data-og-text-source="binding" data-i18n-key="docs.edit.apply"><code>diff.unifiedDiff</code> を確認します。適用する場合は <code>--selector "#headline"</code> を <code>--reference</code> と出力された <code>targetReference</code> の値に、<code>--dry-run</code> を <code>--apply</code> に置き換えます。対象や原稿が変わったら再度提案を取得します。</p>
+          </section>
+          <section id="verify" data-og-id="docs-verify" data-og-internal-id="docsverify0001">
+            <h2><a href="#verify"><span data-og-text-source="binding" data-i18n-key="docs.nav.verify">検証・撮影・静的出力</span></a></h2>
+            <h3 id="validate"><a href="#validate"><span data-og-text-source="binding" data-i18n-key="docs.verify.validate">プロジェクトを検証する</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.verify.check">アプリでは、インスペクタの「プロジェクト」を開いて「プロジェクトを検証」を押します。CLI では <code>validate</code> に対象の <code>.ogp</code> を渡します。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">ogkiln</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">ogkiln validate Site.ogp --json</code></pre>
+            </og-instance>
+            <p data-og-text-source="binding" data-i18n-key="docs.verify.result"><code>valid</code> は検証結果、<code>diagnostics</code> はエラーと警告の一覧です。問題があれば <code>path</code> で対象ファイルを特定し、<code>code</code> で原因を調べます。</p>
+            <h3 id="screenshot"><a href="#screenshot"><span data-og-text-source="binding" data-i18n-key="docs.verify.screenshot">ページを PNG で撮影する</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.verify.width"><code>Site.ogp</code> のページ <code>home</code> を幅 390px、高さ 844px の表示領域で開き、ページ全体を <code>home.png</code> に保存します。<code>--width</code> と <code>--height</code> はレイアウトの基準です。縦に長いページでは、画像の高さが 844px を超えます。撮影には <code>ogcapture</code> を含む環境を使います。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">ogkiln</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">ogkiln screenshot page Site.ogp --page-id home --width 390 --height 844 --full-page --output home.png --details --json</code></pre>
+            </og-instance>
+            <p data-og-text-source="binding" data-i18n-key="docs.verify.engine">表示領域だけを撮るには <code>--full-page</code> を外します。<code>--details</code> で実際の描画エンジンや要素の寸法を取得できます。既定は <code>system</code> です。利用可能なエンジンは <code>ogkiln engine list --json</code> で確認します。</p>
+            <p data-og-text-source="binding" data-i18n-key="docs.verify.scope">要素だけを撮るには <code>screenshot node</code> と <code>--id</code>、キャンバスを撮るには <code>screenshot canvas</code> と <code>--chapter-id</code> または <code>--collection-id</code> を使います。</p>
+            <h3 id="build"><a href="#build"><span data-og-text-source="binding" data-i18n-key="docs.verify.build">サイトを静的ファイルに書き出す</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.verify.output">プロジェクトの原稿と重ならない新しいフォルダを指定します。既存の出力先を再利用すると、削除済みのファイルが残ることがあります。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">ogkiln</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">ogkiln build Site.ogp --output dist --json</code></pre>
+            </og-instance>
+            <p data-og-text-source="binding" data-i18n-key="docs.verify.built"><code>built</code> が <code>true</code> なら、<code>outputURL</code> のフォルダで出力を確認できます。登録ページの <code>og-instance</code> は部品の定義を含むカスタム要素に展開されます。公開先へのアップロードは別途行います。</p>
+            <p class="note" data-og-text-source="binding" data-i18n-key="docs.verify.assets"><code>htmlRoot</code> 配下の画像、CSS、JavaScript、JSON などは、ページが参照していないものもコピーされます。公開前に <code>pages</code> と <code>assets</code> の一覧と出力先の中身を確認してください。</p>
+          </section>
+          <section id="mcp" data-og-id="docs-mcp" data-og-internal-id="docsmcp000001">
+            <h2><a href="#mcp"><span data-og-text-source="binding" data-i18n-key="docs.nav.mcp">MCP 接続</span></a></h2>
+            <p data-og-text-source="binding" data-i18n-key="docs.mcp.server">MCP クライアントからプロジェクトを調査・編集するには、Node.js と <code>ogkiln</code> を用意します。クライアントに標準入出力（stdio）のサーバーを登録し、作業ディレクトリを OpenGraphite のリポジトリ直下に設定します。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">MCP / stdio</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">node MCP/OpenGraphite/server.mjs</code></pre>
+            </og-instance>
+            <p data-og-text-source="binding" data-i18n-key="docs.mcp.command">コマンドと引数の入力欄が分かれている場合は、コマンドに <code>node</code>、引数に <code>MCP/OpenGraphite/server.mjs</code> を指定します。別の CLI を使う場合は環境変数 <code>OPENGRAPHITE_OGKILN</code> に実行ファイルの絶対パスを設定します。</p>
+            <h3 id="query-nodes"><a href="#query-nodes"><span data-og-text-source="binding" data-i18n-key="docs.mcp.query-nodes">ツールに対象を渡す</span></a></h3>
+            <p data-og-text-source="binding" data-i18n-key="docs.mcp.parameters">次の JSON は <code>query_nodes</code> ツールの引数です。<code>projectPath</code> を編集対象の絶対パスに、<code>pageID</code> をページの登録 ID に置き換えます。</p>
+            <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+              <span slot="language">query_nodes / JSON</span>
+              <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+              <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+              <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+              <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="json">{
+  "projectPath": "/path/to/Site.ogp",
+  "pageID": "home",
+  "tag": "h1"
 }</code></pre>
-                </og-instance>
-              </div>
-              <p class="section-note" data-og-text-source="binding" data-i18n-key="docs.ops.mcp.note" data-og-text-variant-eng="Read operations never add annotation. Mutation tools require an explicit project and stable target, and return the same structured diagnostics as the CLI.">read operationはannotationを追加しません。mutation toolは明示projectとstable targetを要求し、CLIと同じstructured diagnosticsを返します。</p>
-            </section>
-
-            <section id="troubleshoot" class="docs-section" data-og-id="docs-troubleshoot" data-og-internal-id="docstrouble001">
-              <div class="section-heading">
-                <span>09</span>
-                <div>
-                  <h2 data-og-text-source="binding" data-i18n-key="docs.ops.trouble.title" data-og-text-variant-eng="Treat diagnostics as operating boundaries">diagnosticsを運用境界として扱う</h2>
-                  <p data-og-text-source="binding" data-i18n-key="docs.ops.trouble.body" data-og-text-variant-eng="Do not retry a blocked write with broader access or edit generated output. Resolve the source condition, inspect again, then issue a new minimal operation.">blockされたwriteを権限拡大や生成物編集で再試行しません。source conditionを解決し、再検査してから新しい最小operationを実行します。</p>
-                </div>
-              </div>
-              <div class="diagnostic-table" role="table" aria-label="Common diagnostics">
-                <div class="diagnostic-row diagnostic-head" role="row"><span role="columnheader">Code</span><span role="columnheader" data-og-text-source="binding" data-i18n-key="docs.ops.trouble.table.action" data-og-text-variant-eng="Required action">必要な対応</span></div>
-                <div class="diagnostic-row" role="row"><code role="cell">incomplete-css-provenance-write-blocked</code><span role="cell" data-og-text-source="binding" data-i18n-key="docs.ops.trouble.css" data-og-text-variant-eng="Resolve unreadable/external stylesheets, imports, unsupported selectors, or the target-level provenance gap before a CSS write.">読取不能/external stylesheet、import、未対応selector、target-level provenance gapを解消してからCSS writeを行う。</span></div>
-                <div class="diagnostic-row" role="row"><code role="cell">unsupported-node-capability</code><span role="cell" data-og-text-source="binding" data-i18n-key="docs.ops.trouble.capability" data-og-text-variant-eng="Re-query the node and choose an operation supported by its current capability evidence.">nodeを再queryし、現在のcapability evidenceが対応するoperationを選ぶ。</span></div>
-                <div class="diagnostic-row" role="row"><code role="cell">disallowed-attribute</code><span role="cell" data-og-text-source="binding" data-i18n-key="docs.ops.trouble.attribute" data-og-text-variant-eng="Use a contract-editable standard attribute appropriate for the selected tag and content model.">選択tagとcontent modelに適合するcontract-editableな標準attributeを使う。</span></div>
-                <div class="diagnostic-row" role="row"><code role="cell">css-specificity-override-unsafe</code><span role="cell" data-og-text-source="binding" data-i18n-key="docs.ops.trouble.specificity" data-og-text-variant-eng="Edit the authored writable winner or redesign the selector; do not force a broader override.">authored writable winnerを編集するかselectorを設計し直し、広すぎるoverrideを強制しない。</span></div>
-                <div class="diagnostic-row" role="row"><code role="cell">read-only-css-winner</code><span role="cell" data-og-text-source="binding" data-i18n-key="docs.ops.trouble.readonly" data-og-text-variant-eng="Move ownership to a writable source explicitly; removal never guesses across a read-only winner.">ownershipを明示的にwritable sourceへ移す。read-only winnerをまたぐremoveを推測させない。</span></div>
-              </div>
-              <div class="done-panel">
-                <p class="docs-kicker" data-og-text-source="binding" data-i18n-key="docs.ops.done.kicker" data-og-text-variant-eng="DEFINITION OF DONE">完了条件</p>
-                <h3 data-og-text-source="binding" data-i18n-key="docs.ops.done.title" data-og-text-variant-eng="The source diff, validation result, and rendered evidence agree.">source diff、validation結果、rendered evidenceが一致している。</h3>
-                <p data-og-text-source="binding" data-i18n-key="docs.ops.done.body" data-og-text-variant-eng="The operation is complete only when another person or agent can reopen the same project, understand why the change is safe, and continue from the same source of truth.">別の人やagentが同じprojectを開き直し、変更が安全な理由を理解し、同じ正本から作業を継続できる状態でoperationは完了です。</p>
-              </div>
-            </section>
-
-            <section id="contributors" class="docs-section contributor-section" data-og-id="docs-contributors" data-og-internal-id="docscontributors1">
-              <div class="section-heading">
-                <span>10</span>
-                <div>
-                  <span class="audience-badge audience-badge-secondary" data-og-text-source="binding" data-i18n-key="docs.ops.audience.contributor" data-og-text-variant-eng="CONTRIBUTORS">コントリビューター</span>
-                  <h2 data-og-text-source="binding" data-i18n-key="docs.ops.contributors.title" data-og-text-variant-eng="Contributor appendix: change OpenGraphite itself">コントリビューター付録：OpenGraphite自体を変更する</h2>
-                  <p data-og-text-source="binding" data-i18n-key="docs.ops.contributors.body" data-og-text-variant-eng="This appendix is only for people developing the OpenGraphite application or repository. It is not required to open and edit a project as an end user.">この付録はOpenGraphite applicationまたはrepository自体を開発する人だけが対象です。エンドユーザーがprojectを開いて編集するための必須手順ではありません。</p>
-                </div>
-              </div>
-              <div class="notice contributor-notice">
-                <strong data-og-text-source="binding" data-i18n-key="docs.ops.contributors.notice.title" data-og-text-variant-eng="Contributor boundary">コントリビューター境界</strong>
-                <p data-og-text-source="binding" data-i18n-key="docs.ops.contributors.notice.body" data-og-text-variant-eng="Use project.yml as the XcodeGen source of truth and never edit OpenGraphite.xcodeproj directly. Keep implementation, tests, documentation, skills, and Tutorials synchronized in the same change.">project.ymlをXcodeGenの正本とし、OpenGraphite.xcodeprojを直接編集しません。実装、test、documentation、skill、Tutorialsを同じ変更単位で同期します。</p>
-              </div>
-              <div class="code-panel">
-                <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
-                  <span class="docs-code-language" slot="language">bash</span>
-                  <span class="docs-code-label" slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode" data-og-text-variant-eng="Copy code">コードをコピー</span>
-                  <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied" data-og-text-variant-eng="Copied">コピーしました</span>
-                  <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed" data-og-text-variant-eng="Copy failed">コピーできませんでした</span>
-                  <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">git clone https://github.com/Masashi-desu/OpenGraphite.git
-cd OpenGraphite
-brew install xcodegen
-./Scripts/build.sh
-./script/build_and_run.sh --verify
-./Scripts/quality_gate.sh</code></pre>
-                </og-instance>
-              </div>
-              <ul class="check-list">
-                <li><span aria-hidden="true">✓</span><span data-og-text-source="binding" data-i18n-key="docs.ops.contributors.check.project" data-og-text-variant-eng="Change project.yml when project generation changes; treat OpenGraphite.xcodeproj as generated output.">project生成を変える場合はproject.ymlを変更し、OpenGraphite.xcodeprojは生成物として扱う。</span></li>
-                <li><span aria-hidden="true">✓</span><span data-og-text-source="binding" data-i18n-key="docs.ops.contributors.check.sync" data-og-text-variant-eng="Synchronize implementation, tests, specifications, user documentation, skills, and Tutorials in one change.">実装、test、仕様、利用者向けdocumentation、skill、Tutorialsを同じ変更単位で同期する。</span></li>
-                <li><span aria-hidden="true">✓</span><span data-og-text-source="binding" data-i18n-key="docs.ops.contributors.check.gate" data-og-text-variant-eng="Complete Scripts/quality_gate.sh successfully before handing off repository changes.">repository変更のhandoff前にScripts/quality_gate.shを完走する。</span></li>
-              </ul>
-            </section>
-          </article>
-        </div>
+            </og-instance>
+            <p data-og-text-source="binding" data-i18n-key="docs.mcp.tools"><code>query_nodes</code> の結果から対象の <code>reference</code> を選び、同じ <code>projectPath</code> と <code>pageID</code> に加えて <code>get_node</code> の <code>id</code> に渡します。<code>capabilities</code> に <code>edit-text</code> があれば、<code>set_text_content</code> に同じ 3 項目と新しい本文 <code>text</code> を渡せます。変更はすぐに保存されます。</p>
+            <p data-og-text-source="binding" data-i18n-key="docs.mcp.check">編集後は一時参照を取り直します。<code>validate</code> に <code>projectPath</code> を渡すとプロジェクトの診断結果を確認できます。</p>
+            <a class="text-link" href="https://github.com/Masashi-desu/OpenGraphite/tree/dev/MCP/OpenGraphite" data-og-text-source="binding" data-i18n-key="docs.mcp.more">MCP ツール一覧 ↗</a>
+          </section>
+          <section id="troubleshoot" data-og-id="docs-troubleshoot" data-og-internal-id="docstrouble001">
+            <h2><a href="#troubleshoot"><span data-og-text-source="binding" data-i18n-key="docs.nav.troubleshoot">エラー・診断コードと対処</span></a></h2>
+            <p data-og-text-source="binding" data-i18n-key="docs.troubleshoot.intro">CLI で問題が起きたら、<code>--json</code> で返る <code>diagnostics</code> と標準エラー出力を確認します。終了コード <code>2</code> は引数の誤りです。<code>ogkiln --help</code> でオプション名と組み合わせを確認してください。</p>
+            <dl class="terms diagnostics">
+              <div id="missing-node"><dt><code>missing-node</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.troubleshoot.missing-node">ページと要素の指定を確認します。<code>--id</code> には <code>node query</code> が返す <code>internalID</code> または <code>reference</code> を使います。</dd></div>
+              <div id="stale-node-reference"><dt><code>stale-node-reference</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.troubleshoot.stale-node-reference">原稿と一時参照が一致していません。<code>node query</code> を再実行して現在の参照を使います。</dd></div>
+              <div id="unsupported-node-capability"><dt><code>unsupported-node-capability</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.troubleshoot.unsupported-node-capability">対象の <code>capabilities</code> を確認します。例えば子要素のある見出しの中の文字を変える場合は、テキストを直接持つ要素を選びます。</dd></div>
+              <div id="disallowed-attribute"><dt><code>disallowed-attribute</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.troubleshoot.disallowed-attribute">属性名と編集対象を確認します。スタイルの変更には <code>node style set</code> を使います。</dd></div>
+              <div id="invalid-css-property-value"><dt><code>invalid-css-property-value</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.troubleshoot.invalid-css-property-value">プロパティ名、単位、値の形式を確認します。<code>--value</code> には <code>16px</code> のように値だけを渡します。</dd></div>
+              <div id="incomplete-css-provenance-write-blocked"><dt><code>incomplete-css-provenance-write-blocked</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.troubleshoot.incomplete-css-provenance-write-blocked">CSS の適用元を確認できません。診断にあるスタイルシートの参照先、<code>@import</code>、セレクターを確認し、再検証します。</dd></div>
+              <div id="read-only-css-winner"><dt><code>read-only-css-winner</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.troubleshoot.read-only-css-winner">有効な宣言が読み取り専用です。<code>cssSourceTrace</code> で適用元を確認し、削除する場合は宣言があるファイルを開きます。</dd></div>
+              <div id="css-specificity-override-unsafe"><dt><code>css-specificity-override-unsafe</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.troubleshoot.css-specificity-override-unsafe">対象だけに適用できる上書き規則を作れません。セレクターの詳細度と <code>!important</code> を見直します。</dd></div>
+              <div id="page-already-exists"><dt><code>page-already-exists</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.troubleshoot.page-already-exists">作成先の HTML が存在します。既存ページの登録には <code>project page add</code> を使います。</dd></div>
+              <div id="missing-component-master"><dt><code>missing-component-master</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.troubleshoot.missing-component-master"><a href="#component-links">マスターへのリンク</a>と、<code>og-instance</code> の <code>data-og-component</code> がマスター側の名前と一致しているかを確認します。</dd></div>
+              <div id="component-build-failed"><dt><code>component-build-failed</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.troubleshoot.component-build-failed">診断にあるファイルの場所と、部品の定義を確認します。マスターにはハイフンを含むカスタム要素名を使い、その直下に <code>template</code> を置きます。</dd></div>
+              <div id="component-expansion-cycle"><dt><code>component-expansion-cycle</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.troubleshoot.component-expansion-cycle">診断にある部品名を順にたどり、自分自身に戻る参照を外します。深い入れ子も見直します。</dd></div>
+              <div id="missing-i18n-runtime"><dt><code>missing-i18n-runtime</code></dt><dd data-og-text-source="binding" data-i18n-key="docs.troubleshoot.missing-i18n-runtime">翻訳の設定が見つかりません。インスペクタで「プロジェクト」の「翻訳の設定…」を確認します。</dd></div>
+            </dl>
+          </section>
+        </article>
       </main>
-    </OpenGraphitePage>
+      <footer class="site-footer">
+        <span>OpenGraphite</span>
+        <a href="https://github.com/Masashi-desu/OpenGraphite">GitHub ↗</a>
+        <a href="#top" data-og-text-source="binding" data-i18n-key="site.top">先頭へ戻る ↑</a>
+      </footer>
+    </div>
   </body>
 </html>

@@ -5,9 +5,11 @@ use std::{
     process::ExitCode,
 };
 mod capture;
+mod options;
 
 fn execute(argv: &[String]) -> Result<serde_json::Value, Failure> {
     let args = Args::parse(argv)?;
+    options::check(&args)?;
     if args.command.starts_with("screenshot ") {
         return capture::capture(&args);
     }

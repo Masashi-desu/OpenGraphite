@@ -3,63 +3,94 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tutorial 07 — Component Instances</title>
-    <link rel="icon" href="data:,">
+    <title>07　同じ部品に違う内容を入れる | OpenGraphite Pages</title>
+    <link rel="icon" href="./assets/OpenGraphite.png">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
     <link rel="stylesheet" href="./_components/tutorial-components-slots.css">
+    <link rel="stylesheet" href="./assets/lesson-layout.css">
     <link rel="stylesheet" href="./tutorial-component-instances.css">
+    <link rel="stylesheet" href="./assets/scrollbars.css">
     <link rel="opengraphite-components" href="./_components/tutorial-components-slots.html">
     <script src="./OpenGraphite.runtime.js" defer></script>
+    <script src="./assets/scrollbars.js" defer></script>
   </head>
   <body>
-    <TutorialInstances data-og-id="tutorial-instances" data-og-internal-id="tutinsroot007">
-      <TutorialHeader data-og-id="tutorial-header" data-og-internal-id="tutinsheader07">
-        <StepLabel data-og-id="step-label" data-og-internal-id="tutinsstep007">PAGES TUTORIAL · 07</StepLabel>
-        <TutorialTitle data-og-id="tutorial-title" data-og-internal-id="tutinstitle07">Component Instance を使う</TutorialTitle>
-        <TutorialLead data-og-id="tutorial-lead" data-og-internal-id="tutinslead007">3枚のカードは同じ Master を参照し、名前や説明は Slot で差し替えます。ページの CSS から <code>::part(action)</code> を指定すると、各カードのアクションだけに下線が付きます。</TutorialLead>
-      </TutorialHeader>
+    <main id="top" class="lesson" data-og-id="tutorial-instances" data-og-internal-id="tutinsroot007">
+      <header class="intro" data-og-id="tutorial-header" data-og-internal-id="tutinsheader07">
+        <div class="masthead">
+          <a class="brand" href="./index.html">OpenGraphite</a>
+          <span class="index" data-og-id="step-label" data-og-internal-id="tutinsstep007">PAGES　07 / 12</span>
+        </div>
+        <h1 data-og-id="tutorial-title" data-og-internal-id="tutinstitle07">同じ部品に違う内容を入れる</h1>
+        <p class="lead" data-og-id="tutorial-lead" data-og-internal-id="tutinslead007">3 枚のプロフィールは 1 つのマスターを共有しています。名前、役割、紹介文、リンクはページ側からそれぞれのスロットに渡します。</p>
+      </header>
 
-      <ConnectionMap data-og-id="connection-map" data-og-internal-id="tutinsmap007">
-        <MapNode data-og-id="map-master" data-og-internal-id="tutinsmapmaster"><MapLabel data-og-id="map-master-label" data-og-internal-id="tutinsmapmlbl">MASTER</MapLabel><MapValue data-og-id="map-master-value" data-og-internal-id="tutinsmapmval">tutorial-profile-card</MapValue></MapNode>
-        <MapArrow data-og-id="map-arrow" data-og-internal-id="tutinsmaparrow">→</MapArrow>
-        <MapNode data-og-id="map-instances" data-og-internal-id="tutinsmapinst"><MapLabel data-og-id="map-instances-label" data-og-internal-id="tutinsmapilbl">INSTANCES</MapLabel><MapValue data-og-id="map-instances-value" data-og-internal-id="tutinsmapival">Design / Engineering / Research</MapValue></MapNode>
-        <MapNode data-og-id="map-slots" data-og-internal-id="tutinsmapslot"><MapLabel data-og-id="map-slots-label" data-og-internal-id="tutinsmapslbl">OVERRIDES</MapLabel><MapValue data-og-id="map-slots-value" data-og-internal-id="tutinsmapsval">name / role / bio / action</MapValue></MapNode>
-      </ConnectionMap>
-
-      <InstanceRow data-og-id="instance-row" data-og-internal-id="tutinsrow007">
-        <InstanceLesson data-og-id="instance-design-lesson" data-og-internal-id="tutinsdesignls">
-          <InstanceLabel data-og-id="instance-design-label" data-og-internal-id="tutinsdesignlb">INSTANCE A</InstanceLabel>
-          <og-instance data-og-id="profile-design" data-og-component="tutorial-profile-card" data-og-internal-id="tutinsdesign07">
-            <span slot="name">Mika / Design</span>
+      <div class="map" data-og-id="connection-map" data-og-internal-id="tutinsmap007">
+        <div data-og-id="map-master" data-og-internal-id="tutinsmapmaster">
+          <span class="label" data-og-id="map-master-label" data-og-internal-id="tutinsmapmlbl">MASTER</span>
+          <code data-og-id="map-master-value" data-og-internal-id="tutinsmapmval">tutorial-profile-card</code>
+        </div>
+        <span data-og-id="map-arrow" data-og-internal-id="tutinsmaparrow">→</span>
+        <div data-og-id="map-instances" data-og-internal-id="tutinsmapinst">
+          <span class="label" data-og-id="map-instances-label" data-og-internal-id="tutinsmapilbl">INSTANCES</span>
+          <span data-og-id="map-instances-value" data-og-internal-id="tutinsmapival">Mika / Ren / Aoi</span>
+        </div>
+        <div data-og-id="map-slots" data-og-internal-id="tutinsmapslot">
+          <span class="label" data-og-id="map-slots-label" data-og-internal-id="tutinsmapslbl">SLOTS</span>
+          <code data-og-id="map-slots-value" data-og-internal-id="tutinsmapsval">avatar / name / role / bio / action</code>
+        </div>
+      </div>
+      <section class="trio profiles" data-og-id="instance-row" data-og-internal-id="tutinsrow007">
+        <article data-og-id="instance-design-lesson" data-og-internal-id="tutinsdesignls">
+          <h2 class="label" data-og-id="instance-design-label" data-og-internal-id="tutinsdesignlb">INSTANCE A</h2>
+          <og-instance data-og-id="profile-design" data-og-internal-id="tutinsdesign07" data-og-component="tutorial-profile-card" class="profile-design" role="group" aria-label="Mika">
+            <span slot="avatar">M</span>
+            <span slot="name">Mika</span>
             <span slot="role">Product designer</span>
-            <span slot="bio">Canvas でレイアウトと外観を整え、HTML / CSS に直接保存します。</span>
-            <span slot="action">Open design</span>
+            <span slot="bio">キャンバスで要素を選び、レイアウトや余白、文字の形を整えます。</span>
+            <a slot="action" href="tutorial-appearance.html">外観を整える</a>
           </og-instance>
-        </InstanceLesson>
-        <InstanceLesson data-og-id="instance-engineering-lesson" data-og-internal-id="tutinsenginels">
-          <InstanceLabel data-og-id="instance-engineering-label" data-og-internal-id="tutinsenginelb">INSTANCE B</InstanceLabel>
-          <og-instance data-og-id="profile-engineering" data-og-component="tutorial-profile-card" data-og-internal-id="tutinsengine07">
-            <span slot="name">Ren / Engineering</span>
+        </article>
+        <article data-og-id="instance-engineering-lesson" data-og-internal-id="tutinsenginels">
+          <h2 class="label" data-og-id="instance-engineering-label" data-og-internal-id="tutinsenginelb">INSTANCE B</h2>
+          <og-instance data-og-id="profile-engineering" data-og-internal-id="tutinsengine07" data-og-component="tutorial-profile-card" class="profile-engineering" role="group" aria-label="Ren">
+            <span slot="avatar">R</span>
+            <span slot="name">Ren</span>
             <span slot="role">Frontend engineer</span>
-            <span slot="bio">同じ source をコードから編集し、OpenGraphite の表示と同期します。</span>
-            <span slot="action">View source</span>
+            <span slot="bio">CLI を使い、ページの構造と CSS の保存先を調べてから編集します。</span>
+            <a slot="action" href="docs.html#inspect">CLI を試す</a>
           </og-instance>
-        </InstanceLesson>
-        <InstanceLesson data-og-id="instance-research-lesson" data-og-internal-id="tutinsresearch">
-          <InstanceLabel data-og-id="instance-research-label" data-og-internal-id="tutinsreslabel">INSTANCE C</InstanceLabel>
-          <og-instance data-og-id="profile-research" data-og-component="tutorial-profile-card" data-og-internal-id="tutinsresear07">
-            <span slot="name">Aoi / Research</span>
+        </article>
+        <article data-og-id="instance-research-lesson" data-og-internal-id="tutinsresearch">
+          <h2 class="label" data-og-id="instance-research-label" data-og-internal-id="tutinsreslabel">INSTANCE C</h2>
+          <og-instance data-og-id="profile-research" data-og-internal-id="tutinsresear07" data-og-component="tutorial-profile-card" class="profile-research" role="group" aria-label="Aoi">
+            <span slot="avatar">A</span>
+            <span slot="name">Aoi</span>
             <span slot="role">UX researcher</span>
-            <span slot="bio">構造を共有したまま、各カード固有の Slot content を管理します。</span>
-            <span slot="action">Read notes</span>
+            <span slot="bio">操作を試して気づいたことを、該当するページのそばに書き留めます。</span>
+            <a slot="action" href="tutorial-sticky-notes.html">付箋を使う</a>
           </og-instance>
-        </InstanceLesson>
-      </InstanceRow>
+        </article>
+      </section>
+      <section class="sync" data-og-id="sync-lesson" data-og-internal-id="tutinssyncless">
+        <div data-og-id="sync-copy" data-og-internal-id="tutinssynccopy">
+          <span class="label" data-og-id="sync-label" data-og-internal-id="tutinssynclabel">CHECK</span>
+          <h2 data-og-id="sync-title" data-og-internal-id="tutinssynctitle">3 枚の間隔を一緒に変える</h2>
+          <p data-og-id="sync-text" data-og-internal-id="tutinssynctext">下線はページの CSS から <code>::part(action)</code> で指定しています。静的出力でも、最初のカードだけに付けた <code>profile-design</code> の白い枠と、各カードの <code>aria-label</code> が残ります。</p>
+        </div>
+        <ol data-og-id="sync-steps" data-og-internal-id="tutinssyncsteps">
+          <li data-og-id="sync-step-1" data-og-internal-id="tutinssyncstep1">Components の Tutorials を開く</li>
+          <li data-og-id="sync-step-2" data-og-internal-id="tutinssyncstep2">02 のマスターで「間隔」を変更</li>
+          <li data-og-id="sync-step-3" data-og-internal-id="tutinssyncstep3">Pages に戻り、全員の表示を確認</li>
+          <li data-og-id="sync-step-4" data-og-internal-id="tutinssyncstep4">「プロジェクトを検証」で部品の参照を確認</li>
+        </ol>
+      </section>
 
-      <SyncLesson data-og-id="sync-lesson" data-og-internal-id="tutinssyncless">
-        <SyncCopy data-og-id="sync-copy" data-og-internal-id="tutinssynccopy"><SyncLabel data-og-id="sync-label" data-og-internal-id="tutinssynclabel">TRY · SYNC TEST</SyncLabel><SyncTitle data-og-id="sync-title" data-og-internal-id="tutinssynctitle">Master の変更を3枚へ反映する</SyncTitle><SyncText data-og-id="sync-text" data-og-internal-id="tutinssynctext">Components Tutorial 02 で Profile Card の Gap、Background、Radius のいずれかを変更し、このページへ戻って全 Instance が更新されたことを確認します。</SyncText></SyncCopy>
-        <SyncSteps data-og-id="sync-steps" data-og-internal-id="tutinssyncsteps"><SyncStep data-og-id="sync-step-1" data-og-internal-id="tutinssyncstep1">1 · Components を開く</SyncStep><SyncStep data-og-id="sync-step-2" data-og-internal-id="tutinssyncstep2">2 · Tutorial 02 を選択して編集</SyncStep><SyncStep data-og-id="sync-step-3" data-og-internal-id="tutinssyncstep3">3 · Pages で同期確認</SyncStep></SyncSteps>
-      </SyncLesson>
-    </TutorialInstances>
+      <nav class="pager" aria-label="教材の移動">
+        <a class="previous" href="tutorial-motion.html">06<span>動きと表示状態を試す</span></a>
+        <a class="contents" href="#top">先頭へ戻る</a>
+        <a class="next" href="tutorial-sticky-notes.html">08<span>付箋で意見を残す</span></a>
+      </nav>
+    </main>
   </body>
 </html>

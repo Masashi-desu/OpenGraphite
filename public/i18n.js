@@ -1,6 +1,9 @@
 // Every authored page shares this runtime at the root of its public resources.
 // Anchor locale URLs to it even in nested pages, file previews and isolated mounts.
 const localeBase = document.currentScript?.src || document.baseURI;
+// A published page may use a resource name distinct from its HTML language tag.
+// A preview always follows the language selected in the editor.
+const resourceLocale = !window.__OPENGRAPHITE_PREVIEW_CONTEXT__ && document.currentScript?.dataset.resourceLocale;
 const fallbackLocale = "ja";
 const fallbackHTMLByElement = new WeakMap();
 const textSources = new WeakMap();
@@ -60,7 +63,7 @@ const i18n = window.i18n || {
 };
 
 const runtimeConfig = i18n.init({
-  lng: selectedLanguage(),
+  lng: resourceLocale || selectedLanguage(),
   fallbackLng: "ja",
   backend: {
     loadPath: "/locales/{{lng}}.json"
@@ -126,10 +129,11 @@ function textVariantAttributeForLocale(locale) {
 }
 
 async function applyI18n() {
-  const language = selectedLanguage();
+  const documentLanguage = selectedLanguage();
+  const language = resourceLocale || documentLanguage;
   const resources = await loadLocale(language);
   const variantAttribute = textVariantAttributeForLocale(language);
-  document.documentElement.lang = language || fallbackLocale;
+  document.documentElement.lang = documentLanguage || fallbackLocale;
   elementsIncludingTemplateContent(document.documentElement).forEach((element) => {
     const key = element.getAttribute("data-i18n-key");
     if (!key) { return; }

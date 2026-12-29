@@ -1,0 +1,39 @@
+/* The source runtime uses a wrapper. Static export places the class on the host. */
+.docs-code-viewer, .docs-code-viewer > code-viewer {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  background: var(--color-surface-code);
+  border: var(--line);
+  border-radius: 8px;
+  box-shadow: none;
+}
+.docs-code-viewer [slot="language"] {
+  color: var(--color-muted);
+  font: 600 12px/1.4 var(--mono);
+}
+.docs-code-viewer pre[slot="code"] {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  color: var(--color-text-soft);
+  tab-size: 2;
+  margin: 0;
+}
+.docs-code-viewer code {
+  color: inherit;
+  font: 14px/1.75 var(--mono);
+  font-variant-ligatures: none;
+}
+og-instance.docs-code-viewer > [slot="copy-label"] { display: none; }
+.syntax-comment { color: #aaa; font-style: italic; }
+.syntax-string { color: #b7d9ae; }
+.syntax-keyword, .syntax-tag, .syntax-number { color: #eebc91; }
+.syntax-property, .syntax-attribute { color: #d4c0ed; }
+.syntax-command { color: #fafafa; font-weight: 650; }
+.syntax-option { color: #a9d2f7; }
+.syntax-punctuation { color: #aaa; }

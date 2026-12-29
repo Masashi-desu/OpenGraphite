@@ -268,13 +268,15 @@
 .ds-section-heading-copy {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: var(--space-small);
 }
 
 .ds-section-heading-copy h2 {
   margin: 0;
   color: var(--color-text);
-  font-size: var(--font-size-section-title);
+  font-size: clamp(28px, 9vw, var(--font-size-section-title));
   font-weight: var(--font-weight-title);
   letter-spacing: -0.025em;
   line-height: var(--line-height-title);

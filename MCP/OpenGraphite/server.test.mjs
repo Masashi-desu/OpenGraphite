@@ -10,6 +10,19 @@ test("the tool surface only edits the current document format", () => {
   assert.throws(() => commandForTool("migrate_project", {}));
 });
 
+test("option-like values remain text and consecutive switches remain switches", () => {
+  // Given a node and text which also names a CLI switch.
+  const target = { projectPath: "Example.ogp", pageID: "home", id: "caption" };
+  // When encoding an edit and a capture request.
+  const edit = commandForTool("set_text_content", { ...target, text: "--dry-run" });
+  const capture = commandForTool("screenshot_page", {
+    projectPath: "Example.ogp", pageID: "home", outputPath: "out.png", webFonts: true, details: true, fullPage: true
+  });
+  // Then the edit has one explicit value and independent switches stay separate.
+  assert.deepEqual(edit.slice(-3), ["--id", "caption", "--value=--dry-run"]);
+  assert.deepEqual(capture.slice(-3), ["--web-fonts", "--details", "--full-page"]);
+});
+
 test("locale typography tools expose page/component target schemas", () => {
   const tools = new Map(toolsList().map((tool) => [tool.name, tool]));
 
@@ -354,7 +367,8 @@ test("progressive adoption tool exposes one resource selector and one inspected 
     assert.match(mutation.description, /stable/i);
     assert.match(mutation.description, /data-og-internal-id/i);
     assert.match(mutation.description, /typed ogref/i);
-    assert.match(mutation.description, /session/i);
+    assert.match(mutation.description, /current session reference/i);
+    assert.match(mutation.description, /query again/i);
     assert.match(mutation.description, /adopt/i);
   }
 });
@@ -441,6 +455,26 @@ test("page and component creation keep the shared project stylesheet defaults an
     assert.ok(!defaults.includes("--stylesheet"));
     assert.equal(custom[custom.indexOf("--stylesheet") + 1], "../../CSS/Theme.css");
     assert.ok(custom.includes("--overwrite"));
+  }
+});
+
+test("page and component tools can request the CLI starter template", () => {
+  // Given a new file with only a title and an ID.
+  for (const resource of ["page", "component"]) {
+    const name = "create_project_" + resource;
+    const schema = toolsList().find(tool => tool.name === name).inputSchema;
+    const args = {
+      projectPath: "Site.ogp", [resource + "ID"]: "status-badge",
+      path: "status-badge.html", title: "Status"
+    };
+    // When the caller omits the body or explicitly requests an empty body.
+    const starter = commandForTool(name, args);
+    const empty = commandForTool(name, { ...args, bodyHTML: "" });
+    // Then the CLI alone chooses the starter and an explicit value is preserved.
+    assert.ok(!schema.required.includes("bodyHTML"));
+    assert.ok(!starter.includes("--body-html"));
+    assert.deepEqual(empty.slice(-3), ["--body-html", "", "--json"]);
+    assert.throws(() => commandForTool(name, { ...args, bodyHTML: false }), /bodyHTML/);
   }
 });
 

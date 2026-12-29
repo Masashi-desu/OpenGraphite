@@ -263,6 +263,7 @@ function textResource(uri, mimeType, text) {
 }
 
 export function toolsList() {
+  const nodeTargetHelp = "Use a stable data-og-internal-id, typed ogref or current session reference. Include pageID or componentID for local IDs and session references. Query again after edits. Use adopt_node to request a stable reference.";
   const languageTarget = {
     projectPath: { type: "string", description: ".ogp path or 'current'." },
     ...pageSelectorProperties()
@@ -272,7 +273,7 @@ export function toolsList() {
   return [
     {
       name: "validate",
-      description: "Validate an OpenGraphite .ogp project. projectPath may be an .ogp path or 'current'.",
+      description: "Validate a project and check component expansion on its pages without writing files. projectPath may be an .ogp path or 'current'.",
       inputSchema: objectSchema({
         projectPath: { type: "string", description: ".ogp path, relative to the repository root or absolute, or 'current'." }
       }, ["projectPath"])
@@ -401,13 +402,13 @@ export function toolsList() {
         title: { type: "string" },
         lang: { type: "string" },
         stylesheet: { type: "string", description: "Readable project-local CSS href relative to the new HTML. Defaults to the project CSS library. Unresolved CSS stops creation before writing." },
-        bodyHTML: { type: "string" },
+        bodyHTML: { type: "string", description: "Omit to generate a main element with the title as its heading." },
         overwrite: { type: "boolean", description: "Only replace unregistered files. Registered HTML and companion CSS are protected even through alternate paths." },
         x: { type: "number" },
         y: { type: "number" },
         width: { type: "number" },
         height: { type: "number" }
-      }, ["projectPath", "pageID", "path", "title", "bodyHTML"])
+      }, ["projectPath", "pageID", "path", "title"])
     },
     {
       name: "place_project_page",
@@ -462,9 +463,9 @@ export function toolsList() {
         title: { type: "string" },
         lang: { type: "string" },
         stylesheet: { type: "string", description: "Readable project-local CSS href relative to the new HTML. Defaults to the project CSS library. Unresolved CSS stops creation before writing." },
-        bodyHTML: { type: "string" },
+        bodyHTML: { type: "string", description: "Omit to generate a custom element with a heading and a default slot. Use a componentID such as status-badge." },
         overwrite: { type: "boolean", description: "Only replace unregistered files. Registered HTML and companion CSS are protected even through alternate paths." }
-      }, ["projectPath", "componentID", "path", "title", "bodyHTML"])
+      }, ["projectPath", "componentID", "path", "title"])
     },
     {
       name: "place_project_component",
@@ -596,7 +597,7 @@ export function toolsList() {
     },
     {
       name: "get_node",
-      description: "Inspect one node by stable data-og-internal-id/typed ogref or a session-scoped graph reference without adopting annotations. Session references are not mutation targets.",
+      description: "Inspect one node without adding annotations. " + nodeTargetHelp,
       inputSchema: nodeTargetObjectSchema({
         projectPath: { type: "string", description: ".ogp path or 'current'." },
         ...pageSelectorProperties(),
@@ -620,7 +621,7 @@ export function toolsList() {
     },
     {
       name: "set_css_variable",
-      description: "Set an editable companion CSS declaration. Requires a stable data-og-internal-id or typed ogref; explicitly adopt a session reference first.",
+      description: "Set an editable companion CSS declaration. " + nodeTargetHelp,
       inputSchema: nodeTargetObjectSchema({
         projectPath: { type: "string", description: ".ogp path or 'current'." },
         ...pageSelectorProperties(),
@@ -632,7 +633,7 @@ export function toolsList() {
     },
     {
       name: "remove_css_variable",
-      description: "Remove an editable companion CSS declaration. Requires a stable data-og-internal-id or typed ogref; explicitly adopt a session reference first.",
+      description: "Remove an editable companion CSS declaration. " + nodeTargetHelp,
       inputSchema: nodeTargetObjectSchema({
         projectPath: { type: "string", description: ".ogp path or 'current'." },
         ...pageSelectorProperties(),
@@ -643,7 +644,7 @@ export function toolsList() {
     },
     {
       name: "set_node_attribute",
-      description: "Set an editable standard HTML or OpenGraphite metadata attribute on a capability-compatible DOM target. Empty strings remain present empty attributes; use remove_node_attribute to delete the token. Requires a stable data-og-internal-id or typed ogref; explicitly adopt a session reference first.",
+      description: "Set an editable standard HTML or OpenGraphite metadata attribute on a capability-compatible DOM target. Empty strings remain present empty attributes; use remove_node_attribute to delete the token. " + nodeTargetHelp,
       inputSchema: nodeTargetObjectSchema({
         projectPath: { type: "string", description: ".ogp path or 'current'." },
         ...pageSelectorProperties(),
@@ -654,7 +655,7 @@ export function toolsList() {
     },
     {
       name: "remove_node_attribute",
-      description: "Remove an editable standard HTML or OpenGraphite metadata attribute token from a capability-compatible DOM target. This is distinct from setting an empty string. Requires a stable data-og-internal-id or typed ogref; explicitly adopt a session reference first.",
+      description: "Remove an editable standard HTML or OpenGraphite metadata attribute token from a capability-compatible DOM target. This is distinct from setting an empty string. " + nodeTargetHelp,
       inputSchema: nodeTargetObjectSchema({
         projectPath: { type: "string", description: ".ogp path or 'current'." },
         ...pageSelectorProperties(),
@@ -664,7 +665,7 @@ export function toolsList() {
     },
     {
       name: "set_icon",
-      description: "Update a Lucide icon wrapper's existing OpenGraphite icon metadata and saved markup. Plain SVG edit-icon nodes remain available to CSS stroke editing but cannot be replaced by this tool. Requires a stable data-og-internal-id or typed ogref; explicitly adopt a session reference first.",
+      description: "Update a Lucide icon wrapper's existing OpenGraphite icon metadata and saved markup. Plain SVG edit-icon nodes remain available to CSS stroke editing but cannot be replaced by this tool. " + nodeTargetHelp,
       inputSchema: nodeTargetObjectSchema({
         projectPath: { type: "string", description: ".ogp path or 'current'." },
         ...pageSelectorProperties(),
@@ -676,7 +677,7 @@ export function toolsList() {
     },
     {
       name: "insert_icon",
-      description: "Insert a Lucide icon relative to an anchor. Requires a stable data-og-internal-id or typed ogref; explicitly adopt a session anchor first.",
+      description: "Insert a Lucide icon relative to an anchor. " + nodeTargetHelp,
       inputSchema: nodeTargetObjectSchema({
         projectPath: { type: "string", description: ".ogp path or 'current'." },
         ...pageSelectorProperties(),
@@ -692,7 +693,7 @@ export function toolsList() {
     },
     {
       name: "set_text_content",
-      description: "Replace a node's inner content with escaped plain text. Requires a stable data-og-internal-id or typed ogref; explicitly adopt a session reference first.",
+      description: "Replace a node's inner content with escaped plain text. " + nodeTargetHelp,
       inputSchema: nodeTargetObjectSchema({
         projectPath: { type: "string", description: ".ogp path or 'current'." },
         ...pageSelectorProperties(),
@@ -702,7 +703,7 @@ export function toolsList() {
     },
     {
       name: "insert_html",
-      description: "Insert an HTML fragment relative to an anchor. Requires a stable data-og-internal-id or typed ogref; explicitly adopt a session anchor first.",
+      description: "Insert an HTML fragment relative to an anchor. " + nodeTargetHelp,
       inputSchema: nodeTargetObjectSchema({
         projectPath: { type: "string", description: ".ogp path or 'current'." },
         ...pageSelectorProperties(),
@@ -713,7 +714,7 @@ export function toolsList() {
     },
     {
       name: "replace_node_html",
-      description: "Replace a node subtree with an HTML fragment. Requires a stable data-og-internal-id or typed ogref; explicitly adopt a session reference first.",
+      description: "Replace a node subtree with an HTML fragment. " + nodeTargetHelp,
       inputSchema: nodeTargetObjectSchema({
         projectPath: { type: "string", description: ".ogp path or 'current'." },
         ...pageSelectorProperties(),
@@ -723,7 +724,7 @@ export function toolsList() {
     },
     {
       name: "delete_node",
-      description: "Delete a node subtree. Requires a stable data-og-internal-id or typed ogref; explicitly adopt a session reference first.",
+      description: "Delete a node subtree. " + nodeTargetHelp,
       inputSchema: nodeTargetObjectSchema({
         projectPath: { type: "string", description: ".ogp path or 'current'." },
         ...pageSelectorProperties(),
@@ -732,7 +733,7 @@ export function toolsList() {
     },
     {
       name: "move_node",
-      description: "Move a node subtree relative to a target. Both require a stable data-og-internal-id or typed ogref; explicitly adopt any session reference first.",
+      description: "Move a node subtree relative to a target. " + nodeTargetHelp,
       inputSchema: nodeTargetObjectSchema({
         projectPath: { type: "string", description: ".ogp path or 'current'." },
         ...pageSelectorProperties(),
@@ -743,7 +744,7 @@ export function toolsList() {
     },
     {
       name: "copy_node",
-      description: "Copy a node subtree and insert it relative to a target. Both require a stable data-og-internal-id or typed ogref; explicitly adopt any session reference first.",
+      description: "Copy a node subtree and insert it relative to a target. " + nodeTargetHelp,
       inputSchema: nodeTargetObjectSchema({
         projectPath: { type: "string", description: ".ogp path or 'current'." },
         ...pageSelectorProperties(),
@@ -851,7 +852,27 @@ function callTool(name, args) {
   };
 }
 
+// MCP strings are already unambiguous. Preserve text like "--dry-run" as
+// a literal, including when a real switch follows it in the same command.
+const toolSwitches = new Set([
+  "--json", "--apply", "--overwrite", "--delete-file", "--full-page", "--web-fonts", "--details"
+]);
+
 export function commandForTool(name, args) {
+  const tokens = toolArguments(name, args);
+  const command = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.startsWith("--") && !toolSwitches.has(token) && tokens[i + 1]?.startsWith("--")) {
+      command.push(token + "=" + tokens[++i]);
+    } else {
+      command.push(token);
+    }
+  }
+  return command;
+}
+
+function toolArguments(name, args) {
   switch (name) {
     case "validate":
       return ["validate", requiredArg(args, "projectPath"), "--json"];
@@ -966,8 +987,7 @@ export function commandForTool(name, args) {
         requiredArg(args, "title"),
         ...optionalFlag(args, "lang", "--lang"),
         ...optionalFlag(args, "stylesheet", "--stylesheet"),
-        "--body-html",
-        requiredArg(args, "bodyHTML"),
+        ...(args.bodyHTML === undefined ? [] : ["--body-html", requiredStringArg(args, "bodyHTML")]),
         ...optionalValueFlag(args, "x", "--x"),
         ...optionalValueFlag(args, "y", "--y"),
         ...optionalValueFlag(args, "width", "--width"),
@@ -1053,8 +1073,7 @@ export function commandForTool(name, args) {
         requiredArg(args, "title"),
         ...optionalFlag(args, "lang", "--lang"),
         ...optionalFlag(args, "stylesheet", "--stylesheet"),
-        "--body-html",
-        requiredArg(args, "bodyHTML"),
+        ...(args.bodyHTML === undefined ? [] : ["--body-html", requiredStringArg(args, "bodyHTML")]),
         ...(args?.overwrite === true ? ["--overwrite"] : []),
         "--json"
       ];

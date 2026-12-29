@@ -1,55 +1,226 @@
-/* Shared layout for the two linked editor exercises. */
-body {
-  min-height: 100vh;
-  color: #f5f5fb;
-  background: #0d0e16;
+/* Structure shared by the Pages and Components workbooks. */
+:root {
+  color-scheme: dark;
+  --sheet: #101010;
+  --panel: #191919;
+  --raised: #252525;
+  --line: #393939;
+  --line-strong: #5c5c5c;
+  --text: #f6f6f6;
+  --soft: #c8c8c8;
+  --muted: #a3a3a3;
+  --paper: #ededed;
+  --ink: #141414;
+  --pad: clamp(18px, 2.4vw, 28px);
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  background: var(--sheet);
+  color: var(--text);
   font: 16px/1.75 var(--font-family-ja);
   overflow-wrap: anywhere;
 }
-main {
+main.lesson {
   display: flex;
   flex-direction: column;
   gap: 32px;
   max-width: 1180px;
-  margin-inline: auto;
-  padding: 48px;
+  min-height: 100vh;
+  margin: auto;
+  padding: 32px 48px;
 }
-h1, h2, h3, p, ol { margin: 0; }
-header { display: grid; gap: 12px; }
-h1 {
-  font-size: clamp(32px, 3.75vw, 46px);
-  line-height: 1.25;
-  font-weight: 780;
-  letter-spacing: -0.04em;
+.lesson :where(h1,h2,h3,p,figure,pre,ol,ul) { margin: 0; }
+.lesson :where(section,article,aside,div,span) { min-width: 0; }
+.lesson p { color: var(--soft); }
+.lesson a { color: inherit; text-underline-offset: 4px; }
+.lesson a:focus-visible, .lesson summary:focus-visible, .lesson button:focus-visible {
+  outline: var(--focus-outline-selected);
+  outline-offset: 4px;
+}
+.lesson code, .lesson pre { font-family: var(--mono); font-size: 0.93em; }
+.lesson pre {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.lesson h1 {
+  font-size: clamp(32px, 3.75vw, 44px);
+  font-weight: 740;
+  line-height: 1.32;
+  letter-spacing: -0.035em;
   text-wrap: balance;
 }
-h2, h3 { font-size: 21px; line-height: 1.45; }
-p { color: #c4c5d3; }
-.lead { max-width: 820px; font-size: 18px; }
-.eyebrow {
-  font: 700 13px/1.5 var(--font-family-mono);
-  letter-spacing: 0.1em;
-  color: var(--lesson-accent);
+.lesson h2 { font-size: 22px; line-height: 1.45; letter-spacing: -0.02em; }
+.lesson h3 { font-size: 18px; line-height: 1.5; }
+.lesson .lead { max-width: 820px; font-size: 16px; line-height: 1.8; }
+.lesson .intro { display: grid; gap: 10px; }
+.lesson .masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 18px;
+  margin-bottom: 16px;
+  color: var(--muted);
+  font: 550 12px/1.4 var(--mono);
+  letter-spacing: 0.05em;
 }
-ol { padding: 0; display: grid; list-style: none; gap: 28px; counter-reset: step; }
-li { counter-increment: step; display: grid; align-content: start; gap: 10px; }
-li::before {
+.lesson .brand {
+  display: inline-flex;
+  gap: 12px;
+  align-items: center;
+  text-decoration: none;
+  color: var(--text);
+  font: 680 15px/1.4 var(--font-family-ui);
+  letter-spacing: -0.035em;
+}
+.lesson .brand::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  background: url("./OpenGraphite.png") center / cover;
+  border-radius: 5px;
+}
+.lesson .brand:hover { text-decoration: underline; }
+.lesson .index {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.lesson .index::after {
+  content: "";
+  display: block;
+  width: 144px;
+  height: 6px;
+  background: repeating-linear-gradient(90deg, transparent 0 9px, var(--sheet) 9px 12px),
+    linear-gradient(90deg, var(--text) var(--progress), var(--line) var(--progress));
+}
+.lesson .components::after { width: 36px; }
+.lesson .label, .lesson .eyebrow {
+  font: 550 12px/1.55 var(--mono);
+  color: var(--muted);
+  letter-spacing: 0.075em;
+}
+.lesson .panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: var(--pad);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.lesson .pair, .lesson .trio {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lesson .trio { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lesson .hint {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--soft);
+  font-size: 14px;
+}
+.lesson .task {
+  display: flex;
+  align-items: baseline;
+  gap: 22px;
+  padding: 18px 22px;
+  background: var(--raised);
+  border-radius: 6px;
+  font-size: 15px;
+}
+.lesson .task > :first-child { flex: none; color: var(--text); }
+.lesson .task p { color: var(--text); }
+.lesson .steps {
+  display: grid;
+  list-style: none;
+  padding: 0;
+  gap: 26px;
+  counter-reset: step;
+}
+.steps li { counter-increment: step; display: grid; align-content: start; gap: 8px; }
+.steps li::before {
   content: counter(step, decimal-leading-zero);
   padding-top: 14px;
-  border-top: 1px solid #424251;
-  color: var(--lesson-accent);
-  font: 600 14px/1.5 var(--font-family-mono);
+  border-top: 1px solid var(--line-strong);
+  font: 550 14px/1.5 var(--mono);
+  color: var(--muted);
 }
-footer { display: flex; align-items: baseline; gap: 26px; padding-top: 20px; border-top: 1px solid #424251; }
-footer p { font-size: 14px; flex: 1; }
-footer a { color: var(--lesson-accent); font-weight: 650; text-underline-offset: 5px; }
-footer strong { color: #f7f6fc; }
-@media (max-width: 820px) {
-  main { padding: 32px; gap: 26px; }
-  .lead { font-size: 16px; }
-  footer { flex-direction: column; gap: 10px; }
+.steps p { font-size: 15px; }
+.lesson .note { font-size: 14px; color: var(--muted); }
+.lesson .pager {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  margin-top: auto;
+  padding-top: 18px;
+  font-size: 14px;
+  line-height: 1.6;
+  font-weight: 600;
 }
-@media (max-width: 480px) {
-  main { padding: 22px; }
-  h1 { font-size: 28px; }
+.pager a {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+  justify-self: start;
+}
+.pager .contents { grid-column: 2; color: var(--muted); font-size: 13px; }
+.pager .next { grid-column: 3; justify-self: end; text-align: right; }
+.pager .next::after { content: "→"; font-size: 19px; }
+.pager .previous::before { content: "←"; font-size: 19px; }
+.pager a:hover { color: var(--text); text-decoration: underline; }
+@media (max-width: 940px) {
+  main.lesson { padding: 24px 30px; gap: 26px; }
+  .lesson .trio { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .lesson .pair { grid-template-columns: 1fr; }
+  .lesson .task { flex-direction: column; gap: 6px; }
+  .pager a { gap: 6px; }
+  .pager .previous span, .pager .next span { display: none; }
+}
+@media (max-width: 520px) {
+  main.lesson { padding: 16px 18px; gap: 22px; }
+  .lesson .masthead { padding-bottom: 14px; margin-bottom: 10px; font-size: 11px; gap: 8px; }
+  .lesson .index::after { display: none; }
+  .lesson .brand { gap: 7px; font-size: 14px; }
+  .lesson h1 { font-size: 28px; }
+  .lesson .lead { font-size: 15px; }
+  .lesson .pager { gap: 8px; }
+}
+
+/* The real notes, guides and strokes live on the surrounding .ogp canvas. */
+.lesson kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  color: var(--text);
+  font: 550 0.9em/1.4 var(--mono);
+}
+.lesson .workspace {
+  display: grid;
+  gap: 40px;
+  grid-template-columns: 400px 1fr;
+  align-items: start;
+}
+.practice .label { display: flex; justify-content: space-between; }
+.practice .pad {
+  min-height: 360px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 6px;
+  background: radial-gradient(#383838 1px, transparent 1px) center / 18px 18px;
+}
+@media (max-width: 940px) {
+  .lesson .workspace { grid-template-columns: 1fr; gap: 26px; }
+  .practice .pad { min-height: 230px; }
 }

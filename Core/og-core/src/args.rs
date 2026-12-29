@@ -9,33 +9,59 @@ pub struct Args {
     pub flags: BTreeSet<String>,
 }
 
+fn is_switch(key: &str) -> bool {
+    matches!(
+        key,
+        "json"
+            | "apply"
+            | "allow-duplicate-path"
+            | "delete-file"
+            | "overwrite"
+            | "full-page"
+            | "web-fonts"
+            | "product-ui"
+            | "force"
+            | "dry-run"
+            | "details"
+    )
+}
+
 impl Args {
     pub fn parse(argv: &[String]) -> Result<Self> {
         let mut args = Self::default();
         let mut iter = argv.iter();
         let mut words = Vec::new();
         while let Some(a) = iter.next() {
-            if let Some(flag) = a.strip_prefix("--") {
-                if matches!(
-                    flag,
-                    "json"
-                        | "apply"
-                        | "allow-duplicate-path"
-                        | "delete-file"
-                        | "overwrite"
-                        | "full-page"
-                        | "web-fonts"
-                        | "product-ui"
-                        | "force"
-                        | "dry-run"
-                        | "details"
-                ) {
-                    args.flags.insert(flag.into());
+            if let Some(raw) = a.strip_prefix("--") {
+                let (flag, literal) = raw
+                    .split_once('=')
+                    .map_or((raw, None), |(k, v)| (k, Some(v)));
+                if is_switch(flag) {
+                    if literal.is_some() || !args.flags.insert(flag.into()) {
+                        return Err(Failure::usage(format!(
+                            "--{flag} は値を付けずに一度だけ指定してください。"
+                        )));
+                    }
                 } else {
-                    let v = iter
-                        .next()
-                        .ok_or_else(|| Failure::usage(format!("Missing value for --{flag}")))?;
-                    args.options.entry(flag.into()).or_default().push(v.clone());
+                    // CSS variables such as --accent are valid values. A bare
+                    // switch must never be swallowed by a missing argument.
+                    let value = if let Some(value) = literal {
+                        value
+                    } else {
+                        let value = iter
+                            .next()
+                            .ok_or_else(|| Failure::usage(format!("Missing value for --{flag}")))?;
+                        if value.strip_prefix("--").is_some_and(is_switch) {
+                            return Err(Failure::usage(format!(
+                                "--{flag} の値が {value} の前に必要です。文字列として渡す場合は --{flag}={value} を指定してください。"
+                            )));
+                        }
+                        value.as_str()
+                    };
+                    args.options
+                        .entry(flag.into())
+                        .or_default()
+                        .push(value.into());
                 }
             } else {
                 words.push(a.clone());

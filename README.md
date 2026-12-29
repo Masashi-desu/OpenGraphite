@@ -11,6 +11,20 @@ OpenGraphite is a desktop design editor for HTML and CSS. Work directly on the f
 
 See the [architecture](Docs/Architecture.md), [Windows build and desktop checks](Windows/README.md) and [engine and performance verification](Docs/investigations/DesktopVerification.md).
 
+## Preview the website
+
+The sample project contains the website and editable tutorials. With Node.js 22+, npm and the [CLI build prerequisites](#build) available, run this from the repository root. No npm dependencies are required.
+
+```bash
+npm run pages
+```
+
+Open the `http://127.0.0.1:<port>/` URL printed in the terminal. The OS chooses a free port for each run. The server builds a fresh export with `ogkiln` and serves only that snapshot on your computer. Press Ctrl+C to stop it and run the command again after editing the source. On Windows, [build the Windows CLI](#windows-x64) first.
+
+The public site includes the homepage, setup guide and a searchable technical reference. Open `/docs.html` and press **⌘K** or **Ctrl+K** to find a task, command or diagnostic. The CLI reference starts at `/docs.html#inspect` and uses an independent `Site.ogp` project. Choose **English** or append `?lang=eng` to a page URL. To open the tutorials, choose **チュートリアル** in the app and select **Tutorials** under Pages or Components.
+
+To reuse a specific free port, run `npm run pages -- --port 8080`. To write the same three pages and their assets to a new or empty directory, run `npm run pages -- --output .temp/website`. Publish only that directory. The source tree and the full sample export from `ogkiln build` include the in-app exercises. When adding a website asset, update [the public file list](Scripts/pages.mjs) and check both languages.
+
 ## Artifacts
 
 - `Core/` contains the Rust workspace and C ABI.
@@ -24,7 +38,7 @@ See the [architecture](Docs/Architecture.md), [Windows build and desktop checks]
 - `Scripts/ogkiln`: CLI for repository-backed inspection, validation, and node-level HTML edits
 - `MCP/OpenGraphite/server.mjs`: OpenGraphite MCP server backed by `ogkiln`
 - `SampleProject/OpenGraphiteSample.ogp`: sample project file
-- `public/index.html`: standalone OpenGraphite introduction page
+- `public/index.html`, `downloads.html` and `docs.html` contain the homepage, setup instructions and technical reference.
 - `project.yml`: XcodeGen source of truth
 - `Docs/Architecture.md`: design notes
 - [Historical Swift canvas measurements](Docs/investigations/CanvasPerformance.md)
@@ -70,7 +84,7 @@ When AI and people need a stable cross-session node reference, optional collabor
 }
 ```
 
-OpenGraphite reads tag names, standard IDs, classes, attributes, DOM structure, and authored CSS as normal Web source. `data-og-id` and `data-og-internal-id` are optional AI-collaboration identity, not a loading requirement; retained `data-og-*` is limited to reference, binding, editing policy, or provenance that the standard Web implementation cannot reconstruct. Composite masters are hyphenated Custom Element hosts with a direct `<template>` in project `collections[].components[]`; pages keep the OpenGraphite-specific `<og-instance data-og-component>` reference while content projection and styling use standard named/default `slot`, host `variant`, `part`, Shadow DOM, and `::part()`. Relative `href` / `src` values inside a component template resolve against that component master source file in browser runtime, file Canvas preview, and screenshot rendering. Browser runtime creates open Shadow DOM and static build emits equivalent Declarative Shadow DOM. Component canvases can also contain `<og-placement>` nodes that reference another component node and display multiple preview states side by side while keeping edits synchronized to the source component. Placement-specific preview mocks live only in the `.ogp` canvas `previewContext.placementMocks`: `host.<attribute>` and `host.class` temporarily project standard host attributes, classes, and ARIA onto the generated preview clone, and project-authored `:host(...)` CSS determines its computed state without changing source HTML. The Sample project keeps code / preview / loading / collapsed examples synchronized with this contract.
+OpenGraphite reads tag names, standard IDs, classes, attributes, DOM structure, and authored CSS as normal Web source. `data-og-id` and `data-og-internal-id` are optional AI-collaboration identity, not a loading requirement; retained `data-og-*` is limited to reference, binding, editing policy, or provenance that the standard Web implementation cannot reconstruct. Composite masters are hyphenated Custom Element hosts with a direct `<template>` in project `collections[].components[]`; pages keep the OpenGraphite-specific `<og-instance data-og-component>` reference while content projection and styling use standard named/default `slot`, host `variant`, `part`, Shadow DOM, and `::part()`. Relative `href` / `src` values inside a component template resolve against that component master source file in browser runtime, file Canvas preview, and screenshot rendering. The app inserts the master link and runtime script when you insert a component. In hand-written pages, include a `link` with `rel="opengraphite-components"` for each required master and load `OpenGraphite.runtime.js`. The browser runtime creates open Shadow DOM. Both validation and static build check whether the page can expand its component references into Declarative Shadow DOM. Component canvases can also contain `<og-placement>` nodes that reference another component node and display multiple preview states side by side while keeping edits synchronized to the source component. Placement-specific preview mocks live only in the `.ogp` canvas `previewContext.placementMocks`: `host.<attribute>` and `host.class` temporarily project standard host attributes, classes, and ARIA onto the generated preview clone, and project-authored `:host(...)` CSS determines its computed state without changing source HTML. The Sample project keeps code / preview / loading / collapsed examples synchronized with this contract.
 
 Operations depend on the target's tag, content, ARIA semantics, authored CSS and rendering target. A graph reports `capabilities` and `capabilityEvidence`. The optional `--type` query only matches a literal `data-og-type` attribute. It grants no editing permissions.
 
@@ -101,6 +115,8 @@ Ruler, guide and grid visibility are local preferences. Guide positions belong t
 New projects use Web contract `1.0.0`. OpenGraphite reads the current project format only. It has no format conversion command. Ordinary HTML with no OpenGraphite annotations is supported. Use `node adopt` to add a stable reference to a selected element after reviewing the proposed edit.
 
 ## Build
+
+For the Rust CLI and the Windows host, use the [development branch](https://github.com/Masashi-desu/OpenGraphite/tree/dev). For a fresh checkout, run `git clone --branch dev https://github.com/Masashi-desu/OpenGraphite.git`, then `cd OpenGraphite`.
 
 Install stable Rust (edition 2024, at least 1.90), Python 3.9+ and the platform build tools. Node.js and jq are used for development checks. The command-line editor builds independently with `cargo build --locked --manifest-path Core/Cargo.toml -p ogkiln`.
 
@@ -142,7 +158,7 @@ Run the complete gate before completing code or project configuration changes. S
 ./Scripts/quality_gate.sh
 ```
 
-The gate checks Rust formatting, Clippy and tests, regenerates the Xcode project, runs the host tests, and builds the CLI and native screenshot helper. Both sample projects must validate with zero diagnostics. The gate checks tutorial synchronization, MCP and client behavior, static export, screenshots and a deterministic rebuild of the bundled UI. `./Scripts/test.sh` calls the same gate.
+The gate checks Rust formatting, Clippy and tests, regenerates the Xcode project, runs the host tests, and builds the CLI and native screenshot helper. Both sample projects must validate with zero diagnostics. The gate checks tutorial synchronization, MCP and client behavior, static export, screenshots and a deterministic rebuild of the bundled UI. It also verifies the published reference examples in a new project, including the HTML and CSS, CLI commands, MCP arguments and component slots. `./Scripts/test.sh` calls the same gate.
 
 To include already installed packs, set `OG_TEST_PREVIEW` to the absolute path of the `Preview` directory containing both verified engines. The gate copies it into temporary storage. The normal gate works with neither pack installed.
 
@@ -165,7 +181,7 @@ Omit `--engine` for system rendering. The `--theme`, `--language` and `--web-fon
 
 ## Tutorial Synchronization
 
-User-observable feature additions, changes, and removals must update the corresponding `Tutorials` learning canvas in the same change. Prefer updating the most specific existing lesson; add a new lesson when the feature introduces an independent user goal or workflow. Keep page lessons under `public/tutorial-*.html`, component lessons under `public/_components/tutorial-components-*.html`, and register each lesson with its same-named companion CSS in the Sample `.ogp`.
+User-observable feature additions, changes, and removals must update the corresponding `Tutorials` learning canvas in the same change. Prefer updating the most specific existing lesson. Add a new lesson when the feature introduces an independent user goal or workflow. Keep page lessons under `public/tutorial-*.html`, component lessons under `public/_components/tutorial-components-*.html`, and register each lesson with its same-named companion CSS in the Sample `.ogp`. Keep the in-app lesson order, links and translations in sync. Exclude the lessons and their dedicated resources from the website.
 
 Editor-only teaching examples must keep their normal ownership: sticky notes and ink in `.ogp` `annotations[]`, Guide positions in `.ogp` `guides[]`, and preview mocks in the target canvas `previewContext`. Do not duplicate them into tutorial HTML or CSS.
 
@@ -177,45 +193,30 @@ The complete scope, exceptions, workflow, and completion criteria are defined in
 
 ## Agent Interface
 
-Inspect and edit project-registered OpenGraphite HTML with `ogkiln`. The CLI edits only pages registered under chapters or component canvases registered under collections in the target `.ogp`; use `current` to target the project currently opened by `OpenGraphite.app`.
+Use `./Scripts/ogkiln` from the repository root on macOS. On Windows, use `build\Windows\ogkiln.exe` and adapt the shell syntax. The CLI edits pages and components registered in a `.ogp`. Pass an explicit path for repeatable runs. `current` resolves the last project opened by the app.
+
+Create a temporary site, register its first custom page and change the heading. The `node query` result includes the `internalID` used for editing and the CSS declarations in `cssSourceTrace`.
 
 ```bash
-./Scripts/ogkiln project create --root ../MySite --output ../MySite/OpenGraphiteProject.ogp --json
-./Scripts/ogkiln project inspect SampleProject/OpenGraphiteSample.ogp --json
-./Scripts/ogkiln project current --json
-./Scripts/ogkiln annotation list SampleProject/OpenGraphiteSample.ogp --chapter-id main --json
-./Scripts/ogkiln annotation get SampleProject/OpenGraphiteSample.ogp --id ogref:annotation:pages:<chapter-internal-id>:<annotation-internal-id> --json
-./Scripts/ogkiln design-token list SampleProject/OpenGraphiteSample.ogp --json
-./Scripts/ogkiln design-token set SampleProject/OpenGraphiteSample.ogp --name --color-accent --value '#f5f7f8'
-./Scripts/ogkiln locale-typography list SampleProject/OpenGraphiteSample.ogp --page-id home --json
-./Scripts/ogkiln project page create SampleProject/OpenGraphiteSample.ogp --page-id tutorial --path tutorial.html --title Tutorial --body-file tutorial.body.html --x 2960 --y 0
-./Scripts/ogkiln project page add SampleProject/OpenGraphiteSample.ogp --page-id archive --path archive.html --x 4440 --y 0
-./Scripts/ogkiln project page place SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:2opic2blumreb --name Desktop --x 3040 --y 0
-./Scripts/ogkiln project component create SampleProject/OpenGraphiteSample.ogp --collection-id component-main --component-id shared-ui --path _components/shared-ui.html --title 'Shared UI' --body-file shared-ui.body.html
-./Scripts/ogkiln project component place SampleProject/OpenGraphiteSample.ogp --component-id ogref:component:component-main:dssystemcomp01 --name Desktop --width 1180 --height 1900
-./Scripts/ogkiln project component remove SampleProject/OpenGraphiteSample.ogp --component-id <shared-ui-internal-id> --delete-file
-./Scripts/ogkiln screenshot canvas SampleProject/OpenGraphiteSample.ogp --chapter-id main --output screenshots/canvas.png
-./Scripts/ogkiln screenshot page SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:2opic2blumreb --output screenshots/docs.png
-./Scripts/ogkiln screenshot node SampleProject/OpenGraphiteSample.ogp --id ogref:node:1gibtxulofmr0:2opic2blumreb:fb1954bc9811 --output screenshots/doc-cli.png
-./Scripts/ogkiln build SampleProject/OpenGraphiteSample.ogp --output dist
-./Scripts/ogkiln page graph SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --json
-./Scripts/ogkiln page graph SampleProject/OpenGraphiteSample.ogp --component-id ogref:component:component-main:dssystemcomp01 --json
-./Scripts/ogkiln page graph SampleProject/OpenGraphiteSample.ogp --page-id tutorial-objects --json
-./Scripts/ogkiln page graph SampleProject/OpenGraphiteSample.ogp --page-id tutorial-auto-layout --active-media '(max-width: 760px)' --json
-./Scripts/ogkiln node adopt SampleProject/OpenGraphiteSample.ogp --page-id tutorial-objects --reference '<session-reference-from-graph>' --scope node --json
-./Scripts/ogkiln node adopt SampleProject/OpenGraphiteSample.ogp --page-id tutorial-objects --reference '<target-reference-from-dry-run>' --scope node --apply --json
-./Scripts/ogkiln validate SampleProject/OpenGraphiteSample.ogp --json
-./Scripts/ogkiln node query SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --capability edit-link --capability edit-text --text-contains Docs --json
-./Scripts/ogkiln node get SampleProject/OpenGraphiteSample.ogp --id ogref:node:1gibtxulofmr0:kl1xxsgkiuue:3aefceddb042 --active-media '(prefers-reduced-motion: reduce)' --json
-./Scripts/ogkiln node style set SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --id 3aefceddb042 --var gap --value 32px
-./Scripts/ogkiln node style set SampleProject/OpenGraphiteSample.ogp --page-id tutorial-auto-layout --id tutlayhrow0002 --var flex-direction --value column --active-media '(max-width: 760px)'
-./Scripts/ogkiln node style remove SampleProject/OpenGraphiteSample.ogp --page-id tutorial-auto-layout --id tutlayhrow0002 --var flex-direction --active-media '(max-width: 760px)'
-./Scripts/ogkiln node text set SampleProject/OpenGraphiteSample.ogp --component-id ogref:component:component-main:dssystemcomp01 --id 57d89af48b12 --value 'Availability-ready card'
-./Scripts/ogkiln node text set SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --id eace7f6a5b08 --value 'OpenGraphite'
-./Scripts/ogkiln node html insert SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --id 72222bd6f11e --position prepend --html '<Header data-og-id="site-header"></Header>'
-./Scripts/ogkiln node move SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --id efeaffcc2273 --target 3aefceddb042 --position after
-./Scripts/ogkiln node copy SampleProject/OpenGraphiteSample.ogp --page-id ogref:page:1gibtxulofmr0:kl1xxsgkiuue --id d9778be9a854 --target b01aee52375f --position append --id-prefix copy-
+WORK=$(mktemp -d)
+PROJECT="$WORK/Site.ogp"
+./Scripts/ogkiln project create --root "$WORK" --output "$PROJECT" --json
+./Scripts/ogkiln project page create "$PROJECT" --page-id about --path about.html \
+  --title About --body-html '<main><h1 data-og-internal-id="title01">About</h1></main>' --json
+./Scripts/ogkiln node query "$PROJECT" --page-id about --tag h1 --json
+./Scripts/ogkiln node style set "$PROJECT" --page-id about --id title01 \
+  --var font-size --value 32px --json
+./Scripts/ogkiln node text set "$PROJECT" --page-id about --id title01 --value 'About us' --json
+./Scripts/ogkiln validate "$PROJECT" --json
+./Scripts/ogkiln screenshot page "$PROJECT" --page-id about \
+  --width 720 --height 900 --full-page --output "$WORK/about.png" --json
+./Scripts/ogkiln build "$PROJECT" --output "$WORK/dist" --json
+printf '%s\n' "$WORK"
 ```
+
+In the printed directory, compare `about.png` with `public/about.html` and `public/about.css`. The exported files are in `dist/`. A successful edit writes immediately. For an element without an internal ID, pass the current `reference` with its page or component ID and query again after editing. To keep the same reference across edits, inspect the diff from `node adopt --dry-run` and pass its `targetReference` to `node adopt --apply`. Only `node adopt` supports `--dry-run`. An unsupported option exits with status 2 before the command runs.
+
+For a full `ogref:node:…` or `ogref:component-node:…` in `--id`, the CLI can resolve the placement directly. A separate page or component selector must match that reference. See the [CLI reference](Docs/specs/OgkilnCLI.md) and [working examples](Docs/specs/AgentInterface.md#edit-operations).
 
 Use the same repeatable `--active-media` conditions for graph inspection and `node style set/remove`; MCP exposes the equivalent `activeMediaQueries` array on list/query/get and `set_css_variable` / `remove_css_variable`. Page/node payloads expose `hasIncompleteCSSProvenance`; source-wide incompleteness blocks all style mutation, while node-level conditional/animation/CSS-wide incompleteness blocks only that target. A blocked write returns `incomplete-css-provenance-write-blocked` without writing, with `incomplete-css-node-provenance` also identifying a node-level guard. Direct inline/companion winners can be minimally updated, while a read-only project/linked/embedded winner can only receive a safe companion override; an unsafe specificity override returns `css-specificity-override-unsafe`. Removing a winner that exists only in a read-only source returns `read-only-css-winner`, removing a longhand resolved from a shorthand returns `shorthand-css-removal-unsupported`, and a failed winner verification returns `css-mutation-postcondition-failed`. Only `design-token set/remove` and the corresponding MCP tools mutate the project `cssLibrary`.
 
@@ -324,7 +325,7 @@ The Welcome shortcuts copy bundled examples into the per-version `Examples` dire
 
 ## Standalone HTML
 
-`public/index.html` references `../CSS/OpenGraphite.css`, `public/index.css`, and shared component CSS, so it can be opened directly in a browser from the repository checkout.
+Use [the local website preview](#preview-the-website) to check the published HTML over HTTP. Browsers can restrict component and translation requests from `file:` URLs.
 
 ## Development Rules
 

@@ -1,0 +1,50 @@
+/* Native scrollbars stay available when the overlay cannot be used. */
+:root {
+  --color-scroll-thumb: rgb(255 255 255 / 30%);
+  --scrollbar-thumb-size: 4px;
+}
+* {
+  scrollbar-width: var(--scrollbar-width-thin);
+  scrollbar-color: var(--color-scroll-thumb) transparent;
+}
+
+/* Keep the grip wider than the visible line, with no track over the content. */
+.scroll-thumb {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  user-select: none;
+  cursor: default;
+}
+.scroll-thumb.viewport {
+  position: fixed;
+  z-index: 60;
+}
+.scroll-thumb::before {
+  content: "";
+  width: var(--scrollbar-thumb-size);
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-scroll-thumb);
+  transition: background-color 150ms ease;
+}
+.scroll-thumb.horizontal::before {
+  width: 100%;
+  height: var(--scrollbar-thumb-size);
+}
+.scroll-thumb:hover, .scroll-thumb.dragging {
+  --scrollbar-thumb-size: var(--space-xs);
+  --color-scroll-thumb: rgb(255 255 255 / 48%);
+}
+.scroll-thumb.dragging { --color-scroll-thumb: rgb(255 255 255 / 66%); }
+@media (prefers-reduced-motion: reduce) {
+  .scroll-thumb::before { transition: none; }
+}
+@media (forced-colors: active) {
+  * { scrollbar-width: auto; scrollbar-color: auto; }
+}
+@media print {
+  .scroll-thumb { display: none; }
+}

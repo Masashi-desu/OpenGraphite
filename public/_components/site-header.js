@@ -45,6 +45,8 @@
       const labels = navigationLabels(nextOpen);
       toggle.setAttribute("aria-label", labels.label);
       toggle.setAttribute("title", labels.title);
+      navigation.setAttribute("aria-label", document.documentElement.lang.startsWith("ja")
+        ? "メインナビゲーション" : "Primary navigation");
       if (wasOpen && !nextOpen) { scheduleMeasurement(); }
     }
 
@@ -60,7 +62,7 @@
       const requiredWidth = brand.getBoundingClientRect().width
         + navigation.getBoundingClientRect().width
         + gap;
-      const compact = host.classList.contains("site-header-menu-open")
+      const compact = shellStyle.getPropertyValue("--compact-header").trim() === "1"
         || Math.ceil(requiredWidth) > Math.floor(availableWidth);
 
       host.classList.toggle("site-header-compact", compact);
@@ -69,6 +71,10 @@
     }
 
     function scheduleMeasurement() {
+      if (document.hidden) {
+        measureNavigation();
+        return;
+      }
       if (measurementFrame) { cancelAnimationFrame(measurementFrame); }
       measurementFrame = requestAnimationFrame(measureNavigation);
     }
@@ -89,12 +95,17 @@
       }
     });
 
-    document.addEventListener("pointerdown", (event) => {
+    function closeOutside(event) {
       if (!host.classList.contains("site-header-menu-open") || event.composedPath().includes(host)) { return; }
       setMenuOpen(false);
-    });
+    }
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
 
-    new ResizeObserver(scheduleMeasurement).observe(shell);
+    // The viewport can change before the shell's ResizeObserver runs. Measure
+    // immediately in both cases so the wide menu cannot overflow for a frame.
+    window.addEventListener("resize", measureNavigation);
+    new ResizeObserver(measureNavigation).observe(shell);
     new MutationObserver(scheduleMeasurement).observe(host, {
       childList: true,
       characterData: true,
@@ -108,8 +119,11 @@
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(scheduleMeasurement);
     }
+    for (const sheet of host.shadowRoot.querySelectorAll('link[rel~="stylesheet"]')) {
+      if (!sheet.sheet) sheet.addEventListener("load", measureNavigation, { once: true });
+    }
     setMenuOpen(false);
-    scheduleMeasurement();
+    measureNavigation();
   }
 
   function initializeAllSiteHeaders() {

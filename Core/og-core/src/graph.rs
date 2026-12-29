@@ -116,7 +116,7 @@ impl<'a, 'b> Graph<'a, 'b> {
             }
         }
         css.compute(doc, media, &scope);
-        let mut diagnostics = document_diagnostics(doc, &path);
+        let mut diagnostics = document_diagnostics(doc, &path, project, card);
         diagnostics.extend(css.diagnostics.iter().cloned());
         Ok(Self {
             doc,
@@ -467,8 +467,90 @@ impl<'a, 'b> Graph<'a, 'b> {
     }
 }
 
-pub fn document_diagnostics(doc: &Document, path: &Path) -> Vec<Value> {
+/// A placement can only refer to one independent node on this component
+/// canvas. Reject dangling or recursive references before a structural edit
+/// is saved, including when an edit removes the referenced node.
+pub(super) fn placement_diagnostics(
+    doc: &Document,
+    path: &Path,
+    component: Option<&str>,
+) -> Vec<Value> {
+    let mut placements = doc
+        .elements
+        .iter()
+        .filter(|e| e.tag == "og-placement")
+        .peekable();
+    if placements.peek().is_none() {
+        return Vec::new();
+    }
+    let mut sources = BTreeMap::new();
+    let mut containers = HashSet::new();
+    for (i, e) in doc.elements.iter().enumerate() {
+        if e.tag == "og-placement" {
+            containers.insert(i);
+            containers.extend(doc.ancestors(i));
+        } else if !e.key().is_empty() && doc.stable_key(i) {
+            sources.insert(e.key(), i);
+        }
+    }
+    let mut diagnostics = Vec::new();
+    for host in placements {
+        let node = host.val("data-og-source-node-internal-id");
+        let owner = host.val("data-og-source-component-internal-id");
+        let (code, message) = match component {
+            None => (
+                "component-placement-outside-collection",
+                "og-placement は Components だけに配置できます。",
+            ),
+            Some(id) if owner != id || owner.is_empty() => (
+                "component-placement-wrong-component",
+                "同じ部品キャンバスの内部 ID を指定してください。",
+            ),
+            _ => match sources.get(node) {
+                None => (
+                    "component-placement-missing-source",
+                    "参照先の要素がないか、内部 ID が一意ではありません。",
+                ),
+                Some(&i)
+                    if containers.contains(&i)
+                        || doc
+                            .ancestors(i)
+                            .any(|j| doc.elements[j].tag == "og-placement") =>
+                {
+                    (
+                        "component-placement-nested-source",
+                        "配置を含む要素や配置の内部は参照できません。",
+                    )
+                }
+                _ => continue,
+            },
+        };
+        let label = if host.id().is_empty() {
+            host.key()
+        } else {
+            host.id()
+        };
+        diagnostics.push(error(
+            code,
+            format!("{message} ({owner} / {node})"),
+            path,
+            (!label.is_empty()).then_some(label),
+        ));
+    }
+    diagnostics
+}
+
+pub fn document_diagnostics(
+    doc: &Document,
+    path: &Path,
+    project: &Project,
+    card: Card,
+) -> Vec<Value> {
     let mut diagnostics = doc.diagnostics.clone();
+    let component = card
+        .component
+        .then(|| text(card.data(project), "internalID"));
+    diagnostics.extend(placement_diagnostics(doc, path, component));
     const IDS: [&str; 2] = ["data-og-id", "data-og-internal-id"];
     for e in &doc.elements {
         for name in IDS {

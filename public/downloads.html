@@ -3,81 +3,136 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>OpenGraphite Installation</title>
-    <link rel="icon" href="data:,">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="./assets/fonts/google-fonts.css">
+    <meta name="description" content="macOS と Windows 11 x64 で OpenGraphite をビルドしてプロジェクトを開く手順と、ogkiln を単体で使う方法。">
+    <title data-og-text-source="binding" data-i18n-key="downloads.title">導入方法 | OpenGraphite</title>
+    <link rel="icon" href="./assets/OpenGraphite.png">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
+    <link rel="stylesheet" href="./assets/site.css">
+    <link rel="stylesheet" href="./assets/snippets.css">
     <link rel="stylesheet" href="./downloads.css">
-    <link rel="stylesheet" href="./_components/design-system.css">
+    <link rel="stylesheet" href="./assets/scrollbars.css">
+    <script src="./site.js" defer></script>
+    <script src="./OpenGraphite.runtime.js" defer></script>
+    <script src="./_components/site-header.js" defer></script>
     <script src="./i18n.js" defer></script>
+    <script src="./docs-code.js" defer></script>
+    <script src="./assets/scrollbars.js" defer></script>
   </head>
-  <body>
+  <body id="top">
     <link rel="opengraphite-components" href="./_components/design-system-components.html">
-  <og-instance data-og-id="site-header" data-og-component="site-header" data-og-internal-id="a4c5c6e43d11">
-    <a slot="nav" href="./index.html" data-og-id="nav-home" data-og-internal-id="60447086753d">
-      <NavLabel data-og-id="nav-home-label" data-og-text-source="binding" data-i18n-key="site.nav.home" data-og-internal-id="downloadsnavhomelabel" data-og-text-variant-eng="Home">ホーム</NavLabel>
-    </a>
-    <a slot="nav" href="./downloads.html" aria-current="page" data-og-id="nav-downloads" data-og-internal-id="f6d325d312e5">
-      <NavLabel data-og-id="nav-downloads-label" data-og-text-source="binding" data-i18n-key="site.nav.downloads" data-og-internal-id="downloadsnavdownloadslabel" data-og-text-variant-eng="Downloads">ダウンロード</NavLabel>
-    </a>
-    <a slot="nav" href="./docs.html" data-og-id="nav-docs" data-og-internal-id="b991bf4b9a72">
-      <NavLabel data-og-id="nav-docs-label" data-og-text-source="binding" data-i18n-key="site.nav.docs" data-og-internal-id="downloadsnavdocslabel" data-og-text-variant-eng="Docs">ドキュメント</NavLabel>
-    </a>
-    <a slot="nav" class="site-header-switcher" href="./_components/design-system.html" data-og-id="nav-design-system" data-og-internal-id="downloadsnavdesignsystem">
-      <NavLabel data-og-id="nav-design-system-label" data-og-text-source="binding" data-i18n-key="site.nav.designSystem" data-og-internal-id="downloadsnavdesignsystemlabel" data-og-text-variant-eng="Design System">デザインシステム</NavLabel>
-    </a>
-</og-instance>
-<OpenGraphitePage data-og-id="page" data-og-internal-id="a40992e00b6c">
-  <DownloadsViewportFrame data-og-id="downloads-viewport-frame" data-og-internal-id="c6d8b2e4a119">
-  <DownloadIntro data-og-id="downloads-hero" data-og-internal-id="407e00b97947">
-  <EyebrowText data-og-id="downloads-eyebrow" data-og-text-source="binding" data-i18n-key="downloads.hero.eyebrow" data-og-internal-id="f3e07d64565c" data-og-text-variant-eng="Installation guide">導入方法</EyebrowText>
-  <PageTitle data-og-id="downloads-title" data-og-text-source="binding" data-i18n-key="downloads.hero.title" data-og-internal-id="5a88d2410af2" data-og-text-variant-eng="Start using OpenGraphite locally.">OpenGraphite をローカルで使い始める。</PageTitle>
-  <LeadText data-og-id="downloads-lead" data-og-text-source="binding" data-i18n-key="downloads.hero.lead" data-og-internal-id="539c456bb9d2" data-og-text-variant-eng="Build from source on macOS or Windows and try the tutorials or edit OpenGraphite’s own interface.">macOS または Windows でソースからビルドして、チュートリアルや OpenGraphite 自身のデザインを開いてみましょう。</LeadText>
-  <ActionRow data-og-id="downloads-actions" data-og-internal-id="downloadsactions20260613">
-    <a href="https://github.com/Masashi-desu/OpenGraphite" target="_blank" rel="noreferrer" data-og-id="downloads-primary" data-og-internal-id="downloadsprima20260613">
-      <ButtonLabel data-og-id="downloads-primary-label" data-og-text-source="binding" data-i18n-key="downloads.hero.primary" data-og-internal-id="downloadsprilabel20260613" data-og-text-variant-eng="Open repository">リポジトリを開く</ButtonLabel>
-    </a>
-    <a href="#install-steps" data-og-id="downloads-secondary" data-og-internal-id="downloadssecond20260613">
-      <ButtonLabel data-og-id="downloads-secondary-label" data-og-text-source="binding" data-i18n-key="downloads.hero.secondary" data-og-internal-id="downloadsseclabel20260613" data-og-text-variant-eng="View steps">手順を見る</ButtonLabel>
-    </a>
-  </ActionRow>
-</DownloadIntro>
-
-  <InstallStepsAnchor id="install-steps" data-og-id="install-steps-anchor" data-og-internal-id="installstepsanchor20260613"></InstallStepsAnchor>
-  <og-instance data-og-id="repository-section" data-og-component="content-section" data-og-internal-id="f5006a99d3f7">
-  <span slot="title" data-og-text-source="binding" data-i18n-key="downloads.repository.title" data-og-text-variant-eng="1. Clone the repository">1. リポジトリを取得する</span>
-  <span slot="body" data-og-text-source="binding" data-i18n-key="downloads.repository.body" data-og-text-variant-eng="Choose a working folder, clone OpenGraphite, and move into the repository. Run the remaining commands from this location.">作業用フォルダで OpenGraphite を clone し、リポジトリに移動します。以降のコマンドはこの場所で実行します。</span>
-  <div slot="aside" style="display: contents">
-    <CommandBlock data-og-id="download-clone-code" data-og-internal-id="downloadclone20260613">git clone https://github.com/Masashi-desu/OpenGraphite.git
-cd OpenGraphite</CommandBlock>
-  </div>
-</og-instance>
-  <og-instance data-og-id="build-section" data-og-component="content-section" data-og-internal-id="5f12745d7a10">
-  <span slot="title" data-og-text-source="binding" data-i18n-key="downloads.build.title" data-og-text-variant-eng="2. Build for your platform" data-og-id="span-39nncx8" data-og-internal-id="2xbueoghrbqrv">2. OS に合わせてビルドする</span>
-  <span slot="body" data-og-text-source="binding" data-i18n-key="downloads.build.body" data-og-text-variant-eng="Install Rust and Python 3. On Mac, use Xcode and XcodeGen. On Windows, run the build in the x64 Native Tools Command Prompt with Visual Studio C++ tools installed." data-og-id="span-3iqpv4p" data-og-internal-id="12ax8xphmfm9y">Rust と Python 3 を用意します。Mac では Xcode と XcodeGen、Windows では Visual Studio の C++ 開発環境と x64 用の開発者コマンドプロンプトを使います。</span>
-  <div slot="aside" style="display: contents">
-    <CommandBlock data-og-id="download-build-code" data-og-internal-id="82a86f279000">macOS
-./Scripts/build.sh
-
-Windows x64
-python -B Windows\build.py</CommandBlock>
-  </div>
-</og-instance>
-<og-instance data-og-id="sample-section" data-og-component="content-section" data-og-internal-id="downloadsample20260613">
-  <span slot="title" data-og-text-source="binding" data-i18n-key="downloads.sample.title" data-og-text-variant-eng="3. Open a project" data-og-id="span-2peil58" data-og-internal-id="11aen0w5jy9j9">3. 編集するプロジェクトを開く</span>
-  <span slot="body" data-og-text-source="binding" data-i18n-key="downloads.sample.body" data-og-text-variant-eng="Choose チュートリアル to explore the sample, or OpenGraphite のデザインを開く to work on an editable copy of the app’s interface." data-og-id="span-1w0wkbm" data-og-internal-id="3aedx48ya9as7">起動したら「チュートリアル」で基本操作を試せます。「OpenGraphite のデザインを開く」を選ぶと、アプリの画面と部品を編集用コピーで試せます。</span>
-  <div slot="aside" style="display: contents">
-    <CommandBlock data-og-id="download-sample-code" data-og-internal-id="downloadsamplecode20260613">macOS
-./script/build_and_run.sh
-
-Windows x64
-build\Windows\OpenGraphite.exe</CommandBlock>
-  </div>
-</og-instance>
-</DownloadsViewportFrame>
-</OpenGraphitePage>
-<script src="./OpenGraphite.runtime.js" defer></script>
-<script src="./_components/site-header.js" defer></script>
+    <a class="skip" href="#main" data-og-text-source="binding" data-i18n-key="site.skip">本文へ移動</a>
+    <og-instance data-og-component="site-header" data-og-id="site-header" data-og-internal-id="a4c5c6e43d11">
+      <a slot="brand" href="./index.html" data-og-id="brand-link" data-og-internal-id="downloadsbrandlink01">OpenGraphite</a>
+      <a slot="nav" href="./index.html" data-og-id="nav-home" data-og-internal-id="60447086753d"><span data-og-id="nav-home-label" data-og-internal-id="downloadsnavhomelabel" data-og-text-source="binding" data-i18n-key="site.nav.home">ホーム</span></a>
+      <a slot="nav" href="./downloads.html" aria-current="page" data-og-id="nav-downloads" data-og-internal-id="f6d325d312e5"><span data-og-id="nav-downloads-label" data-og-internal-id="downloadsnavdownloadslabel" data-og-text-source="binding" data-i18n-key="site.nav.downloads">導入方法</span></a>
+      <a slot="nav" href="./docs.html" data-og-id="nav-docs" data-og-internal-id="b991bf4b9a72"><span data-og-id="nav-docs-label" data-og-internal-id="downloadsnavdocslabel" data-og-text-source="binding" data-i18n-key="site.nav.docs">ドキュメント</span></a>
+      <a slot="nav" href="?lang=eng" class="site-header-switcher" lang="en" hreflang="en" data-og-id="nav-language" data-og-internal-id="downloadsnavlanguage01" data-og-text-source="binding" data-i18n-key="site.language">English</a>
+    </og-instance>
+    <div class="web-page" data-og-id="page" data-og-internal-id="a40992e00b6c">
+      <main id="main" data-og-id="downloads-viewport-frame" data-og-internal-id="c6d8b2e4a119">
+        <header class="page-intro" data-og-id="downloads-hero" data-og-internal-id="407e00b97947">
+          <p class="eyebrow" data-og-id="downloads-eyebrow" data-og-internal-id="f3e07d64565c">INSTALL　/　SOURCE BUILD</p>
+          <h1 data-og-id="downloads-title" data-og-internal-id="5a88d2410af2" data-og-text-source="binding" data-i18n-key="downloads.hero.title">OpenGraphite の導入方法</h1>
+          <p class="lead" data-og-id="downloads-lead" data-og-internal-id="539c456bb9d2" data-og-text-source="binding" data-i18n-key="downloads.hero.lead">ソースからデスクトップアプリをビルドし、最初のページを開くまでの手順です。CLI だけを使う場合は、アプリのビルドを省けます。</p>
+          <div class="actions" data-og-id="downloads-actions" data-og-internal-id="downloadsactions20260613">
+            <a class="button primary" href="#macos">macOS ↓</a>
+            <a class="button" href="#windows">Windows x64 ↓</a>
+            <a class="button" href="#cli">CLI ↓</a>
+            <a class="text-link" href="https://github.com/Masashi-desu/OpenGraphite/tree/dev" data-og-id="downloads-primary" data-og-internal-id="downloadsprima20260613">GitHub ↗</a>
+          </div>
+        </header>
+        <div id="install-steps" data-og-id="install-steps-anchor" data-og-internal-id="installstepsanchor20260613">
+          <section class="install" data-og-id="repository-section" data-og-internal-id="f5006a99d3f7">
+            <header>
+              <p class="eyebrow">01　/　SOURCE</p>
+              <h2 data-og-text-source="binding" data-i18n-key="downloads.repository.title">ソースを取得</h2>
+            </header>
+            <div class="details">
+              <p data-og-text-source="binding" data-i18n-key="downloads.repository.body">Git、Rust の stable 版（1.90 以上）、Python 3.9 以上を用意します。新しい CLI と Windows 版を含む開発ブランチ dev を取得します。以降のコマンドはリポジトリ直下で実行してください。</p>
+              <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+                <span slot="language">Git</span>
+                <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+                <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+                <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+                <pre slot="code" data-code-viewer-code tabindex="0" data-og-id="download-clone-code" data-og-internal-id="downloadclone20260613"><code data-language="bash">git clone --branch dev https://github.com/Masashi-desu/OpenGraphite.git
+cd OpenGraphite</code></pre>
+              </og-instance>
+            </div>
+          </section>
+          <section class="install" data-og-id="build-section" data-og-internal-id="5f12745d7a10">
+            <header>
+              <p class="eyebrow">02　/　BUILD</p>
+              <h2 data-og-text-source="binding" data-i18n-key="downloads.build.title">環境を選んで起動</h2>
+            </header>
+            <div class="details">
+              <h3 id="macos">macOS 14+</h3>
+              <p data-og-text-source="binding" data-i18n-key="downloads.mac">Swift Testing が使える Xcode と Homebrew を用意します。下の起動スクリプトは実行中の OpenGraphite を終了し、XcodeGen でプロジェクトを生成してアプリを起動します。</p>
+              <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+                <span slot="language">Terminal</span>
+                <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+                <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+                <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+                <pre slot="code" data-code-viewer-code tabindex="0" data-og-id="download-build-code" data-og-internal-id="82a86f279000"><code data-language="bash">brew install xcodegen jq
+./script/build_and_run.sh</code></pre>
+              </og-instance>
+              <h3 id="windows">Windows 11 x64</h3>
+              <p data-og-text-source="binding" data-i18n-key="downloads.win">Visual Studio の「C++ によるデスクトップ開発」、Windows SDK、WebView2 Runtime を用意します。x64 Native Tools Command Prompt で実行し、生成された DLL とリソースは実行ファイルと同じフォルダに置きます。</p>
+              <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+                <span slot="language">x64 Native Tools Command Prompt</span>
+                <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+                <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+                <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+                <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bat">rustup target add x86_64-pc-windows-msvc
+python -B Windows\build.py
+build\Windows\OpenGraphite.exe</code></pre>
+              </og-instance>
+              <a class="text-link" href="https://github.com/Masashi-desu/OpenGraphite/blob/dev/Windows/README.md" data-og-text-source="binding" data-i18n-key="downloads.windows.link">Windows 版のビルドと検証手順 ↗</a>
+              <p class="note" data-og-text-source="binding" data-i18n-key="downloads.optional">通常の編集には OS 標準の WebView を使います。検証用の WebKit と Chromium は、必要なときにアプリの設定から追加できます。</p>
+            </div>
+          </section>
+          <section class="install" data-og-id="project-section" data-og-internal-id="downloadsample20260613">
+            <header>
+              <p class="eyebrow">03　/　FIRST EDIT</p>
+              <h2 data-og-text-source="binding" data-i18n-key="downloads.project.title">プロジェクトを開く</h2>
+            </header>
+            <div class="details">
+              <p data-og-text-source="binding" data-i18n-key="downloads.project.body">OpenGraphite を起動します。新しいサイトを作るには「新規プロジェクト」を選び、空のフォルダに <code>Site.ogp</code> を保存します。既存のサイトは「プロジェクトを開く」から <code>.ogp</code> を選びます。</p>
+              <p data-og-text-source="binding" data-i18n-key="downloads.project.undo">左の Pages からページを選んで編集します。変更は自動保存されます。直前の編集は Mac で ⌘Z、Windows で Ctrl+Z を押すと取り消せます。</p>
+              <a class="text-link" href="./docs.html#register" data-og-text-source="binding" data-i18n-key="downloads.project.link">既存の HTML を登録する →</a>
+            </div>
+          </section>
+          <section class="install" id="cli">
+            <header>
+              <p class="eyebrow">CLI　/　ogkiln</p>
+              <h2 data-og-text-source="binding" data-i18n-key="downloads.cli.title">CLI から試す</h2>
+            </header>
+            <div class="details">
+              <p data-og-text-source="binding" data-i18n-key="downloads.cli.body">Mac では Rust と Xcode のコマンドラインツールを使います。リポジトリ直下で次を実行すると、初回は CLI をビルドし、利用できるコマンドを表示します。</p>
+              <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+                <span slot="language">macOS</span>
+                <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+                <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+                <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+                <pre slot="code" data-code-viewer-code tabindex="0" data-og-id="download-sample-code" data-og-internal-id="downloadsamplecode20260613"><code data-language="bash">./Scripts/ogkiln --help</code></pre>
+              </og-instance>
+              <p data-og-text-source="binding" data-i18n-key="downloads.cli.win">Windows では上でビルドしたフォルダ内の ogkiln.exe を使います。単体ビルドでは撮影用の ogcapture は生成されません。</p>
+              <og-instance class="docs-code-viewer" data-og-component="code-viewer" variant="code-only">
+                <span slot="language">Cargo</span>
+                <span slot="copy-label" data-og-text-source="binding" data-i18n-key="docs.ops.copyCode">コピー</span>
+                <span slot="copied-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copied">コピーしました</span>
+                <span slot="copy-error-label" hidden data-og-text-source="binding" data-i18n-key="docs.ops.copyFailed">コピーできませんでした</span>
+                <pre slot="code" data-code-viewer-code tabindex="0"><code data-language="bash">cargo build --locked --release --manifest-path Core/Cargo.toml -p ogkiln</code></pre>
+              </og-instance>
+              <a class="text-link" href="./docs.html#inspect" data-og-text-source="binding" data-i18n-key="downloads.cli.docs">CLI のコマンドを調べる →</a>
+            </div>
+          </section>
+        </div>
+      </main>
+      <footer class="site-footer">
+        <span>OpenGraphite</span>
+        <a href="https://github.com/Masashi-desu/OpenGraphite">GitHub ↗</a>
+        <a href="#top" data-og-text-source="binding" data-i18n-key="site.top">先頭へ戻る ↑</a>
+      </footer>
+    </div>
   </body>
 </html>

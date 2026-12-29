@@ -7,9 +7,11 @@
   <link rel="stylesheet" href="../../CSS/OpenGraphite.css">
   <link rel="stylesheet" href="./design-system-docs.css">
   <link rel="stylesheet" href="./design-system-pages.css">
+  <link rel="stylesheet" href="../assets/scrollbars.css">
   <link rel="opengraphite-components" href="./design-system-components.html">
   <script src="../OpenGraphite.runtime.js" defer></script>
   <script src="./site-header.js" defer></script>
+  <script src="../assets/scrollbars.js" defer></script>
 </head>
 <body class="ds-doc-page ds-pages-page">
   <og-instance data-og-id="site-header" data-og-component="site-header">
@@ -24,12 +26,36 @@
   </og-instance>
 
   <main class="ds-doc-main">
-    <section class="ds-doc-section" id="page-inventory">
-      <header class="ds-section-header"><span class="ds-section-index">PAGES</span><div class="ds-section-heading-copy"><h2>Page inventory</h2><p>同じHTML sourceを日本語/英語のpreview contextで確認し、localeごとの別正本を増やしません。</p></div></header>
+    <section class="ds-doc-section" id="page-inventory" data-og-internal-id="3f1ba140eonn6">
+      <header class="ds-section-header">
+        <span class="ds-section-index">PAGES</span>
+        <div class="ds-section-heading-copy">
+          <h2>公開ページ</h2>
+          <p>日本語と英語で同じ HTML を使います。Pages の Main で日本語と英語の配置を見比べてください。</p>
+        </div>
+      </header>
       <div class="ds-page-grid">
-        <article class="ds-page-card"><div class="ds-status-row"><span class="ds-status is-live">Live</span><span class="ds-status">JA / ENG</span></div><h3>Home</h3><p>価値提案、設計原則、機能導線をEditorial templateで構成します。</p><div class="ds-tag-row"><span class="ds-tag">site-header</span><span class="ds-tag">feature-card</span><span class="ds-tag">principle-item</span></div><a href="../index.html">source page →</a></article>
-        <article class="ds-page-card"><div class="ds-status-row"><span class="ds-status is-live">Live</span><span class="ds-status">JA / ENG</span></div><h3>Downloads</h3><p>利用条件、availability、install actionを短いdecision pathに整理します。</p><div class="ds-tag-row"><span class="ds-tag">site-header</span><span class="ds-tag">content-section</span><span class="ds-tag">feature-card</span></div><a href="../downloads.html">source page →</a></article>
-        <article class="ds-page-card"><div class="ds-status-row"><span class="ds-status is-live">Live</span><span class="ds-status">JA / ENG</span></div><h3>Docs</h3><p>正本モデル、編集面、CLI/MCP、verificationをDocumentation templateで説明します。</p><div class="ds-tag-row"><span class="ds-tag">docs-navigation</span><span class="ds-tag">doc-row</span><span class="ds-tag">code-viewer</span></div><a href="../docs.html">source page →</a></article>
+        <article class="ds-page-card">
+          <div class="ds-status-row"><span class="ds-status">JA / ENG</span></div>
+          <h3>Home</h3>
+          <p>編集画面と、間隔を切り替えて CSS の変化を確かめる例を掲載しています。</p>
+          <div class="ds-tag-row"><span class="ds-tag">site-header</span><span class="ds-tag">feature-card</span><span class="ds-tag">fieldset</span></div>
+          <a href="../index.html">Home を開く →</a>
+        </article>
+        <article class="ds-page-card">
+          <div class="ds-status-row"><span class="ds-status">JA / ENG</span></div>
+          <h3>Install</h3>
+          <p>Mac と Windows のビルド、CLI の準備、プロジェクトの作成方法を案内します。</p>
+          <div class="ds-tag-row"><span class="ds-tag">site-header</span><span class="ds-tag">code-viewer</span></div>
+          <a href="../downloads.html">Install を開く →</a>
+        </article>
+        <article class="ds-page-card">
+          <div class="ds-status-row"><span class="ds-status">JA / ENG</span></div>
+          <h3>Docs</h3>
+          <p>操作名、コマンド、診断コードから技術文書を検索できます。コード例は個別にコピーできます。</p>
+          <div class="ds-tag-row"><span class="ds-tag">site-header</span><span class="ds-tag">nav</span><span class="ds-tag">code-viewer</span></div>
+          <a href="../docs.html">Docs を開く →</a>
+        </article>
       </div>
     </section>
 
@@ -44,7 +70,7 @@
       <header class="ds-section-header"><span class="ds-section-index">MATRIX</span><div class="ds-section-heading-copy"><h2>Required preview matrix</h2><p>ページごとに最低限確認する実コンテンツの組み合わせです。</p></div></header>
       <div class="ds-card-grid ds-page-matrix">
         <article class="ds-card"><code>Locale</code><h3>JA / ENG</h3><p>同じDOMへlocale resourceを解決し、root <code>font-family</code> と <code>:lang()</code> の結果を確認。</p></article>
-        <article class="ds-card"><code>Viewport</code><h3>Desktop / Mobile</h3><p>DOM order、navigation、card grid、code wrapping、target sizeを実viewportで確認。</p></article>
+        <article class="ds-card"><code>Viewport</code><h3>Desktop / Mobile</h3><p>画面幅を変え、表示順、ナビゲーション、カードの配置、コード欄の横スクロール、ボタンの大きさを確認します。</p></article>
         <article class="ds-card"><code>Preference</code><h3>Reduced motion</h3><p>情報を失わずtransitionを抑制し、操作feedbackを即時状態でも理解可能にする。</p></article>
       </div>
     </section>

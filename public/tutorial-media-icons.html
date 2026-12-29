@@ -3,60 +3,70 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tutorial 05 — Standard Media &amp; Icons</title>
-    <link rel="icon" href="data:,">
+    <title>05　画像の収まりとアイコンの線 | OpenGraphite Pages</title>
+    <link rel="icon" href="./assets/OpenGraphite.png">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
+    <link rel="stylesheet" href="./assets/lesson-layout.css">
     <link rel="stylesheet" href="./tutorial-media-icons.css">
+    <link rel="stylesheet" href="./assets/scrollbars.css">
+    <script src="./assets/scrollbars.js" defer></script>
   </head>
   <body>
-    <TutorialMedia data-og-id="tutorial-media" data-og-internal-id="tutmedroot005">
-      <TutorialHeader data-og-id="tutorial-header" data-og-internal-id="tutmedheader05">
-        <StepLabel data-og-id="step-label" data-og-internal-id="tutmedstep005">PAGES TUTORIAL · 05</StepLabel>
-        <TutorialTitle data-og-id="tutorial-title" data-og-internal-id="tutmedtitle05">標準 CSS で Image と Icon を扱う</TutorialTitle>
-        <TutorialLead data-og-id="tutorial-lead" data-og-internal-id="tutmedlead005">wrapper は選択と出自、実際の img・SVG・mask child は描画を担当します。枠と描画実体の標準 CSS を分けて確認します。</TutorialLead>
-      </TutorialHeader>
+    <main id="top" class="lesson" data-og-id="tutorial-media" data-og-internal-id="tutmedroot005">
+      <header class="intro" data-og-id="tutorial-header" data-og-internal-id="tutmedheader05">
+        <div class="masthead">
+          <a class="brand" href="./index.html">OpenGraphite</a>
+          <span class="index" data-og-id="step-label" data-og-internal-id="tutmedstep005">PAGES　05 / 12</span>
+        </div>
+        <h1 data-og-id="tutorial-title" data-og-internal-id="tutmedtitle05">画像の収まりとアイコンの線</h1>
+        <p class="lead" data-og-id="tutorial-lead" data-og-internal-id="tutmedlead005">画像の枠を縮めると、どこが切れるでしょうか。枠の寸法と中の画像の設定を順番に変えて、見え方を比べます。</p>
+      </header>
 
-      <MediaGrid data-og-id="media-grid" data-og-internal-id="tutmedgrid005">
-        <MediaLesson data-og-id="image-lesson" data-og-internal-id="tutmedimageles">
-          <LessonHeading data-og-id="image-heading" data-og-internal-id="tutmedimghead5">
-            <LessonIndex data-og-id="image-index" data-og-internal-id="tutmedimgidx05">A · IMAGE</LessonIndex>
-            <LessonValue data-og-id="image-fit-value" data-og-internal-id="tutmedfitval05">object-fit: cover</LessonValue>
-          </LessonHeading>
-          <PreviewImage data-og-id="preview-image" data-og-internal-id="tutmedpreview5">
-            <img src="./assets/editor-preview.svg" alt="OpenGraphite editor preview">
-          </PreviewImage>
-          <LessonCopy data-og-id="image-copy" data-og-internal-id="tutmedimgcopy5">Image wrapper の Width / Height と、実体 img の標準 object-fit を分けて編集します。wrapper を選択した Inspector も実体 declaration を示します。</LessonCopy>
-          <LessonTask data-og-id="image-task" data-og-internal-id="tutmedimgtask5">TRY：高さを 300 → 180、img の object-fit を contain に変更</LessonTask>
-        </MediaLesson>
-
-        <MediaLesson data-og-id="icon-lesson" data-og-internal-id="tutmediconles">
-          <LessonHeading data-og-id="icon-heading" data-og-internal-id="tutmedicohead5">
-            <LessonIndex data-og-id="icon-index" data-og-internal-id="tutmedicoidx05">B · ICON</LessonIndex>
-            <LessonValue data-og-id="icon-source-value" data-og-internal-id="tutmedsrcval05">Inline SVG / CSS mask</LessonValue>
-          </LessonHeading>
-          <IconStage data-og-id="icon-stage" data-og-internal-id="tutmedicostage">
-            <IconTile data-og-id="icon-tile-move" data-og-internal-id="tutmedtilemove">
-              <Icon data-og-id="icon-move" data-og-icon-library="lucide" data-og-icon-name="move" data-og-icon-source="inline" data-og-internal-id="tutmedicomove5"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"></path></svg></Icon>
-              <IconName data-og-id="icon-name-move" data-og-internal-id="tutmednamemove">move</IconName>
-            </IconTile>
-            <IconTile data-og-id="icon-tile-layers" data-og-internal-id="tutmedtilelayr">
+      <section class="pair" data-og-id="media-grid" data-og-internal-id="tutmedgrid005">
+        <article class="panel" data-og-id="image-lesson" data-og-internal-id="tutmedimageles">
+          <header data-og-id="image-heading" data-og-internal-id="tutmedimghead5">
+            <h2 data-og-id="image-index" data-og-internal-id="tutmedimgidx05">画像</h2>
+            <span class="label" data-og-id="image-fit-value" data-og-internal-id="tutmedfitval05">object-fit: cover</span>
+          </header>
+          <figure class="preview" data-og-id="preview-image" data-og-internal-id="tutmedpreview5">
+            <img src="./assets/print.svg" alt="重なった図形と四隅のトンボがある横長のポスター">
+          </figure>
+          <p data-og-id="image-copy" data-og-internal-id="tutmedimgcopy5">上下左右に小さな目印があるポスターです。cover は枠全体を埋め、contain は画像全体を枠の中に収めます。</p>
+          <p class="hint" data-og-id="image-task" data-og-internal-id="tutmedimgtask5">preview-image の高さを 300px から 180px に変え、画像の object-fit を contain に。四隅の印が全部見えたら成功です。</p>
+        </article>
+        <article class="panel" data-og-id="icon-lesson" data-og-internal-id="tutmediconles">
+          <header data-og-id="icon-heading" data-og-internal-id="tutmedicohead5">
+            <h2 data-og-id="icon-index" data-og-internal-id="tutmedicoidx05">アイコン</h2>
+            <span class="label" data-og-id="icon-source-value" data-og-internal-id="tutmedsrcval05">SVG / CSS mask</span>
+          </header>
+          <div class="icons" data-og-id="icon-stage" data-og-internal-id="tutmedicostage">
+            <div data-og-id="icon-tile-move" data-og-internal-id="tutmedtilemove">
+              <Icon id="move-example" data-og-id="icon-move" data-og-icon-library="lucide" data-og-icon-name="move" data-og-icon-source="inline" data-og-internal-id="tutmedicomove5"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"></path></svg></Icon>
+              <span data-og-id="icon-name-move" data-og-internal-id="tutmednamemove">move</span>
+            </div>
+            <div data-og-id="icon-tile-layers" data-og-internal-id="tutmedtilelayr">
               <Icon data-og-id="icon-layers" data-og-icon-library="lucide" data-og-icon-name="layers" data-og-icon-source="inline" data-og-internal-id="tutmedicolayer"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5 9-5Z"></path><path d="m3 12 9 5 9-5"></path><path d="m3 17 9 5 9-5"></path></svg></Icon>
-              <IconName data-og-id="icon-name-layers" data-og-internal-id="tutmednamelayr">layers</IconName>
-            </IconTile>
-            <IconTile data-og-id="icon-tile-sparkles" data-og-internal-id="tutmedtilesprk">
+              <span data-og-id="icon-name-layers" data-og-internal-id="tutmednamelayr">layers</span>
+            </div>
+            <div data-og-id="icon-tile-sparkles" data-og-internal-id="tutmedtilesprk">
               <Icon data-og-id="icon-sparkles" data-og-icon-library="project" data-og-icon-name="sparkles" data-og-icon-source="asset" data-og-internal-id="tutmedicospark"><span aria-hidden="true"></span></Icon>
-              <IconName data-og-id="icon-name-sparkles" data-og-internal-id="tutmednamesprk">sparkles</IconName>
-            </IconTile>
-          </IconStage>
-          <LessonCopy data-og-id="icon-copy" data-og-internal-id="tutmedicocopy5">move と layers は SVG の stroke-width で線の太さを変えられます。sparkles は assets の SVG を span の mask-image に指定し、背景色で塗っています。</LessonCopy>
-          <LessonTask data-og-id="icon-task" data-og-internal-id="tutmedicotask5">TRY：move を 36px、子 SVG の stroke-width を 1.5 に変更し、sparkles の mask-image を確認</LessonTask>
-        </MediaLesson>
-      </MediaGrid>
+              <span data-og-id="icon-name-sparkles" data-og-internal-id="tutmednamesprk">sparkles</span>
+            </div>
+          </div>
+          <p data-og-id="icon-copy" data-og-internal-id="tutmedicocopy5">move と layers は SVG の線で描きます。sparkles は別ファイルの SVG で背景色を切り抜いています。</p>
+          <p class="hint" data-og-id="icon-task" data-og-internal-id="tutmedicotask5">move を 36px 四方にして、SVG の線幅を 1.7 から 1.5 に変更。次に sparkles の mask-image を確認します。</p>
+        </article>
+      </section>
+      <aside class="task" data-og-id="object-rule" data-og-internal-id="tutmedrule005">
+        <strong class="label" data-og-id="rule-badge" data-og-internal-id="tutmedrulebadge">SOURCE</strong>
+        <p data-og-id="rule-text" data-og-internal-id="tutmedruletext">画像ファイルは public/assets にあります。枠を選んで変更した画像の収め方は img、線幅は svg に対する CSS に保存されます。</p>
+      </aside>
 
-      <ObjectRule data-og-id="object-rule" data-og-internal-id="tutmedrule005">
-        <RuleBadge data-og-id="rule-badge" data-og-internal-id="tutmedrulebadge">RULE</RuleBadge>
-        <RuleText data-og-id="rule-text" data-og-internal-id="tutmedruletext">画像ファイルは public/assets、描画値は実体の標準 CSS、Icon の出自だけは optional data-og-icon-* metadata に保持します。</RuleText>
-      </ObjectRule>
-    </TutorialMedia>
+      <nav class="pager" aria-label="教材の移動">
+        <a class="previous" href="tutorial-appearance.html">04<span>形と文字を整える</span></a>
+        <a class="contents" href="#top">先頭へ戻る</a>
+        <a class="next" href="tutorial-motion.html">06<span>動きと表示状態を試す</span></a>
+      </nav>
+    </main>
   </body>
 </html>

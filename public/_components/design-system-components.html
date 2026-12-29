@@ -7,8 +7,10 @@
   <link rel="stylesheet" href="../../CSS/OpenGraphite.css">
   <link rel="stylesheet" href="./design-system-docs.css">
   <link rel="stylesheet" href="./design-system-components.css">
+  <link rel="stylesheet" href="../assets/scrollbars.css">
   <script src="../OpenGraphite.runtime.js" defer></script>
   <script src="./site-header.js" defer></script>
+  <script src="../assets/scrollbars.js" defer></script>
 </head>
 <body class="ds-doc-page">
   <og-instance data-og-id="site-header" data-og-component="site-header">
@@ -165,7 +167,7 @@
     <link rel="stylesheet" href="./design-system.css">
     <header class="site-header-shell" part="header">
       <div class="site-header-brand" part="brand" data-og-id="brand" data-og-internal-id="1fb90cdd0c5d">
-        <span class="site-header-brand-mark" data-og-id="brand-mark" data-og-icon-library="opengraphite" data-og-icon-name="app-icon" data-og-icon-source="library" data-og-internal-id="ede9102ca6b3"><img src="./assets/OpenGraphite.png" alt="OpenGraphite app icon"></span>
+        <span class="site-header-brand-mark" data-og-id="brand-mark" data-og-icon-library="opengraphite" data-og-icon-name="app-icon" data-og-icon-source="library" data-og-internal-id="ede9102ca6b3"><img src="../assets/OpenGraphite.png" width="32" height="32" alt=""></span>
         <slot name="brand"><a class="site-header-brand-link" href="../index.html" data-og-id="brand-text" data-og-internal-id="6db41df13f5b">OpenGraphite</a></slot>
       </div>
       <button class="site-header-menu-toggle" type="button" aria-controls="site-header-navigation" aria-expanded="false" aria-label="Open navigation menu" title="Open menu" part="menu-toggle" data-og-id="menu-toggle" data-og-internal-id="siteheadermenutoggle01">
@@ -176,7 +178,6 @@
           <a href="../index.html" aria-current="page" data-og-id="nav-home" data-og-internal-id="87110b95d8e4">Home</a>
           <a href="../downloads.html" data-og-id="nav-downloads" data-og-internal-id="2074c7d72674">Downloads</a>
           <a href="../docs.html" data-og-id="nav-docs" data-og-internal-id="68127218491e">Docs</a>
-          <a class="site-header-switcher" href="./design-system.html" data-og-id="nav-design-system" data-og-internal-id="dssystemnavlink01">Design System</a>
         </slot>
       </nav>
     </header>
@@ -222,21 +223,23 @@
 <docsnavstage data-og-id="docs-navigation-stage" data-og-internal-id="docsnavstage001">
 <docs-navigation data-og-id="docs-navigation-master" data-og-component="docs-navigation" part="root" data-og-internal-id="docsnavroot001" variant="collapsible"><template>
     <link rel="stylesheet" href="./design-system.css">
-  <a class="docs-nav-expanded-only" href="#source-model" data-og-id="docs-nav-source-link" data-og-text-source="binding" data-i18n-key="docs.nav.item.source" data-og-text-variant-eng="Source model" data-og-internal-id="docsnavsourcelink">正本モデル</a>
-  <a class="docs-nav-expanded-only" href="#project-scope" data-og-id="docs-nav-project-link" data-og-text-source="binding" data-i18n-key="docs.nav.item.project" data-og-text-variant-eng="Project scope" data-og-internal-id="docsnavprojectlink">project scope</a>
-  <a class="docs-nav-expanded-only" href="#reference-ids" data-og-id="docs-nav-reference-link" data-og-text-source="binding" data-i18n-key="docs.nav.item.refs" data-og-text-variant-eng="Reference IDs" data-og-internal-id="docsnavreflink">参照 ID</a>
-  <a class="docs-nav-expanded-only" href="#editable-nodes" data-og-id="docs-nav-nodes-link" data-og-text-source="binding" data-i18n-key="docs.nav.item.nodes" data-og-text-variant-eng="Editable nodes" data-og-internal-id="docsnavnodeslink">編集可能 node</a>
-  <a class="docs-nav-expanded-only" href="#components-slots" data-og-id="docs-nav-components-link" data-og-text-source="binding" data-i18n-key="docs.nav.item.components" data-og-text-variant-eng="Components and slots" data-og-internal-id="docsnavcomponentslink">components / slots</a>
-  <a class="docs-nav-expanded-only" href="#placement-mocks" data-og-id="docs-nav-placement-link" data-og-text-source="binding" data-i18n-key="docs.nav.item.placement" data-og-text-variant-eng="Placement mocks" data-og-internal-id="docsnavplacementlink">placement mock</a>
-  <a class="docs-nav-expanded-only" href="#i18n-resources" data-og-id="docs-nav-i18n-link" data-og-text-source="binding" data-i18n-key="docs.nav.item.i18n" data-og-text-variant-eng="i18n resources" data-og-internal-id="docsnavi18nlink">i18n resource</a>
-  <a class="docs-nav-expanded-only" href="#command-surface" data-og-id="docs-nav-command-link" data-og-text-source="binding" data-i18n-key="docs.nav.item.commands" data-og-text-variant-eng="Command surface" data-og-internal-id="docsnavcommandlink">command surface</a>
-  <a class="docs-nav-expanded-only" href="#node-edits" data-og-id="docs-nav-edits-link" data-og-text-source="binding" data-i18n-key="docs.nav.item.edits" data-og-text-variant-eng="Node edits" data-og-internal-id="docsnaveditslink">node edits</a>
-  <a class="docs-nav-expanded-only" href="#verify-build" data-og-id="docs-nav-verify-link" data-og-text-source="binding" data-i18n-key="docs.nav.item.verify" data-og-text-variant-eng="Verify and build" data-og-internal-id="docsnavverifylink">検証とビルド</a>
-  <a class="docs-nav-expanded-only" href="#mcp-interface" data-og-id="docs-nav-mcp-link" data-og-text-source="binding" data-i18n-key="docs.nav.item.mcp" data-og-text-variant-eng="MCP interface" data-og-internal-id="docsnavmcplink">MCP interface</a>
+  <a class="docs-nav-expanded-only" href="../docs.html#start" data-og-id="docs-nav-start-link" data-og-text-source="binding" data-i18n-key="docs.nav.start" data-og-internal-id="docsnavsourcelink">プロジェクトとページ</a>
+  <a class="docs-nav-expanded-only" href="../docs.html#source-contract" data-og-id="docs-nav-source-contract-link" data-og-text-source="binding" data-i18n-key="docs.nav.source-contract" data-og-internal-id="docsnavprojectlink">ファイル構成と保存先</a>
+  <a class="docs-nav-expanded-only" href="../docs.html#editor" data-og-id="docs-nav-editor-link" data-og-text-source="binding" data-i18n-key="docs.nav.editor" data-og-internal-id="docsnaveditorlink">要素とレイヤー</a>
+  <a class="docs-nav-expanded-only" href="../docs.html#layout" data-og-id="docs-nav-layout-link" data-og-text-source="binding" data-i18n-key="docs.nav.layout" data-og-internal-id="docsnavlayoutlink">レイアウトと外観</a>
+  <a class="docs-nav-expanded-only" href="../docs.html#components" data-og-id="docs-nav-components-link" data-og-text-source="binding" data-i18n-key="docs.nav.components" data-og-internal-id="docsnavcomponentslink">部品とスロット</a>
+  <a class="docs-nav-expanded-only" href="../docs.html#localization" data-og-id="docs-nav-localization-link" data-og-text-source="binding" data-i18n-key="docs.nav.localization" data-og-internal-id="docsnavplacementlink">言語と翻訳</a>
+  <a class="docs-nav-expanded-only" href="../docs.html#canvas" data-og-id="docs-nav-canvas-link" data-og-text-source="binding" data-i18n-key="docs.nav.canvas" data-og-internal-id="docsnavcanvaslink">キャンバスとプレビュー</a>
+  <a class="docs-nav-expanded-only" href="../docs.html#shortcuts" data-og-id="docs-nav-shortcuts-link" data-og-text-source="binding" data-i18n-key="docs.nav.shortcuts" data-og-internal-id="docsnavshortcutslink">キーボードショートカット</a>
+  <a class="docs-nav-expanded-only" href="../docs.html#inspect" data-og-id="docs-nav-inspect-link" data-og-text-source="binding" data-i18n-key="docs.nav.inspect" data-og-internal-id="docsnavreflink">ogkiln CLI と要素の検索</a>
+  <a class="docs-nav-expanded-only" href="../docs.html#edit" data-og-id="docs-nav-edit-link" data-og-text-source="binding" data-i18n-key="docs.nav.edit" data-og-internal-id="docsnavnodeslink">CLI で HTML と CSS を編集</a>
+  <a class="docs-nav-expanded-only" href="../docs.html#verify" data-og-id="docs-nav-verify-link" data-og-text-source="binding" data-i18n-key="docs.nav.verify" data-og-internal-id="docsnavi18nlink">検証・撮影・静的出力</a>
+  <a class="docs-nav-expanded-only" href="../docs.html#mcp" data-og-id="docs-nav-mcp-link" data-og-text-source="binding" data-i18n-key="docs.nav.mcp" data-og-internal-id="docsnavcommandlink">MCP 接続</a>
+  <a class="docs-nav-expanded-only" href="../docs.html#troubleshoot" data-og-id="docs-nav-troubleshoot-link" data-og-text-source="binding" data-i18n-key="docs.nav.troubleshoot" data-og-internal-id="docsnaveditslink">エラー・診断コードと対処</a>
   <docsnavfooter data-og-id="docs-navigation-footer" data-og-internal-id="docsnavfooter01">
-  <docsnavfootervalue class="docs-nav-expanded-only" data-og-id="docs-navigation-footer-value" data-og-internal-id="docsnavfootervalue" data-og-icon-library="lucide" data-og-icon-name="panel-left-close" data-og-icon-source="cdn" role="button" tabindex="0" aria-label="Collapse navigation" aria-expanded="true" title="Collapse navigation" onclick="const root=this.getRootNode().host;root.setAttribute('variant','collapsible collapsed');this.setAttribute('aria-expanded','false');"><span aria-hidden="true" class="og-style-design-system-001"></span></docsnavfootervalue>
+  <docsnavfootervalue class="docs-nav-expanded-only" data-og-id="docs-navigation-footer-value" data-og-internal-id="docsnavfootervalue" data-og-icon-library="lucide" data-og-icon-name="panel-left-close" data-og-icon-source="asset" role="button" tabindex="0" aria-label="Collapse navigation" aria-expanded="true" title="Collapse navigation" onclick="const root=this.getRootNode().host;root.setAttribute('variant','collapsible collapsed');this.setAttribute('aria-expanded','false');"><span aria-hidden="true" class="og-style-design-system-001"></span></docsnavfootervalue>
   <button class="docs-nav-collapsed-only" data-og-id="docs-navigation-collapsed-toggle" data-og-internal-id="docsnavcollapsedtoggle" type="button" aria-label="Open navigation" aria-expanded="false" title="Open navigation" onclick="const root=this.getRootNode().host;root.setAttribute('variant','collapsible');this.setAttribute('aria-expanded','true');">
-    <Icon data-og-id="docs-navigation-collapsed-toggle-icon" data-og-icon-library="lucide" data-og-icon-name="panel-left-open" data-og-icon-source="cdn" data-og-internal-id="6bvkutkor6t6"><span aria-hidden="true" class="og-style-design-system-002"></span></Icon>
+    <Icon data-og-id="docs-navigation-collapsed-toggle-icon" data-og-icon-library="lucide" data-og-icon-name="panel-left-open" data-og-icon-source="asset" data-og-internal-id="6bvkutkor6t6"><span aria-hidden="true" class="og-style-design-system-002"></span></Icon>
   </button>
 </docsnavfooter>
 
@@ -260,7 +263,7 @@
     <slot name="title"><doctitle data-og-id="doc-code-row-title" data-og-internal-id="bf61802645a5">OpenGraphite CLI</doctitle></slot>
     <docbody data-og-id="doc-code-row-body-frame" data-og-internal-id="a1a3f9fa3e99">
       <slot name="body"><doctext data-og-id="doc-code-row-body" data-og-internal-id="5f20ea6ad5ff">`ogkiln` は構造取得、検証、node単位編集を同じコマンド体系で提供します。</doctext></slot>
-      <slot name="code"><codetext data-og-id="code" data-og-internal-id="277fc82699fa">./Scripts/ogkiln validate SampleProject/OpenGraphiteSample.ogp --json</codetext></slot>
+      <slot name="code"><codetext tabindex="0" data-og-id="code" data-og-internal-id="277fc82699fa">./Scripts/ogkiln validate SampleProject/OpenGraphiteSample.ogp --json</codetext></slot>
     </docbody>
 
   </template></doc-code-row>
@@ -288,7 +291,7 @@
     </codevieweractions>
   </codeviewerbar>
   <codeviewerpanels data-og-id="code-viewer-panels" data-og-internal-id="23awq1bi1fipc">
-    <slot name="code" data-code-viewer-panel="code"><pre data-og-id="code-viewer-code" data-code-viewer-code="true" data-og-internal-id="qzz4btct7o3f"><span class="og-style-design-system-003">&lt;</span><span class="og-style-design-system-004">div</span> <span class="og-style-design-system-005">class</span><span class="og-style-design-system-006">=</span><span class="og-style-design-system-007">&quot;dialog&quot;</span><span class="og-style-design-system-008">&gt;</span>
+    <slot name="code" data-code-viewer-panel="code"><pre tabindex="0" data-og-id="code-viewer-code" data-code-viewer-code="true" data-og-internal-id="qzz4btct7o3f"><span class="og-style-design-system-003">&lt;</span><span class="og-style-design-system-004">div</span> <span class="og-style-design-system-005">class</span><span class="og-style-design-system-006">=</span><span class="og-style-design-system-007">&quot;dialog&quot;</span><span class="og-style-design-system-008">&gt;</span>
   <span class="og-style-design-system-009">Hello</span>
 <span class="og-style-design-system-010">&lt;/</span><span class="og-style-design-system-011">div</span><span class="og-style-design-system-012">&gt;</span></pre></slot>
     <slot name="preview" data-code-viewer-panel="preview"><codeviewerpreview data-og-id="code-viewer-preview" data-og-internal-id="3r8b4trg390ep">

@@ -305,3 +305,55 @@ fn linked_html_and_linked_parent_cannot_redirect_project_edits() {
     assert_eq!(fs::read(&f.file).unwrap(), manifest);
     assert_eq!(s.state()["history"]["cursor"], 0);
 }
+
+/// 論理名（日本語）: ノード参照から配置の特定
+/// 概要: 同一ファイルを複数回配置したときも参照中のグループと配置で読み書き先を決定する。
+#[test]
+fn typed_node_targets_require_the_exact_placement() {
+    // コンディション：ページの別配置と、同じノード ID を持つ部品を用意する（Given）
+    let f = Fixture::new();
+    f.setup(BODY, "");
+    let mut p = f.project();
+    let mut second = p.manifest["chapters"][0]["pages"][0].clone();
+    second["id"] = json!("another");
+    second["internalID"] = json!("other");
+    p.manifest["chapters"][0]["pages"]
+        .as_array_mut()
+        .unwrap()
+        .push(second);
+    p.manifest["collections"] = json!([{"internalID":"collection","components":[
+        {"id":"comp","internalID":"master","path":"part.html"}
+    ]}]);
+    f.write("public/part.html", BODY);
+    f.write("public/part.css", "");
+    let page = p.card("another", false).unwrap();
+    let component = p.card("comp", true).unwrap();
+
+    // 検証内容：配置を省略した参照、明示した配置との矛盾、不完全な参照を照合する（When）
+    let mut request = og_core::Args::new("node get");
+    for card in [page, component] {
+        let reference = card.reference(&p, Some("heading"));
+        request.set("id", &reference);
+        // 期待値：完全な参照だけが一意に解決し、別の配置への書き込みは拒否される（Then）
+        assert_eq!(p.target(&request).unwrap(), card);
+        assert_eq!(p.query(&request).unwrap()["node"]["reference"], reference);
+        let mut conflict = request.clone();
+        conflict.command = "node text set".into();
+        conflict.set("page-id", "home");
+        conflict.set("value", "wrong target");
+        assert!(p.edit(&conflict).is_err());
+    }
+    request.command = "screenshot node".into();
+    for id in [
+        "heading",
+        "ogref:node::other:heading",
+        "ogref:node:missing:other:heading",
+        "ogref:page:collection:master",
+        "ogref:node:collection:master:heading",
+        "ogref:component-node:collection:master:",
+        "ogref:component-node:collection:master:heading:extra",
+    ] {
+        request.set("id", id);
+        assert!(p.target(&request).is_err(), "{id}");
+    }
+}

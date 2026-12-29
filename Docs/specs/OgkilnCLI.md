@@ -4,11 +4,15 @@
 
 ## Principles
 
+- コマンドごとに引数を検査する。未対応のオプションは処理前に終了コード 2 で拒否する。たとえば `node query --selector` で絞り込むことはできない。`--id-contains`、`--tag`、`--text-contains`、`--capability` などのフィルターを使う。
+- `--dry-run` は `node adopt` 専用で、`--apply` と同時には指定できない。通常の編集は成功時に保存する。変更を試すには [.ogp と資源をまとめてコピーする](../../README.md#agent-interface)。
+- `--value --dry-run` や `--value --json` は値が欠けているため、保存前にエラーになる。フラグ名そのものを本文にする場合は `--value=--dry-run` のように `=` でつなぐ。`--var --accent` のような CSS カスタムプロパティは従来どおり指定できる。
+- 値を繰り返し指定できるのは `--active-media`、`--capability`、`--member`、`--preview-mock`、`--preview-placement-mock`。同じ操作で `--id` などを二度指定した場合や、本文を直接指定しながらファイルも指定した場合は、書き込み前に終了コード 2 で停止する。
 - `.ogp` は編集対象資源の可視リストであり、`ogkiln` は `.ogp` を経由しない HTML 書き込みを行わない。
 - `projectPath` は `.ogp` のパスまたは `current`。`current` はアプリが最後に開いたプロジェクトを利用者領域の `current-project.json` から解決する。自動試験は明示的なパスと独立した `OPENGRAPHITE_STATE_HOME` を使う。
 - `.ogp` にない既存 HTML を編集したい場合は、先に `project page add` または `project component add` で可視リストに追加する。
 - 新規 HTML を配置したい場合は、`project page create` または `project component create` で HTML 作成と `.ogp` 登録を一体で行う。
-- page は `--page-id`、component は `--component-id` で指定する。一意な `data-og-internal-id` を持つ node は raw internal ID または stable `ogref:node` / `ogref:component-node`、internal IDのないnodeはgraphが返すsession reference / locatorでinspectionする。annotation statusとstabilityは独立しており、partial annotationでもinternal IDがあればstableである。stable typed node reference は対象 page / component canvas も解決できる。raw ID、session reference、selector、DOM path は `--page-id` / `--component-id` の一方を必要とし、両方の同時指定は invalid である。
+- page は `--page-id`、component は `--component-id` で指定する。一意な `data-og-internal-id` を持つ node は raw internal ID または stable `ogref:node` / `ogref:component-node`、内部 ID のない要素は graph が返した現在の session reference で参照・編集する。annotation statusとstabilityは独立しており、partial annotationでもinternal IDがあればstableである。`--id` に完全な typed node reference を渡すと、グループと配置を解決できる。別の配置を同時に指定すると、対象 HTML が同じでも編集や撮影を拒否する。raw ID、session reference、selector、DOM path は `--page-id` / `--component-id` の一方を必要とし、両方の同時指定は invalid である。
 - write operation は書き込み前に candidate HTML / companion CSS を validation し、`error` diagnostic がある場合はファイルを書き換えない。
 - 選択、ドラッグ、検証用エンジンの情報は正本に永続化しない。現行のプロジェクト形式を読み書きする。
 - `data-og-id` / `data-og-internal-id` は inspection の必須条件ではない。`page graph`、`node query/get`、`validate`、`build` は標準 HTML をそのまま読み、annotation を自動追加しない。旧 `data-og-type` も任意のlegacy hintとして読むだけで、新規sourceへ生成しない。
@@ -23,7 +27,7 @@ ogkiln project current --json
 ogkiln project create --root <project-root> --output <project.ogp> --json
 ogkiln project inspect <project.ogp|current> --json
 ogkiln validate <project.ogp|current> --json
-ogkiln build <project.ogp|current> --output <dir>
+ogkiln build <project.ogp|current> --output <dir> [--product-ui]
 ```
 
 コマンド単独でプロジェクトを扱う場合は `.ogp` のパスを明示する。`project current` はアプリが記録したプロジェクトの情報を返す。
@@ -32,9 +36,15 @@ ogkiln build <project.ogp|current> --output <dir>
 
 `project create` は `--root` で指定した project root を HTML/CSS の解決基準とし、`--output` で指定した場所に新規 `.ogp` を作成する。`--output` に `.ogp` 拡張子がない場合は補完する。`.ogp` の配置ディレクトリと project root が異なる場合は、`.ogp` から見た相対 `repositoryRoot` を保存する。project root に `public` がない場合は `public/index.html`、`public/index.css`、`CSS/OpenGraphite.css` と `home` page entry を作る。既存 `public` がある場合は HTML を自動登録せず空 Chapter の manifest を作り、`CSS/OpenGraphite.css` がなければ CLI が解決した seed をコピーする。
 
+`validate` は登録したページの部品をメモリー上で展開し、`build` と同じ参照先や入れ子を検査する。成果物や注釈は作成しない。原稿には各マスターに対する `<link rel="opengraphite-components" href="…">` が必要で、アプリで部品を挿入すると追加される。定義がない場合は `missing-component-master`、展開の循環や深さの制限は `component-expansion-cycle`、リンク先の読み取り失敗などは `component-build-failed` を確認する。ページから同じ部品をスロットに渡しても循環にはならない。マスターの定義が自分自身を参照する場合や、スロットを含めて 32 階層を超える場合は展開を中止する。
+
 `build`はPages HTML内の`<og-instance data-og-component>`を、Collection内component HTMLに登録された`data-og-component`付きhyphenated Custom Elementとその直下`template`から展開し、指定出力ディレクトリへ静的HTMLを生成する。templateには`shadowrootmode="open"` / `shadowrootclonable` / `shadowrootserializable`を付け、named/default slotのlight DOM、host `variant`、`part`、nested componentをbrowser runtimeと同じsourceからDeclarative Shadow DOMとして保持する。最大深さは32で、循環は`component-expansion-cycle` errorになる。同一入力の2回buildはbyte一致する。component CollectionのHTMLとruntime scriptは公開pageとして出力せず、OpenGraphite.css、companion CSS、`htmlRoot`配下の非HTML静的assetは出力先へコピーする。ただしeditor-onlyの入力`.ogp` manifestはassetとしてコピーしない。Pages HTMLのOpenGraphite.css参照は、出力先内のCSSを指す相対pathへ書き換える。`chapters[].annotations` / `collections[].annotations`はbuild入力として無視し、付箋本文、色、stroke、annotation IDを生成HTML / CSSへ注入しない。`references[]`も参照clone、typed ID、frameを生成物へ注入しない。
 
+`og-instance` の `id`、`class`、`slot`、`lang`、`aria-*`、`data-*`、真偽属性などは生成したホストに引き継ぐ。識別用の `data-og-component`、`data-og-id`、`data-og-internal-id` は部品展開の規則に従う。通常の属性は空文字も含めてインスタンス側を優先し、`style` は部品の宣言にインスタンスの宣言を続ける。ページ側で上書きした URL はページを基準に保つ。
+
 静的出力では `base` を基準にローカル参照を解決し、コンポーネントと CSS のファイル名に含まれる予約文字を URL 用に符号化する。テンプレートの参照先をページ基準に変換する際も、クエリとフラグメントを保持する。
+
+出力先ですでに存在するファイルのうち、今回の生成対象に含まれないものは削除しない。公開前には新しい空のフォルダにビルドし、JSON の `pages` と `assets` の `outputPath` を確認する。同じ原稿を共有する言語別の配置は同じファイルに出力される。
 
 ## 製品 UI の生成
 
@@ -43,13 +53,14 @@ ogkiln build <project.ogp|current> --output <dir>
 
 ## Page Management
 
+`project page create` と `project component create` では `--body-file` と `--body-html` の一方を指定できる。両方を省略すると、ページには `main` とタイトルを表示する `h1`、部品には Custom Element のホストと `template`、見出し、既定の `slot` を生成する。部品の ID には `status-badge` のようなハイフンを含む有効な名前を使う。どちらも同名の CSS を作成する。
+
 `project page create` と `project component create` の `--stylesheet` は、生成先 HTML から解決できるプロジェクト内の CSS を指定する。省略すると `cssLibrary` への相対 URL を生成する。本文の `style` と `link` も保存前に検査する。参照不能な CSS、未対応のセレクターなどで出典が確定しない場合は `created: false`、終了コード 1 となり、`--overwrite` でも既存ファイルを保持する。`--overwrite` の対象は未登録のファイルに限る。別名でも登録済みの HTML や同名 CSS と同じ保存先なら作成を拒否する。`validate` は登録リソースすべてで同じ repository root を使う。警告だけなら `valid` は true のため、警告の有無は `diagnostics` を確認する。
 
 ```bash
-ogkiln project page add <project.ogp|current> --page-id <page-id> --path <html-path> [--x <n>] [--y <n>] [--width <n>] [--height <n>]
-ogkiln project page create <project.ogp|current> --page-id <page-id> --path <html-path> --title <title> --body-file <body.html> [--lang <lang>] [--stylesheet <path>] [--overwrite]
-ogkiln project page create <project.ogp|current> --page-id <page-id> --path <html-path> --title <title> --body-html <body-html> [--lang <lang>] [--stylesheet <path>] [--overwrite]
-ogkiln project page place <project.ogp|current> --page-id <page-id> [--name <name>] [--x <n>] [--y <n>] [--width <n>] [--height <n>] [--preview-mock <key=value>]
+ogkiln project page add <project.ogp|current> [--chapter-id <chapter-id>] --page-id <page-id> --path <html-path> [--x <n>] [--y <n>] [--width <n>] [--height <n>] [--allow-duplicate-path]
+ogkiln project page create <project.ogp|current> [--chapter-id <chapter-id>] --page-id <page-id> --path <html-path> --title <title> [--body-file <body.html> | --body-html <body-html>] [--lang <lang>] [--stylesheet <path>] [--overwrite]
+ogkiln project page place <project.ogp|current> --page-id <page-id> [--name <name>] [--x <n>] [--y <n>] [--width <n>] [--height <n>] [--preview-mock <key=value>] [--preview-placement-mock <placement-id:key=value>]
 ogkiln project page document <project.ogp|current> --page-id <page-id> [--lang-source <literal|binding>] [--lang <lang>] [--lang-field <field>] [--dir-source <literal|auto|binding>] [--dir <ltr|rtl|auto>] [--dir-field <field>]
 ogkiln project page rename <project.ogp|current> --page-id <page-id> --path <new-path>
 ogkiln project page remove <project.ogp|current> --page-id <page-id> [--delete-file]
@@ -57,7 +68,7 @@ ogkiln project page remove <project.ogp|current> --page-id <page-id> [--delete-f
 
 `--path` は `.ogp` の `htmlRoot` から見た相対 HTML path であり、絶対 path、`..`、HTML 以外の拡張子は受け付けない。これにより、ユーザーが `.ogp` で認知できない資源が編集対象になることを避ける。
 
-`project page add` は既存 HTML を `.ogp` の既定 Chapter `pages[]` に追加する。通常は同じ HTML path の重複登録を拒否するが、同じ正本 HTML を別 preview context で並べたい場合だけ `--allow-duplicate-path` を指定できる。`project page create` は HTML ファイルを作成してから同じ操作内で既定 Chapter `pages[]` に登録する。`canvas` は `--x`、`--y`、`--width`、`--height` で指定し、省略時は `0,0,1440,1200` になる。`project page place` の `--name` はフロー解決用の canvas 配置名を更新し、省略時は既存値を維持する。空文字または空白だけを指定すると名前なしとして保存する。`--preview-mock key=value` は実装が参照する任意の runtime Mock State を `.ogp` の canvas metadata へ保存する。空文字 override は `--preview-mock key=` と指定する。component placement は Chapter / Pages に配置できないため、placement-local な標準 host state の更新は `project component place --preview-placement-mock <placement-id:host.attribute=value>` で行う。
+`project page add` は既存 HTML を Chapter の `pages[]` に追加する。`add` と `create` は `--chapter-id` で登録先を指定でき、省略時は既定の Chapter を使う。通常は同じ HTML path の重複登録を拒否するが、同じ正本 HTML を別 preview context で並べたい場合だけ `--allow-duplicate-path` を指定できる。`project page create` は HTML ファイルを作成してから同じ操作内で選択した Chapter の `pages[]` に登録する。`canvas` は `--x`、`--y`、`--width`、`--height` で指定し、省略時は `0,0,1440,1200` になる。`project page place` の `--name` はフロー解決用の canvas 配置名を更新し、省略時は既存値を維持する。空文字または空白だけを指定すると名前なしとして保存する。`--preview-mock key=value` は実装が参照する任意の runtime Mock State を `.ogp` の canvas metadata へ保存する。空文字 override は `--preview-mock key=` と指定する。component placement は Chapter / Pages に配置できないため、placement-local な標準 host state の更新は `project component place --preview-placement-mock <placement-id:host.attribute=value>` で行う。
 
 `project page document` は HTML 正本の `<html>` attribute と OpenGraphite metadata を更新する。`--lang-source literal` は `lang` を literal 値として保存し、`--lang-source binding` は `lang` に fallback 値を残したまま `data-og-lang-source="binding"` と `data-og-lang-field` を保存する。`--dir-source literal` は `dir` を literal 値として保存し、`--dir-source auto` は `data-og-dir-source="auto"` を保存して preview/runtime で resolved lang から `ltr` / `rtl` を推定する。`--dir-source binding` は `dir` に fallback 値を残し、`data-og-dir-field` を保存する。変数名を `lang` / `dir` 属性へ直接保存してはならない。
 
@@ -65,8 +76,7 @@ ogkiln project page remove <project.ogp|current> --page-id <page-id> [--delete-f
 
 ```bash
 ogkiln project component add <project.ogp|current> [--collection-id <collection-id>] --component-id <component-id> --path <html-path> [--x <n>] [--y <n>] [--width <n>] [--height <n>]
-ogkiln project component create <project.ogp|current> [--collection-id <collection-id>] --component-id <component-id> --path <html-path> --title <title> --body-file <body.html> [--lang <lang>] [--stylesheet <path>] [--overwrite]
-ogkiln project component create <project.ogp|current> [--collection-id <collection-id>] --component-id <component-id> --path <html-path> --title <title> --body-html <body-html> [--lang <lang>] [--stylesheet <path>] [--overwrite]
+ogkiln project component create <project.ogp|current> [--collection-id <collection-id>] --component-id <component-id> --path <html-path> --title <title> [--body-file <body.html> | --body-html <body-html>] [--lang <lang>] [--stylesheet <path>] [--overwrite]
 ogkiln project component place <project.ogp|current> --component-id <component-id> [--name <name>] [--x <n>] [--y <n>] [--width <n>] [--height <n>] [--preview-mock <key=value>] [--preview-placement-mock <placement-id:key=value>]
 ogkiln project component document <project.ogp|current> --component-id <component-id> [--lang-source <literal|binding>] [--lang <lang>] [--lang-field <field>] [--dir-source <literal|auto|binding>] [--dir <ltr|rtl|auto>] [--dir-field <field>]
 ogkiln project component rename <project.ogp|current> --component-id <component-id> --path <new-path>
@@ -127,13 +137,13 @@ ogkiln node style set Project.ogp --page-id home --id panel --var flex-direction
 ogkiln node style remove Project.ogp --page-id home --id panel --var flex-direction --active-media '(max-width: 720px)'
 ```
 
-node payload 自体は通常の DOM element を annotation の有無にかかわらず返し、`reference`、`annotationStatus` (`none` / `partial` / `complete`)、`referenceStability` (`session` / `stable`)、`locator`、optional `parentReference` を持つ。`locator` は `documentURL`、既存の標準 `id` を優先した optional `selector`、`domPath`、`sourceRange.start/end`、`contentHash` からなる。互換フィールドの `id` / `internalID` は annotation がなければ空になり得る。session reference はその source revision 内の inspection / selection 用であり、永続 mutation target ではない。
+node payload 自体は通常の DOM element を annotation の有無にかかわらず返し、`reference`、`annotationStatus` (`none` / `partial` / `complete`)、`referenceStability` (`session` / `stable`)、`locator`、optional `parentReference` を持つ。`locator` は `documentURL`、既存の標準 `id` を優先した optional `selector`、`domPath`、`sourceRange.start/end`、`contentHash` からなる。互換フィールドの `id` / `internalID` は annotation がなければ空になり得る。一時参照は現在の原稿でのみ使用する。HTML の `id` は `attributes.id`、表示用の `data-og-id` は `id`、内部 ID の `data-og-internal-id` は `internalID` で確認できる。
 
 ## Progressive Adoption Command
 
 ```bash
-ogkiln node adopt <project.ogp|current> --page-id <page-id> --reference <graph-reference> [--scope node|subtree] [--display-id <id>] --json
-ogkiln node adopt <project.ogp|current> --component-id <component-id> --selector <locator-selector> [--scope node|subtree] [--display-id <id>] --json
+ogkiln node adopt <project.ogp|current> --page-id <page-id> --reference <graph-reference> [--scope node|subtree] [--display-id <id>] [--dry-run] --json
+ogkiln node adopt <project.ogp|current> --component-id <component-id> --selector <locator-selector> [--scope node|subtree] [--display-id <id>] [--dry-run] --json
 ogkiln node adopt <project.ogp|current> --page-id <page-id> --reference <target-reference-from-dry-run> [--scope node|subtree] [--display-id <id>] --apply --json
 ```
 
@@ -143,14 +153,14 @@ ogkiln node adopt <project.ogp|current> --page-id <page-id> --reference <target-
 
 既存の標準 `id` や安全な authored selector で対象を一意に扱える場合はそれをlocator/write selectorとして優先する。semantic valueを確定できないcharacter referenceを含むOpenGraphite identityはstable参照に使わずvalidation errorとし、そのnodeを含むadoptionは既存identityを上書きせず無変更で拒否する。open、load、preview、inspection、validation、build、無編集保存はadoptionを暗黙実行しない。
 
-`node style/attr/icon/text/html/delete/move/copy` など通常のmutation commandは、一意な `data-og-internal-id` またはstable typed `ogref` を要求する。session reference / selector / DOM pathはinspectionと `node adopt` 専用であり、通常mutationへ直接渡さない。
+`node style` や `node text` などの `--id` には一意な `internalID` または `node query` が返した `reference` を使う。`referenceStability` が `session` なら配置も指定し、編集後は再検索する。参照先が変わっていれば `stale-node-reference` が返り、保存されない。標準の HTML ID、表示用 ID、CSS セレクターや DOM path を `--id` に渡さない。変更をまたいで安定した参照が必要なときに `node adopt` を使う。
 
 ## Screenshot Commands
 
 ```bash
 ogkiln screenshot canvas <project.ogp|current> --output <png> [--chapter-id <chapter-id>|--collection-id <collection-id>] [--engine system|webkit|chromium] [--web-fonts] [--theme light|dark] [--language <locale>] [--details]
 ogkiln screenshot page <project.ogp|current> --page-id <page-id>|--component-id <component-id> --output <png> [--width <n>] [--height <n>] [--full-page] [--engine system|webkit|chromium] [--web-fonts] [--theme light|dark] [--language <locale>] [--details]
-ogkiln screenshot node <project.ogp|current> --page-id <page-id>|--component-id <component-id> --id <node-id> --output <png> [--width <n>] [--height <n>] [--padding <n>] [--engine system|webkit|chromium] [--web-fonts] [--theme light|dark] [--language <locale>] [--details]
+ogkiln screenshot node <project.ogp|current> [--page-id <page-id>|--component-id <component-id>] --id <node-id> --output <png> [--width <n>] [--height <n>] [--padding <n>] [--engine system|webkit|chromium] [--web-fonts] [--theme light|dark] [--language <locale>] [--details]
 ogkiln engine list [--json]
 ogkiln engine install --engine webkit|chromium [--json]
 ogkiln engine remove --engine webkit|chromium [--json]
@@ -164,7 +174,9 @@ ogkiln engine remove --engine webkit|chromium [--json]
 
 `screenshot page` は指定 page entry の `canvas.width` / `canvas.height` を既定 viewport として PNG を生成する。`--width` / `--height` を指定すると viewport を上書きできる。`--full-page` を付けると document 全体の scroll size に合わせて保存する。
 
-`node-id` は `data-og-internal-id` または `ogref:node:<chapterInternalID>:<pageInternalID>:<nodeInternalID>` / `ogref:component-node:<collectionInternalID>:<componentInternalID>:<nodeInternalID>` を指定する。typed node 参照を使う場合、`--page-id` / `--component-id` は省略できる。`screenshot node` は指定 page 内の対象 node を 指定エンジンでレンダリングし、`getBoundingClientRect()` に基づく範囲を切り抜く。`--padding` は切り抜き範囲へ加える余白であり、省略時は `0` である。
+macOS の標準エンジンは、指定した表示領域でレイアウトを計測する。`--full-page` と `screenshot node` では、画面外の内容も同じ表示領域のまま描画する。文書が表示領域を超える場合は WebKit の PDF 描画をメモリ上で合成し、1 CSS px を 1 画素として PNG に変換する。メディアクエリと `vh`、`vw` の基準は計測時と同じになる。
+
+`node-id` は `data-og-internal-id` または `ogref:node:<chapterInternalID>:<pageInternalID>:<nodeInternalID>` / `ogref:component-node:<collectionInternalID>:<componentInternalID>:<nodeInternalID>` を指定する。typed node 参照を使う場合、`--page-id` / `--component-id` は省略できる。`screenshot node` は指定 page 内の対象 node を指定エンジンでレンダリングし、`getBoundingClientRect()` に基づく範囲を切り抜く。`--padding` は切り抜き範囲へ加える余白であり、省略時は `0` である。
 
 ## Update Commands
 
@@ -172,18 +184,18 @@ ogkiln engine remove --engine webkit|chromium [--json]
 ogkiln design-token list <project.ogp|current> --json
 ogkiln design-token set <project.ogp|current> --name <css-custom-property> --value <css-value>
 ogkiln design-token remove <project.ogp|current> --name <css-custom-property>
-ogkiln node style set <project.ogp|current> [--page-id <page-id>|--component-id <component-id>] --id <id> --var <css-property> --value <css-value>
-ogkiln node style remove <project.ogp|current> [--page-id <page-id>|--component-id <component-id>] --id <id> --var <css-property>
+ogkiln node style set <project.ogp|current> [--page-id <page-id>|--component-id <component-id>] --id <id> --var <css-property> --value <css-value> [--active-media <condition>]...
+ogkiln node style remove <project.ogp|current> [--page-id <page-id>|--component-id <component-id>] --id <id> --var <css-property> [--active-media <condition>]...
 ogkiln node attr set <project.ogp|current> [--page-id <page-id>|--component-id <component-id>] --id <id> --name <editable-html-attr> --value <value>
 ogkiln node attr remove <project.ogp|current> [--page-id <page-id>|--component-id <component-id>] --id <id> --name <editable-html-attr>
 ogkiln node text set <project.ogp|current> [--page-id <page-id>|--component-id <component-id>] --id <id> --value <text>
 ogkiln node text set <project.ogp|current> [--page-id <page-id>|--component-id <component-id>] --id <id> --text-file <text-file>
-ogkiln node icon set <project.ogp|current> --page-id <page-id>|--component-id <component-id> --id <node-id> --name <lucide-name> [--library lucide] [--source <inline|cdn|library>]
-ogkiln node icon insert <project.ogp|current> --page-id <page-id>|--component-id <component-id> --id <anchor-node-id> --position <before|after|prepend|append> --name <lucide-name> [--icon-id <data-og-id>] [--library lucide] [--source <inline|cdn|library>] [--width <css-length>] [--height <css-length>]
-ogkiln node component insert <project.ogp|current> --page-id <page-id>|--component-id <component-id> --id <anchor-node-id> --position <before|after|prepend|append> --master <master-card-id> --component <element-name>
-ogkiln node rename <project.ogp|current> --page-id <page-id>|--component-id <component-id> --id <node-id> --value <data-og-id>
-ogkiln node group <project.ogp|current> --page-id <page-id>|--component-id <component-id> --id <node-id> [--member <sibling-id>]... [--name <group-id>]
-ogkiln node ungroup <project.ogp|current> --page-id <page-id>|--component-id <component-id> --id <group-id>
+ogkiln node icon set <project.ogp|current> [--page-id <page-id>|--component-id <component-id>] --id <node-id> --name <lucide-name> [--library lucide] [--source <inline|cdn|library>]
+ogkiln node icon insert <project.ogp|current> [--page-id <page-id>|--component-id <component-id>] --id <anchor-node-id> --position <before|after|prepend|append> --name <lucide-name> [--icon-id <data-og-id>] [--library lucide] [--source <inline|cdn|library>] [--width <css-length>] [--height <css-length>]
+ogkiln node component insert <project.ogp|current> [--page-id <page-id>|--component-id <component-id>] --id <anchor-node-id> --position <before|after|prepend|append> --master <master-card-id> --component <element-name>
+ogkiln node rename <project.ogp|current> [--page-id <page-id>|--component-id <component-id>] --id <node-id> --value <data-og-id>
+ogkiln node group <project.ogp|current> [--page-id <page-id>|--component-id <component-id>] --id <node-id> [--member <sibling-id>]... [--name <group-id>]
+ogkiln node ungroup <project.ogp|current> [--page-id <page-id>|--component-id <component-id>] --id <group-id>
 ```
 
 `node style set/remove` は `OpenGraphite.contract.json` の編集対象 CSS 宣言だけを扱う。通常は選択 node 自身の selector を書き込み先とするが、wrapper に対する `object-fit`、`stroke-width`、`mask-image`、`-webkit-mask-image` は node payload の `renderingTargets` と同じ resolver で実際の media / SVG / mask target へ透過 route する。新しい command は設けない。書き込み先は target の標準 `#id`、既存 `data-og-internal-id`、wrapper selector + relative path の順で安全な `writeSelector` を選び、未注釈 target に OpenGraphite ID を自動追加しない。direct inline winnerは既存`style` declarationだけを最小差分更新できるが、新しいinline `style`は作らない。

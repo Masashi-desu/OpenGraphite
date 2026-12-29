@@ -3,60 +3,79 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tutorial 04 — Appearance, Type &amp; Undo</title>
-    <link rel="icon" href="data:,">
+    <title>04　形と文字を整える | OpenGraphite Pages</title>
+    <link rel="icon" href="./assets/OpenGraphite.png">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
+    <link rel="stylesheet" href="./assets/lesson-layout.css">
     <link rel="stylesheet" href="./tutorial-appearance.css">
+    <link rel="stylesheet" href="./assets/scrollbars.css">
+    <script src="./assets/scrollbars.js" defer></script>
   </head>
   <body>
-    <TutorialAppearance data-og-id="tutorial-appearance" data-og-internal-id="tutstyroot004">
-      <TutorialHeader data-og-id="tutorial-header" data-og-internal-id="tutstyheader04">
-        <StepLabel data-og-id="step-label" data-og-internal-id="tutstystep004">PAGES TUTORIAL · 04</StepLabel>
-        <TutorialTitle data-og-id="tutorial-title" data-og-internal-id="tutstytitle04">外観と文字をデザインする</TutorialTitle>
-        <TutorialLead data-og-id="tutorial-lead" data-og-internal-id="tutstylead004">見た目の値は同名 companion CSS に保存されます。Inspector で変更した値が標準 CSS として残ることを、比較サンプルで確認します。</TutorialLead>
-      </TutorialHeader>
+    <main id="top" class="lesson" data-og-id="tutorial-appearance" data-og-internal-id="tutstyroot004">
+      <header class="intro" data-og-id="tutorial-header" data-og-internal-id="tutstyheader04">
+        <div class="masthead">
+          <a class="brand" href="./index.html">OpenGraphite</a>
+          <span class="index" data-og-id="step-label" data-og-internal-id="tutstystep004">PAGES　04 / 12</span>
+        </div>
+        <h1 data-og-id="tutorial-title" data-og-internal-id="tutstytitle04">形と文字を整える</h1>
+        <p class="lead" data-og-id="tutorial-lead" data-og-internal-id="tutstylead004">左の見本では角丸と余白、右の見本では書体と行間を変えます。編集後に tutorial-appearance.css を開き、どの宣言が変わったかを見てみましょう。</p>
+      </header>
 
-      <StyleMatrix data-og-id="style-matrix" data-og-internal-id="tutstymatrix04">
-        <StyleColumn data-og-id="appearance-column" data-og-internal-id="tutstyappear04">
-          <ColumnHeading data-og-id="appearance-heading" data-og-internal-id="tutstyapphead4">APPEARANCE</ColumnHeading>
-          <SurfaceSample data-og-id="surface-sample" data-og-internal-id="tutstysurface4">
-            <SampleTag data-og-id="surface-tag" data-og-internal-id="tutstysurftag4">SURFACE SAMPLE</SampleTag>
-            <SampleTitle data-og-id="surface-title" data-og-internal-id="tutstysurfttl4">Background + Border</SampleTitle>
-            <SampleCopy data-og-id="surface-copy" data-og-internal-id="tutstysurfcopy">「内側の余白」を左右にドラッグ。Shift で大きく、Option / Alt で細かく調整できます。</SampleCopy>
-          </SurfaceSample>
-          <PropertyRow data-og-id="appearance-properties" data-og-internal-id="tutstyapprow04">
-            <PropertyChip data-og-id="property-background" data-og-internal-id="tutstybgchip04">Background</PropertyChip>
-            <PropertyChip data-og-id="property-border" data-og-internal-id="tutstybdchip04">Border</PropertyChip>
-            <PropertyChip data-og-id="property-radius" data-og-internal-id="tutstyrdchip04">Radius</PropertyChip>
-            <PropertyChip data-og-id="property-shadow" data-og-internal-id="tutstyshchip04">Shadow</PropertyChip>
-          </PropertyRow>
-          <ColumnTask data-og-id="appearance-task" data-og-internal-id="tutstyapptask4">surface-sample を選び「角丸」の ⋯ で右上だけ 14px から 24px に変更</ColumnTask>
-        </StyleColumn>
+      <section class="pair" data-og-id="style-matrix" data-og-internal-id="tutstymatrix04">
+        <article class="panel" data-og-id="appearance-column" data-og-internal-id="tutstyappear04">
+          <h2 data-og-id="appearance-heading" data-og-internal-id="tutstyapphead4">形と余白</h2>
+          <div class="surface" data-og-id="surface-sample" data-og-internal-id="tutstysurface4">
+            <span data-og-id="surface-tag" data-og-internal-id="tutstysurftag4">SURFACE　/　14 PX</span>
+            <h3 data-og-id="surface-title" data-og-internal-id="tutstysurfttl4">四隅を見比べる</h3>
+            <p data-og-id="surface-copy" data-og-internal-id="tutstysurfcopy">「内側の余白」のラベルを左右にドラッグ。Shift で大きく、Option / Alt で細かく調整できます。</p>
+          </div>
+          <div class="properties" data-og-id="appearance-properties" data-og-internal-id="tutstyapprow04">
+            <span data-og-id="property-background" data-og-internal-id="tutstybgchip04">背景</span>
+            <span data-og-id="property-border" data-og-internal-id="tutstybdchip04">境界線</span>
+            <span data-og-id="property-radius" data-og-internal-id="tutstyrdchip04">角丸</span>
+            <span data-og-id="property-shadow" data-og-internal-id="tutstyshchip04">影</span>
+          </div>
+          <p class="hint" data-og-id="appearance-task" data-og-internal-id="tutstyapptask4">surface-sample を選び、「角丸」の詳細ボタンから右上だけを 14px から 24px に変えます。</p>
+        </article>
+        <article class="panel" data-og-id="typography-column" data-og-internal-id="tutstytype004">
+          <h2 data-og-id="typography-heading" data-og-internal-id="tutstytypehead">書体と行間</h2>
+          <div class="type" data-og-id="type-specimen" data-og-internal-id="tutstytypespec">
+            <span data-og-id="display-text" data-og-internal-id="tutstydisplay4">Aa あ</span>
+            <h3 data-og-id="headline-text" data-og-internal-id="tutstyheadline">読みやすい文字の階層</h3>
+            <p data-og-id="body-text" data-og-internal-id="tutstybody004">言語ごとに <code>:lang()</code> で書体を指定できます。Google Fonts の定義は <code>assets/fonts</code> に保存され、フォント本体の読み込みは設定で許可します。</p>
+            <span class="label" data-og-id="meta-text" data-og-internal-id="tutstymeta004">16 PX　/　1.75</span>
+          </div>
+          <p class="hint" data-og-id="typography-task" data-og-internal-id="tutstytypetask">本文を選び「書体を選択…」で端末の書体を試します。「取り消す」で元の折り返しに戻るか確認します。</p>
+        </article>
+      </section>
+      <section class="tokens" data-og-id="token-lesson" data-og-internal-id="tutstytoken04">
+        <div data-og-id="token-copy" data-og-internal-id="tutstytokcopy4">
+          <span class="label" data-og-id="token-label" data-og-internal-id="tutstytoklabel">PROJECT TOKENS</span>
+          <h2 data-og-id="token-title" data-og-internal-id="tutstytoktitle">色と間隔を共有する</h2>
+          <p data-og-id="token-description" data-og-internal-id="tutstytokdesc4">ページを選んでインスペクタのデザイントークンを開きます。共有 CSS の :root で定義した値を、右の見本では var() で参照しています。</p>
+        </div>
+        <div class="samples" data-og-id="token-samples" data-og-internal-id="tutstytoksamps">
+          <div data-og-id="token-color" data-og-internal-id="tutstytokcolor">
+            <span class="swatch" data-og-id="token-color-swatch" data-og-internal-id="tutstyswatch04"></span>
+            <code data-og-id="token-color-name" data-og-internal-id="tutstycolname4">--color-accent</code>
+          </div>
+          <div data-og-id="token-space" data-og-internal-id="tutstytokspace">
+            <div class="bars" data-og-id="space-bars" data-og-internal-id="tutstyspbars04">
+              <span data-og-id="space-bar-1" data-og-internal-id="tutstyspbar014"></span>
+              <span data-og-id="space-bar-2" data-og-internal-id="tutstyspbar024"></span>
+              <span data-og-id="space-bar-3" data-og-internal-id="tutstyspbar034"></span>
+            </div>
+            <code data-og-id="token-space-name" data-og-internal-id="tutstyspname04">--space-medium</code>
+          </div>
+        </div>
+      </section>
 
-        <StyleColumn data-og-id="typography-column" data-og-internal-id="tutstytype004">
-          <ColumnHeading data-og-id="typography-heading" data-og-internal-id="tutstytypehead">TYPOGRAPHY</ColumnHeading>
-          <TypeSpecimen data-og-id="type-specimen" data-og-internal-id="tutstytypespec">
-            <DisplayText data-og-id="display-text" data-og-internal-id="tutstydisplay4">Aa あ</DisplayText>
-            <HeadlineText data-og-id="headline-text" data-og-internal-id="tutstyheadline">Readable hierarchy</HeadlineText>
-            <BodyText data-og-id="body-text" data-og-internal-id="tutstybody004">文字サイズや行間を調整し、言語ごとの書体は <code>:lang()</code> で指定できます。Google Fonts の定義は <code>assets/fonts</code> に保存されます。本体の読み込みは「設定」で許可します。</BodyText>
-            <MetaText data-og-id="meta-text" data-og-internal-id="tutstymeta004">13PX · 760 · 0.08EM</MetaText>
-          </TypeSpecimen>
-          <ColumnTask data-og-id="typography-task" data-og-internal-id="tutstytypetask">本文を選び「書体を選択…」で端末の書体を試す</ColumnTask>
-        </StyleColumn>
-      </StyleMatrix>
-
-      <TokenLesson data-og-id="token-lesson" data-og-internal-id="tutstytoken04">
-        <TokenCopy data-og-id="token-copy" data-og-internal-id="tutstytokcopy4">
-          <TokenLabel data-og-id="token-label" data-og-internal-id="tutstytoklabel">PROJECT TOKENS</TokenLabel>
-          <TokenTitle data-og-id="token-title" data-og-internal-id="tutstytoktitle">複数オブジェクトで値を共有する</TokenTitle>
-          <TokenDescription data-og-id="token-description" data-og-internal-id="tutstytokdesc4">ページを選択して Inspector のデザイントークンを開きます。共有 CSS の :root に保存した値は、各要素から var(--token-name) で参照できます。</TokenDescription>
-          <p class="batch-task">左の一覧で space-bar-1 を選び、Shift キーを押しながら space-bar-3 をクリック。Inspector で高さを 24px にそろえ、「取り消す」を一度押すと、3 本とも元の高さに戻ります。</p>
-        </TokenCopy>
-        <TokenSamples data-og-id="token-samples" data-og-internal-id="tutstytoksamps">
-          <TokenSample data-og-id="token-color" data-og-internal-id="tutstytokcolor"><TokenSwatch data-og-id="token-color-swatch" data-og-internal-id="tutstyswatch04"></TokenSwatch><TokenName data-og-id="token-color-name" data-og-internal-id="tutstycolname4">--color-accent</TokenName></TokenSample>
-          <TokenSample data-og-id="token-space" data-og-internal-id="tutstytokspace"><SpaceBars data-og-id="space-bars" data-og-internal-id="tutstyspbars04"><SpaceBar data-og-id="space-bar-1" data-og-internal-id="tutstyspbar014"></SpaceBar><SpaceBar data-og-id="space-bar-2" data-og-internal-id="tutstyspbar024"></SpaceBar><SpaceBar data-og-id="space-bar-3" data-og-internal-id="tutstyspbar034"></SpaceBar></SpaceBars><TokenName data-og-id="token-space-name" data-og-internal-id="tutstyspname04">--space-medium</TokenName></TokenSample>
-        </TokenSamples>
-      </TokenLesson>
-    </TutorialAppearance>
+      <nav class="pager" aria-label="教材の移動">
+        <a class="previous" href="tutorial-absolute-layout.html">03<span>座標を指定して重ねる</span></a>
+        <a class="contents" href="#top">先頭へ戻る</a>
+        <a class="next" href="tutorial-media-icons.html">05<span>画像の収まりとアイコンの線</span></a>
+      </nav>
+    </main>
   </body>
 </html>

@@ -3,63 +3,88 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Components Tutorial 03 — States &amp; Placements</title>
-    <link rel="icon" href="data:,">
+    <title>03　同じ部品の状態を並べる | OpenGraphite Components</title>
+    <link rel="icon" href="../assets/OpenGraphite.png">
     <link rel="stylesheet" href="../../CSS/OpenGraphite.css">
+    <link rel="stylesheet" href="../assets/lesson-layout.css">
     <link rel="stylesheet" href="./tutorial-components-states.css">
-      <script src="../OpenGraphite.runtime.js" defer></script>
+    <link rel="stylesheet" href="../assets/scrollbars.css">
+    <script src="../OpenGraphite.runtime.js" defer></script>
+    <script src="../assets/scrollbars.js" defer></script>
   </head>
   <body>
-    <ComponentTutorial data-og-id="component-tutorial-states" data-og-internal-id="tutcmpstaroot">
-      <TutorialHeader data-og-id="tutorial-header" data-og-internal-id="tutcmpstahead">
-        <StepLabel data-og-id="step-label" data-og-internal-id="tutcmpstastep">COMPONENTS TUTORIAL · 03</StepLabel>
-        <TutorialTitle data-og-id="tutorial-title" data-og-internal-id="tutcmpstatitl">Placement で別状態を並べる</TutorialTitle>
-        <TutorialLead data-og-id="tutorial-lead" data-og-internal-id="tutcmpstalead">Placement は同じ Master を別状態でプレビューする参照表示です。Clone を編集しても保存先は Master なので、全 Placement が同期します。Runtime control は標準 host variant と ARIA を同期します。たとえば Code viewer の <code>variant="code-only"</code> は切り替えを省き、code panel と copy action だけを表示します。card size と panel opacity の変化は reduced motion 設定を尊重し、source panel 自体は書き換えません。copy label と結果通知は利用pageのlocale-bound slotから受け取ります。</TutorialLead>
-      </TutorialHeader>
+    <main id="top" class="lesson" data-og-id="component-tutorial-states" data-og-internal-id="tutcmpstaroot">
+      <header class="intro" data-og-id="tutorial-header" data-og-internal-id="tutcmpstahead">
+        <div class="masthead">
+          <a class="brand" href="../index.html">OpenGraphite</a>
+          <span class="index components" data-og-id="step-label" data-og-internal-id="tutcmpstastep">COMPONENTS　03 / 03</span>
+        </div>
+        <h1 data-og-id="tutorial-title" data-og-internal-id="tutcmpstatitl">同じ部品の状態を並べる</h1>
+        <p class="lead" data-og-id="tutorial-lead" data-og-internal-id="tutcmpstalead">1 つのマスターを展開中、読み込み中、折りたたみの 3 通りで表示します。下の見本を編集しても、保存先は上のマスターです。</p>
+      </header>
 
-      <PlacementLegend data-og-id="placement-legend" data-og-internal-id="tutcmpstalegend">
-        <LegendItem data-og-id="legend-master" data-og-internal-id="tutcmpstalegmas"><LegendDot data-og-id="legend-master-dot" data-og-internal-id="tutcmpstamdot"></LegendDot><LegendText data-og-id="legend-master-text" data-og-internal-id="tutcmpstamtext">Master · 編集の正本</LegendText></LegendItem>
-        <LegendItem data-og-id="legend-placement" data-og-internal-id="tutcmpstalegpla"><LegendDot data-og-id="legend-placement-dot" data-og-internal-id="tutcmpstapdot"></LegendDot><LegendText data-og-id="legend-placement-text" data-og-internal-id="tutcmpstaptext">Placement · 参照プレビュー</LegendText></LegendItem>
-        <LegendItem data-og-id="legend-mode" data-og-internal-id="tutcmpstalegmod"><LegendDot data-og-id="legend-mode-dot" data-og-internal-id="tutcmpstadotmod"></LegendDot><LegendText data-og-id="legend-mode-text" data-og-internal-id="tutcmpstatextmod">Runtime · host state</LegendText></LegendItem>
-      </PlacementLegend>
-
-      <StateWorkbench data-og-id="state-workbench" data-og-internal-id="tutcmpstawork">
-        <StateRow data-og-id="master-row" data-og-internal-id="tutcmpstamrow">
-          <RowLabel data-og-id="master-row-label" data-og-internal-id="tutcmpstamrlbl"><RowEyebrow data-og-id="master-row-eyebrow" data-og-internal-id="tutcmpstamrey">SOURCE</RowEyebrow><RowTitle data-og-id="master-row-title" data-og-internal-id="tutcmpstamrtit">Master</RowTitle><RowText data-og-id="master-row-text" data-og-internal-id="tutcmpstamrtxt">ここを変更すると下の Placement も更新されます。</RowText></RowLabel>
-          <tutorial-state-card data-og-id="tutorial-state-card-master" data-og-component="tutorial-state-card" part="root" data-og-internal-id="tutcmpstatemst"><template>
-    <link rel="stylesheet" href="./tutorial-components-states.css">
-            <StateTop data-og-id="state-card-top" part="header" data-og-internal-id="tutcmpstatetop">
-              <StateIcon data-og-id="state-card-icon" data-og-icon-library="lucide" data-og-icon-name="panel-top" data-og-icon-source="inline" part="icon" data-og-internal-id="tutcmpstaicon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M3 9h18"></path></svg></StateIcon>
-              <StateIdentity data-og-id="state-card-identity" data-og-internal-id="tutcmpstaident"><slot name="title"><StateTitle data-og-id="state-card-title" part="title" data-og-internal-id="tutcmpstatitle">Inspector panel</StateTitle></slot><StateMeta data-og-id="state-card-meta" part="meta" data-og-internal-id="tutcmpstameta">Editable properties</StateMeta></StateIdentity>
-            </StateTop>
-            <slot name="body"><StateBody data-og-id="state-card-body" part="body" data-og-internal-id="tutcmpstabody">選択中オブジェクトの Layout、Appearance、Typography を編集します。</StateBody></slot>
-            <StateSummary data-og-id="state-card-summary" part="summary" data-og-internal-id="tutcmpstasumm">3 property groups</StateSummary>
-            <StateAction data-og-id="state-card-action" part="action" data-og-internal-id="tutcmpstaactn">Open Inspector</StateAction>
-            <StateLoading data-og-id="state-card-loading" part="loading" data-og-internal-id="tutcmpstaload">Loading properties…</StateLoading>
-
-  </template></tutorial-state-card>
-        </StateRow>
-
-        <PlacementRow data-og-id="placement-row" data-og-internal-id="tutcmpstaprow">
-          <PlacementLesson data-og-id="expanded-placement-lesson" data-og-internal-id="tutcmpstaexpls">
-            <PlacementHeading data-og-id="expanded-placement-heading" data-og-internal-id="tutcmpstaexphead"><PlacementTitle data-og-id="expanded-placement-title" data-og-internal-id="tutcmpstaexptit">Expanded</PlacementTitle><ModeBadge data-og-id="expanded-mode-badge" data-og-internal-id="tutcmpstaexpbad">mode: expanded</ModeBadge></PlacementHeading>
+      <section class="bench" data-og-id="state-workbench" data-og-internal-id="tutcmpstawork">
+        <div class="pair" data-og-id="master-row" data-og-internal-id="tutcmpstamrow">
+          <div data-og-id="master-row-label" data-og-internal-id="tutcmpstamrlbl">
+            <span class="label" data-og-id="master-row-eyebrow" data-og-internal-id="tutcmpstamrey">MASTER</span>
+            <h2 data-og-id="master-row-title" data-og-internal-id="tutcmpstamrtit">プロパティパネル</h2>
+            <p data-og-id="master-row-text" data-og-internal-id="tutcmpstamrtxt">下の見本はこの部品と同じ構造です。それぞれに使う値は <code>.ogp</code> の <code>placementMocks</code> にあり、部品の HTML は 1 つです。</p>
+          </div>
+          <tutorial-state-card data-og-id="tutorial-state-card-master" data-og-internal-id="tutcmpstatemst" data-og-component="tutorial-state-card" part="root">
+            <template>
+              <link rel="stylesheet" href="./tutorial-components-states.css">
+              <div part="header" data-og-id="state-card-top" data-og-internal-id="tutcmpstatetop">
+                <StateIcon data-og-id="state-card-icon" data-og-icon-library="lucide" data-og-icon-name="panel-top" data-og-icon-source="inline" part="icon" data-og-internal-id="tutcmpstaicon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M3 9h18"></path></svg></StateIcon>
+                <div part="identity" data-og-id="state-card-identity" data-og-internal-id="tutcmpstaident">
+                  <slot name="title"><strong part="title" data-og-id="state-card-title" data-og-internal-id="tutcmpstatitle">プロパティ</strong></slot>
+                  <span part="meta" data-og-id="state-card-meta" data-og-internal-id="tutcmpstameta">選択中の要素</span>
+                </div>
+              </div>
+              <slot name="body"><p part="body" data-og-id="state-card-body" data-og-internal-id="tutcmpstabody">レイアウト、外観、文字の設定を変更できます。</p></slot>
+              <span part="summary" data-og-id="state-card-summary" data-og-internal-id="tutcmpstasumm">設定 3 項目</span>
+              <span part="action" data-og-id="state-card-action" data-og-internal-id="tutcmpstaactn">詳細を見る</span>
+              <span part="loading" data-og-id="state-card-loading" data-og-internal-id="tutcmpstaload">設定を読み込んでいます…</span>
+            </template>
+          </tutorial-state-card>
+        </div>
+        <div class="trio states" data-og-id="placement-row" data-og-internal-id="tutcmpstaprow">
+          <article data-og-id="expanded-placement-lesson" data-og-internal-id="tutcmpstaexpls">
+            <div data-og-id="expanded-placement-heading" data-og-internal-id="tutcmpstaexphead">
+              <h3 data-og-id="expanded-placement-title" data-og-internal-id="tutcmpstaexptit">展開中</h3>
+              <code data-og-id="expanded-mode-badge" data-og-internal-id="tutcmpstaexpbad">variant="expanded"</code>
+            </div>
             <og-placement data-og-id="state-card-expanded-placement" data-og-source-component-internal-id="tutcompstates01" data-og-source-node-internal-id="tutcmpstatemst" data-og-internal-id="tutcmpstaexppl"></og-placement>
-          </PlacementLesson>
-          <PlacementLesson data-og-id="loading-placement-lesson" data-og-internal-id="tutcmpstaloadls">
-            <PlacementHeading data-og-id="loading-placement-heading" data-og-internal-id="tutcmpstaloadhead"><PlacementTitle data-og-id="loading-placement-title" data-og-internal-id="tutcmpstaloadtit">Loading</PlacementTitle><ModeBadge data-og-id="loading-mode-badge" data-og-internal-id="tutcmpstaloadbad">class: is-loading</ModeBadge></PlacementHeading>
+          </article>
+          <article data-og-id="loading-placement-lesson" data-og-internal-id="tutcmpstaloadls">
+            <div data-og-id="loading-placement-heading" data-og-internal-id="tutcmpstaloadhead">
+              <h3 data-og-id="loading-placement-title" data-og-internal-id="tutcmpstaloadtit">読み込み中</h3>
+              <code data-og-id="loading-mode-badge" data-og-internal-id="tutcmpstaloadbad">class="is-loading"</code>
+            </div>
             <og-placement data-og-id="state-card-loading-placement" data-og-source-component-internal-id="tutcompstates01" data-og-source-node-internal-id="tutcmpstatemst" data-og-internal-id="tutcmpstaloadpl"></og-placement>
-          </PlacementLesson>
-          <PlacementLesson data-og-id="collapsed-placement-lesson" data-og-internal-id="tutcmpstacolls">
-            <PlacementHeading data-og-id="collapsed-placement-heading" data-og-internal-id="tutcmpstacolhead"><PlacementTitle data-og-id="collapsed-placement-title" data-og-internal-id="tutcmpstacoltit">Collapsed</PlacementTitle><ModeBadge data-og-id="collapsed-mode-badge" data-og-internal-id="tutcmpstacolbad">mode: collapsed</ModeBadge></PlacementHeading>
+          </article>
+          <article data-og-id="collapsed-placement-lesson" data-og-internal-id="tutcmpstacolls">
+            <div data-og-id="collapsed-placement-heading" data-og-internal-id="tutcmpstacolhead">
+              <h3 data-og-id="collapsed-placement-title" data-og-internal-id="tutcmpstacoltit">折りたたみ</h3>
+              <code data-og-id="collapsed-mode-badge" data-og-internal-id="tutcmpstacolbad">variant="collapsed"</code>
+            </div>
             <og-placement data-og-id="state-card-collapsed-placement" data-og-source-component-internal-id="tutcompstates01" data-og-source-node-internal-id="tutcmpstatemst" data-og-internal-id="tutcmpstacolpl"></og-placement>
-          </PlacementLesson>
-        </PlacementRow>
-      </StateWorkbench>
+          </article>
+        </div>
+      </section>
+      <aside class="task" data-og-id="sync-task" data-og-internal-id="tutcmpstasync">
+        <strong data-og-id="task-label" data-og-internal-id="tutcmpstatasklb">試す</strong>
+        <p data-og-id="task-text" data-og-internal-id="tutcmpstatasktx">「展開中」の「プロパティ」を選び、文字サイズを 18px から 25px にします。3 枚のカードと、見出しだけを参照した見本が一緒に変わったら、元に戻しましょう。マスターを削除する前に見本を外します。</p>
+        <div class="title-example" data-og-id="title-example" data-og-internal-id="tutcmpstatitleex">
+          <span class="label">見出しだけの見本</span>
+          <og-placement data-og-id="state-title-placement" data-og-internal-id="tutcmpstatitlepl" data-og-source-component-internal-id="tutcompstates01" data-og-source-node-internal-id="tutcmpstatitle"></og-placement>
+        </div>
+      </aside>
 
-      <SyncTask data-og-id="sync-task" data-og-internal-id="tutcmpstasync">
-        <TaskLabel data-og-id="task-label" data-og-internal-id="tutcmpstatasklb">TRY IT</TaskLabel>
-        <TaskText data-og-id="task-text" data-og-internal-id="tutcmpstatasktx"><code>:host(.is-loading)</code> は Loading のカードに適用されます。Expanded の Title の文字サイズを変え、Master と他の表示への反映も確認しましょう。</TaskText>
-      </SyncTask>
-    </ComponentTutorial>
+      <nav class="pager" aria-label="教材の移動">
+        <a class="previous" href="tutorial-components-slots.html">02<span>スロットで内容を差し替える</span></a>
+        <a class="contents" href="#top">先頭へ戻る</a>
+        <a class="next" href="../tutorial-component-instances.html">Pages 07</a>
+      </nav>
+    </main>
   </body>
 </html>

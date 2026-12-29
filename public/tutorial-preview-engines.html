@@ -3,23 +3,29 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tutorial 11 — Preview Engines</title>
-    <link rel="icon" href="data:,">
+    <title>11　描画エンジンを比べる | OpenGraphite Pages</title>
+    <link rel="icon" href="./assets/OpenGraphite.png">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
-    <link rel="stylesheet" href="assets/lesson-layout.css">
+    <link rel="stylesheet" href="./assets/lesson-layout.css">
     <link rel="stylesheet" href="tutorial-preview-engines.css">
+    <link rel="stylesheet" href="./assets/scrollbars.css">
     <script src="./i18n.js" defer></script>
+    <script src="./assets/scrollbars.js" defer></script>
   </head>
   <body>
-    <main data-og-id="preview-lesson" data-og-internal-id="previewlesson11">
-      <header data-og-id="heading" data-og-internal-id="previewheader11">
-        <p class="eyebrow" data-og-id="step" data-og-internal-id="previewstep11">PAGES TUTORIAL · 11</p>
-        <h1 data-og-id="title" data-og-internal-id="previewtitle11">同じページを、3つの環境で見る</h1>
-        <p class="lead" data-og-id="lead" data-og-internal-id="previewlead11">このページの見出しがどこで折り返すか、描画エンジンを切り替えて比べてみましょう。操作パネルはいつも OS 標準のままです。</p>
+    <main id="top" class="lesson" data-og-id="preview-lesson" data-og-internal-id="previewlesson11">
+      <header class="intro" data-og-id="heading" data-og-internal-id="previewheader11">
+        <div class="masthead">
+          <a class="brand" href="./index.html">OpenGraphite</a>
+          <span class="index" data-og-id="step" data-og-internal-id="previewstep11">PAGES　11 / 12</span>
+        </div>
+        <h1 data-og-id="title" data-og-internal-id="previewtitle11">描画エンジンを比べる</h1>
+        <p class="lead" data-og-id="lead" data-og-internal-id="previewlead11">同じ原稿を表示し、見出しの折り返しや余白を比べます。追加のエンジンを使わずに、幅や表示言語を変えるだけでも試せます。</p>
       </header>
+
       <section class="proof" data-og-id="proof" data-og-internal-id="previewproof11">
-        <div class="example" data-og-id="print" data-og-internal-id="previewprint11">
-          <div class="line" data-og-id="edition" data-og-internal-id="previewedition11">
+        <div class="print" data-og-id="print" data-og-internal-id="previewprint11">
+          <div class="line label" data-og-id="edition" data-og-internal-id="previewedition11">
             <span data-og-id="label" data-og-internal-id="previewlabel11">TYPE STUDY</span>
             <span class="wide" data-og-id="wide" data-og-internal-id="previewwide11">2 COLUMNS</span>
             <span class="narrow" data-og-id="narrow" data-og-internal-id="previewnarrow11">1 COLUMN</span>
@@ -27,25 +33,39 @@
           <h2 data-og-id="sample-title" data-og-internal-id="previewsample11">朝の光と、<wbr>コーヒーの時間。</h2>
           <p data-og-id="sample-text" data-og-internal-id="previewtext11" data-i18n-key="tutorial.preview.caption">一杯をゆっくり淹れて、街が目覚める音に耳を澄ませる。</p>
         </div>
-        <div class="notes" data-og-id="observations" data-og-internal-id="previewnotes11">
-          <p class="eyebrow" data-og-id="compare" data-og-internal-id="previewcompare11">CHECK</p>
+        <div class="panel observations" data-og-id="observations" data-og-internal-id="previewnotes11">
+          <span class="label" data-og-id="compare" data-og-internal-id="previewcompare11">CHECK</span>
           <h2 data-og-id="check-title" data-og-internal-id="previewctitle11">行数と余白を比べる</h2>
-          <p data-og-id="check-text" data-og-internal-id="previewctext11">見本の「一杯を…」を選び、Inspector の「表示言語」を eng にします。ページ幅を 720 px に変えて、行数とこの欄の位置を確かめましょう。</p>
+          <p data-og-id="check-text" data-og-internal-id="previewctext11">「一杯を…」を選び、右の「表示言語」で <code>eng</code> に変更します。幅を 720px にすると、この欄は見本の下へ移ります。</p>
           <details data-og-id="click-test" data-og-internal-id="previewclick11">
             <summary data-og-id="toggle" data-og-internal-id="previewtoggle11">ページ操作でここを開く</summary>
-            <p data-og-id="result" data-og-internal-id="previewresult11">開きました。Esc で選択操作に戻ります。</p>
+            <p data-og-id="result" data-og-internal-id="previewresult11">開きました。アプリでは <kbd>Esc</kbd> で選択操作に戻れます。</p>
+            <p>CLI で見本の本文だけを撮るには、この教材の <code>.ogp</code> があるフォルダで次のコマンドを実行します。<code>caption.png</code> を開き、幅 720px の表示での改行と比べます。</p>
+            <pre tabindex="0"><code>ogkiln screenshot node OpenGraphiteSample.ogp --page-id tutorial-preview-engines --id previewtext11 --width 720 --height 480 --output caption.png</code></pre>
           </details>
         </div>
       </section>
-      <ol data-og-id="steps" data-og-internal-id="previewsteps11">
-        <li data-og-id="system" data-og-internal-id="previewsystem11"><h3>基準を決める</h3><p>ページ幅を 1,180 px にして「システム」を選びます。Mac は WKWebView、Windows は WebView2 です。</p></li>
-        <li data-og-id="engines" data-og-internal-id="previewengines11"><h3>表示を切り替える</h3><p>設定で WebKit と Chromium を追加します。Flow の隣のメニューから順に選び、名前にポインターを合わせてビルドを確認します。</p></li>
-        <li data-og-id="interact" data-og-internal-id="previewinteract11"><h3>動きも確かめる</h3><p>「ページを操作」または <kbd data-og-id="interact-key" data-og-internal-id="previewikey11">I</kbd> キーで見本を開きます。教材 06 では動く図形を確認できます。直接編集は「システム」で行います。</p></li>
+      <ol class="steps trio" data-og-id="steps" data-og-internal-id="previewsteps11">
+        <li data-og-id="system" data-og-internal-id="previewsystem11">
+          <h3>基準を決める</h3>
+          <p>幅を 1,180px にして「システム」を選びます。Mac は WKWebView、Windows は WebView2 です。</p>
+        </li>
+        <li data-og-id="engines" data-og-internal-id="previewengines11">
+          <h3>必要な場合だけ追加する</h3>
+          <p>設定から WebKit や Chromium を追加できます。Flow の隣で選び、見出しが何行になるか比較しましょう。</p>
+        </li>
+        <li data-og-id="interact" data-og-internal-id="previewinteract11">
+          <h3>ページを操作する</h3>
+          <p>「ページを操作」または <kbd data-og-id="interact-key" data-og-internal-id="previewikey11">I</kbd> キーで上の欄を開きます。直接編集するには「システム」に戻します。</p>
+        </li>
       </ol>
-      <footer data-og-id="footer" data-og-internal-id="previewfooter11">
-        <p>検証用 WebKit と Safari では、バージョンや利用できる機能が異なります。エンジンの切り替えだけでは編集履歴は増えません。</p>
-        <a href="tutorial-design-opengraphite.html" data-og-id="next" data-og-internal-id="previewnext11">次の教材へ　→</a>
-      </footer>
+      <p class="note">検証用の WebKit と Safari ではバージョンや機能が異なります。エンジンを切り替えても、編集履歴は増えません。</p>
+
+      <nav class="pager" aria-label="教材の移動" data-og-id="footer" data-og-internal-id="previewfooter11">
+        <a class="previous" href="tutorial-stylus-ink.html">10<span>ペンで書き込む</span></a>
+        <a class="contents" href="#top">先頭へ戻る</a>
+        <a class="next" href="tutorial-design-opengraphite.html" data-og-id="next" data-og-internal-id="previewnext11">12<span>OpenGraphite 自身を編集する</span></a>
+      </nav>
     </main>
   </body>
 </html>

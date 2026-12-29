@@ -7,9 +7,11 @@
   <link rel="stylesheet" href="../../CSS/OpenGraphite.css">
   <link rel="stylesheet" href="./design-system-docs.css">
   <link rel="stylesheet" href="./design-system-templates.css">
+  <link rel="stylesheet" href="../assets/scrollbars.css">
   <link rel="opengraphite-components" href="./design-system-components.html">
   <script src="../OpenGraphite.runtime.js" defer></script>
   <script src="./site-header.js" defer></script>
+  <script src="../assets/scrollbars.js" defer></script>
 </head>
 <body class="ds-doc-page">
   <og-instance data-og-id="site-header" data-og-component="site-header">
@@ -24,25 +26,45 @@
   </og-instance>
 
   <main class="ds-doc-main">
-    <section class="ds-doc-section" id="docs-template">
-      <header class="ds-section-header"><span class="ds-section-index">DOCUMENTATION</span><div class="ds-section-heading-copy"><h2>Documentation template</h2><p>長い技術文書を探索し、説明とcode例を交互に読むための骨格です。</p></div></header>
+    <section class="ds-doc-section" id="docs-template" data-og-internal-id="3ssj0oluhobdc">
+      <header class="ds-section-header">
+        <span class="ds-section-index">DOCUMENTATION</span>
+        <div class="ds-section-heading-copy"><h2>使い方を調べる</h2><p>検索や目次から目的の操作へ移動し、必要な設定やコマンドを確認します。</p></div>
+      </header>
       <article class="ds-template-diagram">
-        <div class="ds-template-meta"><span class="ds-status is-live">In use</span><h3>Docs</h3><p><code>site-header</code>、<code>docs-navigation</code>、<code>doc-row</code>、<code>doc-code-row</code>、<code>code-viewer</code>を組み合わせます。</p><div class="ds-tag-row"><span class="ds-tag">dense content</span><span class="ds-tag">sticky rail</span><span class="ds-tag">code-first</span></div></div>
-        <div class="ds-template-canvas" aria-label="Documentation template layout"><div class="ds-template-block is-header">site-header</div><div class="ds-template-block">docs-navigation</div><div class="ds-template-block is-content">section-heading<br>doc-row<br>doc-code-row<br>code-viewer</div><div class="ds-template-block is-footer">related links / next action</div></div>
+        <div class="ds-template-meta"><h3>Docs / Install</h3><p><code>site-header</code> の下にページ内のリンクを置き、コード例には <code>code-viewer</code> を使います。</p></div>
+        <div class="ds-template-canvas" aria-label="使い方を調べる">
+          <div class="ds-template-block is-header">site-header</div>
+          <div class="ds-template-block">検索と目次 / 環境の選択</div>
+          <div class="ds-template-block is-content">操作とコマンド<br>code-viewer</div>
+          <div class="ds-template-block">診断と対処</div>
+        </div>
       </article>
       <dl class="ds-attribute-grid">
-        <div><dt>Anatomy</dt><dd>global header、local navigation、article、related action。</dd></div><div><dt>Content slots</dt><dd>page title、lead、section sequence、code/preview、next link。</dd></div><div><dt>Responsive</dt><dd>navigationをcollapseし、本文を先に一列で表示。</dd></div><div><dt>State</dt><dd>navigation collapsed、code/preview、localeをhost/.ogpで分離。</dd></div><div><dt>Accessibility</dt><dd>landmark、見出し階層、skip可能なnavigation、codeの説明。</dd></div><div><dt>When to use</dt><dd>複数章、参照頻度が高い情報、手順やAPIを含むページ。</dd></div>
+        <div><dt>構成</dt><dd>目的、前提条件、操作例、期待する結果、問題の解決。</dd></div>
+        <div><dt>文言</dt><dd>日本語と英語の本文は <code>public/locales</code> に保存します。</dd></div>
+        <div><dt>小さい画面</dt><dd>目次は本文の上に置きます。長いコードは枠内で横にスクロールできます。</dd></div>
       </dl>
     </section>
 
-    <section class="ds-doc-section" id="marketing-template">
-      <header class="ds-section-header"><span class="ds-section-index">EDITORIAL</span><div class="ds-section-heading-copy"><h2>Editorial marketing template</h2><p>製品価値、原則、機能、行動導線を短いstoryとして見せる骨格です。</p></div></header>
+    <section class="ds-doc-section" id="marketing-template" data-og-internal-id="bjftdk36nlyd">
+      <header class="ds-section-header">
+        <span class="ds-section-index">EDITORIAL</span>
+        <div class="ds-section-heading-copy"><h2>機能を試す</h2><p>実際の画面で何を変更できるかを示し、導入方法とドキュメントへ案内します。</p></div>
+      </header>
       <article class="ds-template-diagram">
-        <div class="ds-template-meta"><span class="ds-status is-live">In use</span><h3>Home / Downloads</h3><p><code>site-header</code>、<code>section-heading</code>、<code>feature-card</code>、<code>principle-item</code>、<code>content-section</code>を組み合わせます。</p><div class="ds-tag-row"><span class="ds-tag">editorial</span><span class="ds-tag">action-led</span><span class="ds-tag">scannable</span></div></div>
-        <div class="ds-template-canvas ds-template-canvas-marketing" aria-label="Editorial template layout"><div class="ds-template-block is-header">site-header</div><div class="ds-template-block is-hero">hero / primary action</div><div class="ds-template-block is-content">section-heading<br>feature-card grid<br>principle-item list</div><div class="ds-template-block is-footer">content-section / secondary action</div></div>
+        <div class="ds-template-meta"><h3>Home</h3><p>編集画面と操作例を並べるホームでも、導入方法やドキュメントと同じ <code>site-header</code> を使います。</p></div>
+        <div class="ds-template-canvas ds-template-canvas-marketing" aria-label="機能を試す">
+          <div class="ds-template-block is-header">site-header</div>
+          <div class="ds-template-block is-hero">ページの目的 / 最初の操作</div>
+          <div class="ds-template-block is-content">編集画面 / 間隔の調整</div>
+          <div class="ds-template-block">次の操作</div>
+        </div>
       </article>
       <dl class="ds-attribute-grid">
-        <div><dt>Anatomy</dt><dd>global header、hero、proof/content、principles、closing action。</dd></div><div><dt>Content slots</dt><dd>eyebrow、title、lead、primary action、feature copy、secondary action。</dd></div><div><dt>Responsive</dt><dd>visualよりtitle/actionを優先し、card gridを1列へreflow。</dd></div><div><dt>State</dt><dd>availabilityやdownload statusはcomponent variantと本文で示す。</dd></div><div><dt>Accessibility</dt><dd>CTAを具体的に命名し、heroの装飾と本文情報を分離。</dd></div><div><dt>When to use</dt><dd>製品紹介、download、release、campaign landing。</dd></div>
+        <div><dt>構成</dt><dd>見出し、説明、導入手順、編集例、ドキュメントへのリンク。</dd></div>
+        <div><dt>文言</dt><dd>日本語と英語の本文は <code>public/locales</code> に保存します。</dd></div>
+        <div><dt>小さい画面</dt><dd>説明と編集例を 1 列にして、読み進める順序を保ちます。</dd></div>
       </dl>
     </section>
 

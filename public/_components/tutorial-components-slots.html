@@ -3,53 +3,77 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Components Tutorial 02 — Slots</title>
-    <link rel="icon" href="data:,">
+    <title>02　スロットで内容を差し替える | OpenGraphite Components</title>
+    <link rel="icon" href="../assets/OpenGraphite.png">
     <link rel="stylesheet" href="../../CSS/OpenGraphite.css">
+    <link rel="stylesheet" href="../assets/lesson-layout.css">
     <link rel="stylesheet" href="./tutorial-components-slots.css">
-      <script src="../OpenGraphite.runtime.js" defer></script>
+    <link rel="stylesheet" href="../assets/scrollbars.css">
+    <script src="../OpenGraphite.runtime.js" defer></script>
+    <script src="../assets/scrollbars.js" defer></script>
   </head>
   <body>
-    <ComponentTutorial data-og-id="component-tutorial-slots" data-og-internal-id="tutcmpsltroot">
-      <TutorialHeader data-og-id="tutorial-header" data-og-internal-id="tutcmpslthead">
-        <StepLabel data-og-id="step-label" data-og-internal-id="tutcmpsltstep">COMPONENTS TUTORIAL · 02</StepLabel>
-        <TutorialTitle data-og-id="tutorial-title" data-og-internal-id="tutcmpslttitl">Slot で内容を差し替える</TutorialTitle>
-        <TutorialLead data-og-id="tutorial-lead" data-og-internal-id="tutcmpsltlead">名前付きの Slot に、Instance ごとの内容を渡せます。テンプレート内の <code>::slotted([slot="name"])</code> は、Pages Tutorial 07 から渡した名前の要素にだけ適用されます。</TutorialLead>
-      </TutorialHeader>
+    <main id="top" class="lesson" data-og-id="component-tutorial-slots" data-og-internal-id="tutcmpsltroot">
+      <header class="intro" data-og-id="tutorial-header" data-og-internal-id="tutcmpslthead">
+        <div class="masthead">
+          <a class="brand" href="../index.html">OpenGraphite</a>
+          <span class="index components" data-og-id="step-label" data-og-internal-id="tutcmpsltstep">COMPONENTS　02 / 03</span>
+        </div>
+        <h1 data-og-id="tutorial-title" data-og-internal-id="tutcmpslttitl">スロットで内容を差し替える</h1>
+        <p class="lead" data-og-id="tutorial-lead" data-og-internal-id="tutcmpsltlead">左は何も指定しないときのプロフィールです。Pages の教材 07 と比べながら、どの名前のスロットに何を渡すか見てみましょう。</p>
+      </header>
 
-      <SlotDiagram data-og-id="slot-diagram" data-og-internal-id="tutcmpsltdiag">
-        <DiagramStep data-og-id="diagram-master" data-og-internal-id="tutcmpsltdmstr"><DiagramIndex data-og-id="diagram-master-index" data-og-internal-id="tutcmpsltdmi">1</DiagramIndex><DiagramTitle data-og-id="diagram-master-title" data-og-internal-id="tutcmpsltdmt">Master</DiagramTitle><DiagramText data-og-id="diagram-master-text" data-og-internal-id="tutcmpsltdmx">構造・Padding・Gap を共有</DiagramText></DiagramStep>
-        <DiagramArrow data-og-id="diagram-arrow-1" data-og-internal-id="tutcmpsltarr1">→</DiagramArrow>
-        <DiagramStep data-og-id="diagram-slots" data-og-internal-id="tutcmpsltdslot"><DiagramIndex data-og-id="diagram-slots-index" data-og-internal-id="tutcmpsltdsi">2</DiagramIndex><DiagramTitle data-og-id="diagram-slots-title" data-og-internal-id="tutcmpsltdst">Slots</DiagramTitle><DiagramText data-og-id="diagram-slots-text" data-og-internal-id="tutcmpsltdsx">avatar / name / role / bio / action</DiagramText></DiagramStep>
-        <DiagramArrow data-og-id="diagram-arrow-2" data-og-internal-id="tutcmpsltarr2">→</DiagramArrow>
-        <DiagramStep data-og-id="diagram-instance" data-og-internal-id="tutcmpsltdinst"><DiagramIndex data-og-id="diagram-instance-index" data-og-internal-id="tutcmpsltdii">3</DiagramIndex><DiagramTitle data-og-id="diagram-instance-title" data-og-internal-id="tutcmpsltdit">Instance</DiagramTitle><DiagramText data-og-id="diagram-instance-text" data-og-internal-id="tutcmpsltdix">内容だけを個別に差し替え</DiagramText></DiagramStep>
-      </SlotDiagram>
+      <div class="diagram" data-og-id="slot-diagram" data-og-internal-id="tutcmpsltdiag">
+        <div data-og-id="diagram-master" data-og-internal-id="tutcmpsltdmstr">
+          <span class="label" data-og-id="diagram-master-index" data-og-internal-id="tutcmpsltdmi">01</span>
+          <h2 data-og-id="diagram-master-title" data-og-internal-id="tutcmpsltdmt">マスター</h2>
+          <p data-og-id="diagram-master-text" data-og-internal-id="tutcmpsltdmx">構造、余白、間隔を共有</p>
+        </div>
+        <span data-og-id="diagram-arrow-1" data-og-internal-id="tutcmpsltarr1">→</span>
+        <div data-og-id="diagram-slots" data-og-internal-id="tutcmpsltdslot">
+          <span class="label" data-og-id="diagram-slots-index" data-og-internal-id="tutcmpsltdsi">02</span>
+          <h2 data-og-id="diagram-slots-title" data-og-internal-id="tutcmpsltdst">スロット</h2>
+          <p data-og-id="diagram-slots-text" data-og-internal-id="tutcmpsltdsx">名前を付けて内容を受け取る</p>
+        </div>
+        <span data-og-id="diagram-arrow-2" data-og-internal-id="tutcmpsltarr2">→</span>
+        <div data-og-id="diagram-instance" data-og-internal-id="tutcmpsltdinst">
+          <span class="label" data-og-id="diagram-instance-index" data-og-internal-id="tutcmpsltdii">03</span>
+          <h2 data-og-id="diagram-instance-title" data-og-internal-id="tutcmpsltdit">インスタンス</h2>
+          <p data-og-id="diagram-instance-text" data-og-internal-id="tutcmpsltdix">ページごとに内容を指定</p>
+        </div>
+      </div>
+      <section class="workbench" data-og-id="master-workbench" data-og-internal-id="tutcmpsltwork">
+        <tutorial-profile-card data-og-id="tutorial-profile-card-master" data-og-internal-id="tutcmpprofmst" data-og-component="tutorial-profile-card" part="root">
+          <template>
+            <link rel="stylesheet" href="./tutorial-components-slots.css">
+            <div part="header" data-og-id="profile-top" data-og-internal-id="tutcmpproftop">
+              <slot name="avatar"><span part="avatar" data-og-id="profile-avatar" data-og-internal-id="tutcmpprofava"><span data-og-id="profile-avatar-initial" data-og-internal-id="tutcmpprofinit">OG</span></span></slot>
+              <div part="identity" data-og-id="profile-identity" data-og-internal-id="tutcmpprofident">
+                <slot name="name"><strong part="name" data-og-id="profile-name" data-og-internal-id="tutcmpprofname">OpenGraphite</strong></slot>
+                <slot name="role"><span part="role" data-og-id="profile-role" data-og-internal-id="tutcmpprofrole">Design editor</span></slot>
+              </div>
+            </div>
+            <slot name="bio"><p part="body" data-og-id="profile-bio" data-og-internal-id="tutcmpprofbio">キャンバスで HTML と CSS を直接編集します。指定のないスロットには、この内容が残ります。</p></slot>
+            <div part="action" data-og-id="profile-action" data-og-internal-id="tutcmpprofaction"><slot name="action">View profile</slot></div>
+          </template>
+        </tutorial-profile-card>
+        <aside class="slot-map" data-og-id="slot-inspector" data-og-internal-id="tutcmpsltinspect">
+          <h2 data-og-id="inspector-title" data-og-internal-id="tutcmpsltinsttl">5 つのスロット</h2>
+          <div data-og-id="slot-avatar-row" data-og-internal-id="tutcmpsltrowava"><code data-og-id="slot-avatar-name" data-og-internal-id="tutcmpsltnameav">avatar</code><span data-og-id="slot-avatar-kind" data-og-internal-id="tutcmpsltkindav">頭文字や画像</span></div>
+          <div data-og-id="slot-name-row" data-og-internal-id="tutcmpsltrownam"><code data-og-id="slot-name-name" data-og-internal-id="tutcmpsltnamena">name</code><span data-og-id="slot-name-kind" data-og-internal-id="tutcmpsltkindna">氏名</span></div>
+          <div data-og-id="slot-role-row" data-og-internal-id="tutcmpsltrowrol"><code data-og-id="slot-role-name" data-og-internal-id="tutcmpsltnamero">role</code><span data-og-id="slot-role-kind" data-og-internal-id="tutcmpsltkindro">役割</span></div>
+          <div data-og-id="slot-bio-row" data-og-internal-id="tutcmpsltrowbio"><code data-og-id="slot-bio-name" data-og-internal-id="tutcmpsltnamebi">bio</code><span data-og-id="slot-bio-kind" data-og-internal-id="tutcmpsltkindbi">紹介文</span></div>
+          <div data-og-id="slot-action-row" data-og-internal-id="tutcmpsltrowact"><code data-og-id="slot-action-name" data-og-internal-id="tutcmpsltnameac">action</code><span data-og-id="slot-action-kind" data-og-internal-id="tutcmpsltkindac">次の操作</span></div>
+          <p data-og-id="inspector-task" data-og-internal-id="tutcmpsltintask">マスターの「間隔」を 20px から 32px に変更し、Pages の 07 に戻ります。3 枚とも間隔が変わり、名前がそれぞれ違うままなら成功です。</p>
+        </aside>
+      </section>
+      <p class="note"><code>::slotted([slot="name"])</code> はページから渡した氏名にだけ適用されます。既定の氏名はマスターで調整します。<br>ページでは、カードのスロットに同じ種類のカードを入れられます。マスターの定義に自分自身を入れると循環参照になります。</p>
 
-      <MasterWorkbench data-og-id="master-workbench" data-og-internal-id="tutcmpsltwork">
-        <tutorial-profile-card data-og-id="tutorial-profile-card-master" data-og-component="tutorial-profile-card" part="root" data-og-internal-id="tutcmpprofmst"><template>
-    <link rel="stylesheet" href="./tutorial-components-slots.css">
-          <ProfileTop data-og-id="profile-top" part="header" data-og-internal-id="tutcmpproftop">
-            <slot name="avatar"><ProfileAvatar data-og-id="profile-avatar" part="avatar" data-og-internal-id="tutcmpprofava"><AvatarInitial data-og-id="profile-avatar-initial" data-og-internal-id="tutcmpprofinit">OG</AvatarInitial></ProfileAvatar></slot>
-            <ProfileIdentity data-og-id="profile-identity" part="identity" data-og-internal-id="tutcmpprofident">
-              <slot name="name"><ProfileName data-og-id="profile-name" part="name" data-og-internal-id="tutcmpprofname">Open Graphite</ProfileName></slot>
-              <slot name="role"><ProfileRole data-og-id="profile-role" part="role" data-og-internal-id="tutcmpprofrole">Source-first design tool</ProfileRole></slot>
-            </ProfileIdentity>
-          </ProfileTop>
-          <slot name="bio"><ProfileBio data-og-id="profile-bio" part="body" data-og-internal-id="tutcmpprofbio">HTML と companion CSS を正本として、Canvas から直接編集します。</ProfileBio></slot>
-          <ProfileAction data-og-id="profile-action" part="action" data-og-internal-id="tutcmpprofaction"><slot name="action">View profile</slot></ProfileAction>
-
-  </template></tutorial-profile-card>
-
-        <SlotInspector data-og-id="slot-inspector" data-og-internal-id="tutcmpsltinspect">
-          <InspectorTitle data-og-id="inspector-title" data-og-internal-id="tutcmpsltinsttl">SLOT MAP</InspectorTitle>
-          <SlotRow data-og-id="slot-avatar-row" data-og-internal-id="tutcmpsltrowava"><SlotName data-og-id="slot-avatar-name" data-og-internal-id="tutcmpsltnameav">avatar</SlotName><SlotKind data-og-id="slot-avatar-kind" data-og-internal-id="tutcmpsltkindav">frame</SlotKind></SlotRow>
-          <SlotRow data-og-id="slot-name-row" data-og-internal-id="tutcmpsltrownam"><SlotName data-og-id="slot-name-name" data-og-internal-id="tutcmpsltnamena">name</SlotName><SlotKind data-og-id="slot-name-kind" data-og-internal-id="tutcmpsltkindna">text</SlotKind></SlotRow>
-          <SlotRow data-og-id="slot-role-row" data-og-internal-id="tutcmpsltrowrol"><SlotName data-og-id="slot-role-name" data-og-internal-id="tutcmpsltnamero">role</SlotName><SlotKind data-og-id="slot-role-kind" data-og-internal-id="tutcmpsltkindro">text</SlotKind></SlotRow>
-          <SlotRow data-og-id="slot-bio-row" data-og-internal-id="tutcmpsltrowbio"><SlotName data-og-id="slot-bio-name" data-og-internal-id="tutcmpsltnamebi">bio</SlotName><SlotKind data-og-id="slot-bio-kind" data-og-internal-id="tutcmpsltkindbi">text</SlotKind></SlotRow>
-          <SlotRow data-og-id="slot-action-row" data-og-internal-id="tutcmpsltrowact"><SlotName data-og-id="slot-action-name" data-og-internal-id="tutcmpsltnameac">action</SlotName><SlotKind data-og-id="slot-action-kind" data-og-internal-id="tutcmpsltkindac">button</SlotKind></SlotRow>
-          <InspectorTask data-og-id="inspector-task" data-og-internal-id="tutcmpsltintask">TRY：Master の Gap を変更し、Page instances の同期を確認</InspectorTask>
-        </SlotInspector>
-      </MasterWorkbench>
-    </ComponentTutorial>
+      <nav class="pager" aria-label="教材の移動">
+        <a class="previous" href="tutorial-components-basics.html">01<span>部品のマスターを作る</span></a>
+        <a class="contents" href="#top">先頭へ戻る</a>
+        <a class="next" href="tutorial-components-states.html">03<span>同じ部品の状態を並べる</span></a>
+      </nav>
+    </main>
   </body>
 </html>

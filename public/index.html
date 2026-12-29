@@ -3,108 +3,104 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>OpenGraphite</title>
-    <link rel="icon" href="data:,">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="./assets/fonts/google-fonts.css">
+    <meta name="description" content="手元の HTML と CSS をキャンバスで編集。macOS と Windows x64 のデスクトップアプリ、ogkiln CLI、MCP で同じプロジェクトを扱えます。">
+    <title data-og-text-source="binding" data-i18n-key="home.title">OpenGraphite | HTML と CSS のデザインエディタ</title>
+    <link rel="icon" href="./assets/OpenGraphite.png">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
+    <link rel="stylesheet" href="./assets/site.css">
     <link rel="stylesheet" href="./index.css">
-    <link rel="stylesheet" href="./_components/design-system.css">
+    <link rel="stylesheet" href="./assets/scrollbars.css">
+    <script src="./site.js" defer></script>
     <script src="./OpenGraphite.runtime.js" defer></script>
     <script src="./_components/site-header.js" defer></script>
     <script src="./i18n.js" defer></script>
+    <script src="./assets/scrollbars.js" defer></script>
   </head>
-  <body>
+  <body id="top">
     <link rel="opengraphite-components" href="./_components/design-system-components.html">
-  <og-instance data-og-id="site-header" data-og-component="site-header" data-og-internal-id="046947a13c0e">
-      <a slot="nav" href="./index.html" aria-current="page" data-og-id="nav-home" data-og-internal-id="121eafb2db25">
-  <NavLabel data-og-id="nav-home-label" data-og-text-source="binding" data-i18n-key="home.nav.home" data-og-internal-id="384k4qbc2s8qa" data-og-text-variant-eng="Home">ホーム</NavLabel>
-</a>
-      <a slot="nav" href="./downloads.html" data-og-id="nav-downloads" data-og-internal-id="de0b4736948f">
-  <NavLabel data-og-id="nav-downloads-label" data-og-text-source="binding" data-i18n-key="home.nav.downloads" data-og-internal-id="3sha6ewtgoaqp" data-og-text-variant-eng="Downloads">ダウンロード</NavLabel>
-</a>
-      <a slot="nav" href="./docs.html" data-og-id="nav-docs" data-og-internal-id="d18d27ada2f2">
-  <NavLabel data-og-id="nav-docs-label" data-og-text-source="binding" data-i18n-key="home.nav.docs" data-og-internal-id="2pwpqhqsdp0th" data-og-text-variant-eng="Docs">ドキュメント</NavLabel>
-</a>
-      <a slot="nav" class="site-header-switcher" href="./_components/design-system.html" data-og-id="nav-design-system" data-og-internal-id="homenavdesignsystem">
-  <NavLabel data-og-id="nav-design-system-label" data-og-text-source="binding" data-i18n-key="site.nav.designSystem" data-og-internal-id="homenavdesignsystemlabel" data-og-text-variant-eng="Design System">デザインシステム</NavLabel>
-</a>
-  </og-instance>
+    <a class="skip" href="#main" data-og-text-source="binding" data-i18n-key="site.skip">本文へ移動</a>
+    <og-instance data-og-component="site-header" data-og-id="site-header" data-og-internal-id="046947a13c0e">
+      <a slot="brand" href="./index.html" data-og-id="brand-link" data-og-internal-id="homebrandlink01">OpenGraphite</a>
+      <a slot="nav" href="./index.html" aria-current="page" data-og-id="nav-home" data-og-internal-id="121eafb2db25"><span data-og-id="nav-home-label" data-og-internal-id="384k4qbc2s8qa" data-og-text-source="binding" data-i18n-key="site.nav.home">ホーム</span></a>
+      <a slot="nav" href="./downloads.html" data-og-id="nav-downloads" data-og-internal-id="de0b4736948f"><span data-og-id="nav-downloads-label" data-og-internal-id="3sha6ewtgoaqp" data-og-text-source="binding" data-i18n-key="site.nav.downloads">導入方法</span></a>
+      <a slot="nav" href="./docs.html" data-og-id="nav-docs" data-og-internal-id="d18d27ada2f2"><span data-og-id="nav-docs-label" data-og-internal-id="2pwpqhqsdp0th" data-og-text-source="binding" data-i18n-key="site.nav.docs">ドキュメント</span></a>
+      <a slot="nav" href="?lang=eng" class="site-header-switcher" lang="en" hreflang="en" data-og-id="nav-language" data-og-internal-id="homenavlanguage01" data-og-text-source="binding" data-i18n-key="site.language">English</a>
+    </og-instance>
 
-<OpenGraphitePage data-og-id="page" data-og-internal-id="72222bd6f11e">
-  <HomeViewportFrame data-og-id="home-viewport-frame" data-og-internal-id="8ac1b0d2e3f4">
-  <HomeHero data-og-id="hero" data-og-internal-id="36y1umzz0tjrm">
-  <HeroCopy data-og-id="hero-copy" data-og-internal-id="1rl4q0jsthuim">
-    <EyebrowText data-og-id="hero-eyebrow" data-og-text-source="binding" data-i18n-key="home.hero.eyebrow" data-og-internal-id="2st1cewy459qq" data-og-text-variant-eng="Design where work stays">つくる場所をひとつにするデザインエディタ</EyebrowText>
-    <MainTitle data-og-id="hero-title" data-og-text-source="binding" data-i18n-key="home.hero.title" data-og-internal-id="3pc003p3h4hxt" data-og-text-variant-eng="OpenGraphite">OpenGraphite</MainTitle>
-    <LeadText data-og-id="hero-lead" data-og-text-source="binding" data-i18n-key="home.hero.lead" data-og-internal-id="1qvxljzispi7h" data-og-text-variant-eng="OpenGraphite keeps the place you shape an interface close to the place it continues to live. It reduces throwaway copies and keeps product decisions in one flow.">OpenGraphite は、見た目を整える場所と、あとに残る形を切り離さないためのデザインエディタです。迷子になる別版を増やさず、プロダクトの判断をひとつの流れに保ちます。</LeadText>
-    <ScopeLine data-og-id="hero-scope" data-og-text-source="binding" data-i18n-key="home.hero.scope" data-og-internal-id="9q7gqjdp21lx" data-og-text-variant-eng="See it -> refine it -> keep it in place">見る -> 直す -> そのまま残す</ScopeLine>
-    <ActionRow data-og-id="hero-actions" data-og-internal-id="3sxai5vs8yyy3">
-      <a href="./downloads.html" data-og-id="hero-downloads" data-og-internal-id="4gl1ddnnfvj1">
-        <ButtonLabel data-og-id="hero-downloads-label" data-og-text-source="binding" data-i18n-key="home.hero.downloads" data-og-internal-id="1o4ktsfap837m" data-og-text-variant-eng="Install locally">ローカルに導入する</ButtonLabel>
-      </a>
-      <a href="./docs.html" data-og-id="hero-docs" data-og-internal-id="34vfise6qu6ba">
-        <ButtonLabel data-og-id="hero-docs-label" data-og-text-source="binding" data-i18n-key="home.hero.docs" data-og-internal-id="2j6yk3l0itnk4" data-og-text-variant-eng="Read the docs">ドキュメントを読む</ButtonLabel>
-      </a>
-    </ActionRow>
-    <HeroSignalRail data-og-id="hero-signal-rail" data-og-internal-id="herosignalrail1">
-      <SignalCell data-og-id="hero-flow-app" data-og-text-source="binding" data-i18n-key="home.preview.app" data-og-internal-id="c6hbprc331bv" data-og-text-variant-eng="Design what is visible">見えているものに向き合う</SignalCell>
-      <SignalCell data-og-id="hero-flow-cli" data-og-text-source="binding" data-i18n-key="home.preview.cli" data-og-internal-id="3lm3ijsw0am8l" data-og-text-variant-eng="Keep intent in one place">意図をひとつに保つ</SignalCell>
-      <SignalCell data-og-id="hero-flow-mcp" data-og-text-source="binding" data-i18n-key="home.preview.mcp" data-og-internal-id="1h6snh46mubx8" data-og-text-variant-eng="Move without extra copies">別版を増やさない</SignalCell>
-    </HeroSignalRail>
-  </HeroCopy>
-  <HeroAppImage data-og-id="hero-app-image" data-og-internal-id="heroappimage1">
-    <img src="./assets/opengraphite-editor-workspace.png" alt="OpenGraphite editor workspace" class="og-style-index-001">
-  </HeroAppImage>
-</HomeHero>
+    <div class="web-page" data-og-id="page" data-og-internal-id="72222bd6f11e">
+      <main id="main" class="home" data-og-id="home-viewport-frame" data-og-internal-id="8ac1b0d2e3f4">
+        <section class="hero" data-og-id="hero" data-og-internal-id="36y1umzz0tjrm">
+          <div class="hero-copy" data-og-id="hero-copy" data-og-internal-id="1rl4q0jsthuim">
+            <p class="eyebrow" data-og-id="hero-eyebrow" data-og-internal-id="2st1cewy459qq">macOS　/　Windows x64</p>
+            <h1 data-og-id="hero-title" data-og-internal-id="3pc003p3h4hxt" data-og-text-source="binding" data-i18n-key="home.hero.title">HTML と CSS を、<wbr>キャンバスで編集。</h1>
+            <p class="lead" data-og-id="hero-lead" data-og-internal-id="1qvxljzispi7h" data-og-text-source="binding" data-i18n-key="home.hero.lead">OpenGraphite で、<wbr>ページを見ながら<wbr>文字や余白を調整。<wbr>変更は手元の HTML と CSS に<wbr>直接保存されます。</p>
+            <div class="actions" data-og-id="hero-actions" data-og-internal-id="3sxai5vs8yyy3">
+              <a class="button primary" href="./downloads.html" data-og-id="hero-downloads" data-og-internal-id="4gl1ddnnfvj1"><span data-og-id="hero-downloads-label" data-og-internal-id="1o4ktsfap837m" data-og-text-source="binding" data-i18n-key="home.hero.downloads">導入方法を見る</span><span aria-hidden="true">→</span></a>
+              <a class="button" href="./docs.html" data-og-id="hero-docs" data-og-internal-id="34vfise6qu6ba"><span data-og-id="hero-docs-label" data-og-internal-id="2j6yk3l0itnk4" data-og-text-source="binding" data-i18n-key="home.hero.docs">ドキュメントを読む</span></a>
+            </div>
+          </div>
+          <figure class="workspace" data-og-id="hero-app-image" data-og-internal-id="heroappimage1">
+            <a href="./assets/opengraphite-editor-workspace.png"><img src="./assets/opengraphite-editor-workspace.png" alt="OpenGraphite — Pages / Layers / Canvas / Inspector" width="1360" height="880" fetchpriority="high"></a>
+            <figcaption>
+              <span data-og-text-source="binding" data-i18n-key="home.figure">画像を選択し、右側のインスペクタで表示範囲を調整します。</span>
+              <a href="./assets/opengraphite-editor-workspace.png" data-og-text-source="binding" data-i18n-key="home.figure.link">画面を拡大 ↗</a>
+            </figcaption>
+          </figure>
+        </section>
 
-  <ComponentDemo data-og-id="component-demo" data-og-internal-id="5592a3b13c94">
-    <og-instance data-og-id="component-demo-heading" data-og-component="section-heading" data-og-internal-id="514d2ab22594">
-      <span slot="eyebrow" data-og-text-source="binding" data-i18n-key="home.component.eyebrow" data-og-text-variant-eng="One working surface">ひとつの作業面</span>
-      <span slot="title" data-og-text-source="binding" data-i18n-key="home.component.title" data-og-text-variant-eng="Do not give every tool a different truth.">道具ごとに別の正しさを持たせない。</span>
-    </og-instance>
-    <ComponentCardGrid data-og-id="component-card-grid" data-og-internal-id="b01aee52375f">
-      <og-instance data-og-id="component-runtime-card" data-og-component="feature-card" data-og-internal-id="d9778be9a854">
-        <span slot="eyebrow" data-og-text-source="binding" data-i18n-key="home.component.runtime.eyebrow" data-og-text-variant-eng="Work where it lands">残る場所でつくる</span>
-        <span slot="title" data-og-text-source="binding" data-i18n-key="home.component.runtime.title" data-og-text-variant-eng="Bring the canvas closer to the outcome.">見た目と成果物を近づける。</span>
-        <span slot="body" data-og-text-source="binding" data-i18n-key="home.component.runtime.body" data-og-text-variant-eng="Instead of polishing a disposable mock and rebuilding it later, OpenGraphite keeps design work close to the shape that continues forward.">試作の画面だけを美しくして、あとから作り直す時間を減らす。OpenGraphite は最初から次へ進む形に寄せて設計します。</span>
-      </og-instance>
-      <og-instance data-og-id="component-build-card" data-og-component="feature-card" data-og-internal-id="0da96bf67932">
-        <span slot="eyebrow" data-og-text-source="binding" data-i18n-key="home.component.build.eyebrow" data-og-text-variant-eng="Shared intent">意図を共有する</span>
-        <span slot="title" data-og-text-source="binding" data-i18n-key="home.component.build.title" data-og-text-variant-eng="People and tools read the same decisions.">人と道具が同じ判断を見られる。</span>
-        <span slot="body" data-og-text-source="binding" data-i18n-key="home.component.build.body" data-og-text-variant-eng="Spacing, order, and state remain attached to the page, so judgment made by a designer and judgment made with assistance meet in the same place.">余白、順序、状態の意味をその場に残すことで、手作業の判断も支援する道具の判断も同じ場所に集まります。</span>
-      </og-instance>
-    </ComponentCardGrid>
-  </ComponentDemo>
+        <section class="demo section" data-og-id="component-demo" data-og-internal-id="5592a3b13c94">
+          <div class="copy" data-og-id="component-demo-heading" data-og-internal-id="514d2ab22594">
+            <p class="eyebrow">01　/　LAYOUT</p>
+            <h2 data-og-text-source="binding" data-i18n-key="home.demo.title">間隔を変えると、<wbr>CSS も変わる。</h2>
+            <p data-og-text-source="binding" data-i18n-key="home.demo.text">数値を選ぶと、要素の間隔と CSS の指定が一緒に変わります。アプリでこのページの間隔を変更すると、同名の CSS ファイルに保存されます。</p>
+            <a class="text-link" href="./docs.html#edit" data-og-text-source="binding" data-i18n-key="home.demo.link">CLI で CSS を編集する →</a>
+          </div>
+          <fieldset class="experiment">
+            <legend data-og-text-source="binding" data-i18n-key="home.demo.gap">要素の間隔</legend>
+            <input id="gap8" type="radio" name="gap" value="8"><label for="gap8">8px</label>
+            <input id="gap16" type="radio" name="gap" value="16" checked><label for="gap16">16px</label>
+            <input id="gap32" type="radio" name="gap" value="32"><label for="gap32">32px</label>
+            <div class="objects" aria-hidden="true"><span>01</span><span>02</span><span>03</span></div>
+            <code tabindex="0">.objects { gap: <strong class="small">8px</strong><strong class="medium">16px</strong><strong class="large">32px</strong>; display: flex; }</code>
+          </fieldset>
+        </section>
 
-  <PrincipleList data-og-id="principle-list" data-og-internal-id="d3386fbce50b">
-    <og-instance data-og-id="principles-heading" data-og-component="section-heading" data-og-internal-id="9617db163b8c">
-      <span slot="eyebrow" data-og-text-source="binding" data-i18n-key="home.principles.eyebrow" data-og-text-variant-eng="Design principle">設計思想</span>
-      <span slot="title" data-og-text-source="binding" data-i18n-key="home.principles.title" data-og-text-variant-eng="OpenGraphite keeps product work from splitting into another truth.">OpenGraphite は、正しさをもうひとつ増やさない。</span>
-    </og-instance>
-    <og-instance data-og-id="principle-source" data-og-component="principle-item" data-og-internal-id="446ac1ed3a3b">
-      <span slot="number" data-og-text-source="binding" data-i18n-key="home.principles.source.number" data-og-text-variant-eng="01 / ONE PLACE">01 / ひとつの場所</span>
-      <span slot="title" data-og-text-source="binding" data-i18n-key="home.principles.source.title" data-og-text-variant-eng="Design where the work will remain">作る場所と残る場所を分けない</span>
-      <span slot="body" data-og-text-source="binding" data-i18n-key="home.principles.source.body" data-og-text-variant-eng="The result of shaping the interface remains available for the next step. OpenGraphite avoids disposable copies and keeps work in one flow.">見た目を整えた結果が、そのまま次の作業に残る。確認用の写しを増やさず、ひとつの流れで考えます。</span>
-    </og-instance>
-    <og-instance data-og-id="principle-agent" data-og-component="principle-item" data-og-internal-id="4299ffe75ca9">
-      <span slot="number" data-og-text-source="binding" data-i18n-key="home.principles.agent.number" data-og-text-variant-eng="02 / VISIBLE">02 / 見える範囲</span>
-      <span slot="title" data-og-text-source="binding" data-i18n-key="home.principles.agent.title" data-og-text-variant-eng="Stay accountable to what is visible">見えている範囲に責任を持つ</span>
-      <span slot="body" data-og-text-source="binding" data-i18n-key="home.principles.agent.body" data-og-text-variant-eng="When work spreads beyond what can be seen, decisions become vague. OpenGraphite values changes that can be checked from the current view.">編集の対象が画面の外へ広がりすぎると、判断は曖昧になります。OpenGraphite は、いま見ているものから確かめられる変更を大切にします。</span>
-    </og-instance>
-    <og-instance data-og-id="principle-runtime" data-og-component="principle-item" data-og-internal-id="37e927f5553b">
-      <span slot="number" data-og-text-source="binding" data-i18n-key="home.principles.runtime.number" data-og-text-variant-eng="03 / TRACE">03 / 追える判断</span>
-      <span slot="title" data-og-text-source="binding" data-i18n-key="home.principles.runtime.title" data-og-text-variant-eng="Leave decisions where they can be read">人の判断を後から追える</span>
-      <span slot="body" data-og-text-source="binding" data-i18n-key="home.principles.runtime.body" data-og-text-variant-eng="A change should leave its intent close enough to be read later. OpenGraphite keeps the reason and the visible result from drifting apart.">誰が見ても意図を読み返せる形で残す。手を加えた理由と見た目の関係を、作業の中で迷子にしません。</span>
-    </og-instance>
-    <WorkflowRail data-og-id="workflow-rail" data-og-internal-id="3tdqz10hz3xf9">
-      <WorkflowCell data-og-id="workflow-open" data-og-text-source="binding" data-i18n-key="home.workflow.open" data-og-internal-id="3kt6lw6bszr4p" data-og-text-variant-eng="Look">見る</WorkflowCell>
-      <WorkflowCell data-og-id="workflow-edit" data-og-text-source="binding" data-i18n-key="home.workflow.edit" data-og-internal-id="1koz1kry5rdoe" data-og-text-variant-eng="Refine">直す</WorkflowCell>
-      <WorkflowCell data-og-id="workflow-sync" data-og-text-source="binding" data-i18n-key="home.workflow.sync" data-og-internal-id="9zezl6gmyt4f" data-og-text-variant-eng="Review.">確かめる。</WorkflowCell>
-      <WorkflowCell data-og-id="workflow-render" data-og-text-source="binding" data-i18n-key="home.workflow.render" data-og-internal-id="2q1sneyat7j3i" data-og-text-variant-eng="Keep">残す</WorkflowCell>
-    </WorkflowRail>
-  </PrincipleList>
-</HomeViewportFrame>
-</OpenGraphitePage>
+        <section class="section tools" data-og-id="principle-list" data-og-internal-id="d3386fbce50b">
+          <div class="copy" data-og-id="principles-heading" data-og-internal-id="9617db163b8c">
+            <p class="eyebrow">02　/　WORKFLOW</p>
+            <h2 data-og-text-source="binding" data-i18n-key="home.tools.title">同じプロジェクトを、<wbr>アプリと CLI から。</h2>
+          </div>
+          <div class="features" data-og-id="component-card-grid" data-og-internal-id="b01aee52375f">
+            <og-instance data-og-id="component-runtime-card" data-og-internal-id="d9778be9a854" data-og-component="feature-card">
+              <span slot="eyebrow">APP</span>
+              <h3 slot="title" data-og-text-source="binding" data-i18n-key="home.component.runtime.title">部品を一度に更新</h3>
+              <p slot="body" data-og-text-source="binding" data-i18n-key="home.component.runtime.body">共通のヘッダーを編集すると、使っているページにも反映されます。ページごとのリンクや文言はスロットで差し替えられます。</p>
+            </og-instance>
+            <og-instance data-og-id="component-build-card" data-og-internal-id="0da96bf67932" data-og-component="feature-card">
+              <span slot="eyebrow">CLI + MCP</span>
+              <h3 slot="title" data-og-text-source="binding" data-i18n-key="home.component.build.title">編集結果を幅ごとに確認</h3>
+              <p slot="body" data-og-text-source="binding" data-i18n-key="home.component.build.body">ogkiln で要素を調べ、幅を指定して撮影できます。MCP を通してエージェントからも同じ操作を実行できます。</p>
+            </og-instance>
+          </div>
+          <div class="actions">
+            <a class="text-link" href="./docs.html#inspect" data-og-text-source="binding" data-i18n-key="home.tools.cli">CLI の使い方 →</a>
+            <a class="text-link" href="./docs.html#components" data-og-text-source="binding" data-i18n-key="home.tools.components">部品の仕組み →</a>
+          </div>
+        </section>
+        <section class="section begin">
+          <div class="copy">
+            <p class="eyebrow">03　/　GET STARTED</p>
+            <h2 data-og-text-source="binding" data-i18n-key="home.start.title">まずは、文字をひとつ変えてみる。</h2>
+            <p data-og-text-source="binding" data-i18n-key="home.start.text">「新規プロジェクト」を選び、空のフォルダに保存すると、最初のページができます。手元の HTML を登録して編集することもできます。</p>
+          </div>
+          <a class="button primary" href="./docs.html#start" data-og-text-source="binding" data-i18n-key="home.start.link">プロジェクトの作成方法 →</a>
+        </section>
+      </main>
+      <footer class="site-footer">
+        <span>OpenGraphite</span>
+        <a href="https://github.com/Masashi-desu/OpenGraphite">GitHub ↗</a>
+        <a href="#top" data-og-text-source="binding" data-i18n-key="site.top">先頭へ戻る ↑</a>
+      </footer>
+    </div>
   </body>
 </html>

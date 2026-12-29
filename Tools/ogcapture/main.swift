@@ -66,20 +66,61 @@ private final class Capture: NSObject, WKNavigationDelegate {
         return CGSize(width: ceil(width), height: ceil(height))
     }
 
+    /// 論理名（日本語）: 表示領域を保った文書全体の描画
+    /// 処理概要: 計測時の画面幅と高さで WebKit に文書を描かせ、長い文書の分割ページも上端から順に合成します。
+    /// - Parameters:
+    ///   - browser: 計測済みのビュー。
+    ///   - size: スクロール範囲を含む文書の寸法。
+    ///   - context: 等倍の出力先。
+    private func drawDocument(_ browser: WKWebView, size: CGSize, into context: CGContext) async throws {
+        // ビューを文書の寸法に広げると、メディアクエリや vh によって切り抜き位置が変わる。
+        let configuration = WKPDFConfiguration()
+        configuration.rect = CGRect(origin: .zero, size: size)
+        let data = try await browser.pdf(configuration: configuration)
+        guard let provider = CGDataProvider(data: data as CFData),
+              let document = CGPDFDocument(provider), document.numberOfPages > 0 else {
+            throw error("文書全体の描画を取得できません。")
+        }
+        var top = size.height
+        for index in 1...document.numberOfPages {
+            guard let page = document.page(at: index) else {
+                throw error("文書の分割ページを取得できません。")
+            }
+            let box = page.getBoxRect(.mediaBox)
+            top -= box.height
+            guard box.width == size.width, box.height > 0, top >= 0 else {
+                throw error("文書全体の描画寸法が計測結果と一致しません。")
+            }
+            context.saveGState()
+            context.translateBy(x: -box.minX, y: top - box.minY)
+            context.clip(to: box)
+            context.drawPDFPage(page)
+            context.restoreGState()
+        }
+        guard top == 0 else { throw error("文書の末尾を取得できません。") }
+    }
+
     /// 論理名（日本語）: 等倍 PNG の生成
     /// 処理概要: Retina の有無にかかわらず 1 CSS px ごとに 1 画素の PNG に統一します。
     /// - Parameters:
-    ///   - image: WebKit のスナップショット。
-    ///   - size: 出力寸法。
+    ///   - browser: 計測済みのビュー。
+    ///   - size: 出力寸法。表示領域を超える場合は文書全体を取得します。
     /// - Returns: 等倍 PNG のバイト列。
-    private func png(_ image: NSImage, size: CGSize) throws -> Data {
-        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height),
+    private func png(_ browser: WKWebView, size: CGSize) async throws -> Data {
+        guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height),
                                       bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
             throw error("出力画像を確保できません。")
         }
-        context.draw(cg, in: CGRect(origin: .zero, size: size))
+        if size == browser.bounds.size {
+            let image = try await browser.takeSnapshot(configuration: nil)
+            guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                throw error("表示領域の画像を取得できません。")
+            }
+            context.draw(cg, in: CGRect(origin: .zero, size: size))
+        } else {
+            try await drawDocument(browser, size: size, into: context)
+        }
         guard let bitmap = context.makeImage(),
               let data = NSBitmapImageRep(cgImage: bitmap).representation(using: .png, properties: [:]) else {
             throw error("PNG の変換に失敗しました。")
@@ -127,16 +168,10 @@ private final class Capture: NSObject, WKNavigationDelegate {
             throw error("文書の寸法を取得できません。")
         }
         let bounds = request["fullPage"] as? Bool == true ? try size(document) : viewport
-        if bounds != viewport {
-            browser.setFrameSize(bounds)
-            try await Task.sleep(for: .milliseconds(80))
-        }
-        let snapshot = WKSnapshotConfiguration()
-        snapshot.rect = CGRect(origin: .zero, size: bounds)
-        let image = try await browser.takeSnapshot(configuration: snapshot)
+        let image = try await png(browser, size: bounds)
         let version = Bundle(for: WKWebView.self).object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "WKWebView"
         return [
-            "image": try png(image, size: bounds).base64EncodedString(),
+            "image": image.base64EncodedString(),
             "measurement": measurement,
             "actual": ["engine": "system", "name": "WKWebView", "version": version]
         ]

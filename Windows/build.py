@@ -210,6 +210,7 @@ def test_package(output, tools):
     check_pe(tools / 'og-host-tests.exe', False, True)
     files = {name: ROOT / name for name in (
         'OpenGraphite.contract.json', 'LICENSE', 'Scripts/build_client.py',
+        'package.json', 'Scripts/pages.mjs',
         'Scripts/verify_workspace.py', 'Scripts/verify_previews.py',
         'MCP/OpenGraphite/server.mjs', 'MCP/OpenGraphite/server.test.mjs',
         'Windows/verify_package.py', 'Windows/verify.py', 'Windows/README.md'

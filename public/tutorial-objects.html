@@ -3,139 +3,145 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tutorial 01 — HTML semantics・Adopt・Source contract</title>
-    <link rel="icon" href="data:,">
+    <title>01　要素を選んで編集する | OpenGraphite Pages</title>
+    <link rel="icon" href="./assets/OpenGraphite.png">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
+    <link rel="stylesheet" href="./assets/lesson-layout.css">
     <link rel="stylesheet" href="./tutorial-objects.css">
+    <link rel="stylesheet" href="./assets/scrollbars.css">
+    <script src="./assets/scrollbars.js" defer></script>
   </head>
   <body>
-    <TutorialObjects data-og-id="tutorial-objects" data-og-internal-id="tutobjroot01">
-      <TutorialHeader data-og-id="tutorial-header" data-og-internal-id="tutobjheader01">
-        <HeaderCopy data-og-id="header-copy" data-og-internal-id="tutobjheadcopy">
-          <StepLabel data-og-id="step-label" data-og-internal-id="tutobjstep01">PAGES TUTORIAL · 01</StepLabel>
-          <TutorialTitle data-og-id="tutorial-title" data-og-internal-id="tutobjtitle01">HTML semantics・Adopt・Source contract</TutorialTitle>
-          <TutorialLead data-og-id="tutorial-lead" data-og-internal-id="tutobjlead001">OpenGraphite は標準 tag、ARIA、DOM content、media 実体、computed CSS から操作ごとの capability を判定します。注釈のない標準 HTML もそのまま扱い、必要な node だけに stable identity を明示的に追加します。</TutorialLead>
-        </HeaderCopy>
-        <GoalCard data-og-id="goal-card" data-og-internal-id="tutobjgoal001">
-          <GoalLabel data-og-id="goal-label" data-og-internal-id="tutobjgoallbl">このセクションのゴール</GoalLabel>
-          <GoalText data-og-id="goal-text" data-og-internal-id="tutobjgoaltxt">標準 source、capability、明示 Adopt の役割を理解する</GoalText>
-          <p class="preview-tip" data-og-id="preview-tip" data-og-internal-id="tutobjpreview">画面の近くから順にページを読み込みます。遠くのページは左の一覧から選択できます。Flow では全ページのリンクを確認できます。</p>
-        </GoalCard>
-      </TutorialHeader>
-
-      <LessonGrid data-og-id="lesson-grid" data-og-internal-id="tutobjgrid001">
-        <ObjectCard data-og-id="frame-object-card" data-og-internal-id="tutobjcardfrm">
-          <ObjectNumber class="capability-label" data-og-id="frame-object-number" data-og-internal-id="tutobjnumfrm">01 · CUSTOM CONTAINER</ObjectNumber>
-          <FrameDemo data-og-id="frame-demo" data-og-internal-id="tutobjframedemo">
-            <FrameDemoLabel data-og-id="frame-demo-label" data-og-internal-id="tutobjfrmlabel">children + computed flex が操作根拠</FrameDemoLabel>
-            <FrameDemoChild data-og-id="frame-demo-child" data-og-internal-id="tutobjfrmchild"></FrameDemoChild>
-          </FrameDemo>
-          <ObjectHint data-og-id="frame-object-hint" data-og-internal-id="tutobjhintfrm">frame-demo を右クリックして複製。幅を変え、元の幅と比べます。</ObjectHint>
-        </ObjectCard>
-
-        <ObjectCard data-og-id="text-object-card" data-og-internal-id="tutobjcardtxt">
-          <ObjectNumber class="capability-label" data-og-id="text-object-number" data-og-internal-id="tutobjnumtext">02 · DIRECT TEXT</ObjectNumber>
-          <TextDemo data-og-id="text-demo" data-og-internal-id="tutobjtextdemo">システム表示でダブルクリックして直接編集できます。</TextDemo>
-          <TextMeta data-og-id="text-meta" data-og-internal-id="tutobjtextmeta">DOM TEXT · FONT · LINE HEIGHT</TextMeta>
-          <ObjectHint data-og-id="text-object-hint" data-og-internal-id="tutobjhinttxt">edit-text · custom elementにも同じ判定</ObjectHint>
-        </ObjectCard>
-
-        <ObjectCard data-og-id="button-object-card" data-og-internal-id="tutobjcardbtn">
-          <ObjectNumber class="capability-label" data-og-id="button-object-number" data-og-internal-id="tutobjnumbtn0">03 · NATIVE BUTTON</ObjectNumber>
-          <button data-og-id="button-demo" type="button" data-og-internal-id="tutobjbtndemo">Native button</button>
-          <ButtonCaption data-og-id="button-caption" data-og-internal-id="tutobjbtncaption">標準 button tag が control 操作の根拠です。direct text は同時に文字編集の根拠になります。</ButtonCaption>
-          <ObjectHint data-og-id="button-object-hint" data-og-internal-id="tutobjhintbtn">edit-control · edit-text · no type annotation</ObjectHint>
-        </ObjectCard>
-      </LessonGrid>
-
-      <AdoptionPanel data-og-id="adoption-panel" data-og-internal-id="tutobjadopt001">
-        <AdoptionHeader data-og-id="adoption-header" data-og-internal-id="tutobjadopthead">
-          <AdoptionHeading data-og-id="adoption-heading" data-og-internal-id="tutobjadopttitl">PROGRESSIVE ADOPTION · 3つの状態が共存</AdoptionHeading>
-          <AdoptionHint data-og-id="adoption-hint" data-og-internal-id="tutobjadopthint">Inspect は読み取り専用。Adopt は dry-run の差分を確認してから適用。</AdoptionHint>
-        </AdoptionHeader>
-        <div class="adoption-grid">
-          <article id="plain-standard-card" class="adoption-card adoption-card--plain">
-            <span class="adoption-status">NO ANNOTATION · SESSION REF</span>
-            <h2>標準 HTML のまま</h2>
-            <p>既存の標準 <code>id</code> と安全な selector を優先して inspection します。ページを開く、または無編集で保存しても optional annotation は増えず、source は書き換わりません。</p>
-          </article>
-          <article id="partial-standard-card" class="adoption-card adoption-card--partial" data-og-id="partial-standard-card">
-            <span class="adoption-status">PARTIAL ANNOTATION · SESSION REF</span>
-            <h2>必要な情報だけ存在</h2>
-            <p><code>data-og-id</code> だけがある状態も有効です。不足している annotation は validation error ではなく、参照の安定性として区別されます。</p>
-          </article>
-          <AdoptedExample class="adoption-card adoption-card--complete" data-og-id="complete-adopted-card" data-og-internal-id="tutobjadoptfull">
-            <span class="adoption-status">COMPLETE ANNOTATION · STABLE REF</span>
-            <h2>明示 Adopt 済み</h2>
-            <p>安定した AI mutation が必要な node だけに optional ID を付与します。Adopt は dry-run、source diff、apply 後の stable reference を返します。</p>
-          </AdoptedExample>
+    <main id="top" class="lesson" data-og-id="tutorial-objects" data-og-internal-id="tutobjroot01">
+      <header class="intro" data-og-id="tutorial-header" data-og-internal-id="tutobjheader01">
+        <div class="masthead">
+          <a class="brand" href="./index.html">OpenGraphite</a>
+          <span class="index" data-og-id="step-label" data-og-internal-id="tutobjstep01">PAGES　01 / 12</span>
         </div>
-      </AdoptionPanel>
+        <h1 data-og-id="tutorial-title" data-og-internal-id="tutobjtitle01">要素を選んで編集する</h1>
+        <p class="lead" data-og-id="tutorial-lead" data-og-internal-id="tutobjlead001">文字をダブルクリックして書き換え、余白を調整してみましょう。最初の一歩は、ホームの「チュートリアル」から Pages の Tutorials を開くことです。</p>
+      </header>
 
-      <SourceContractPanel data-og-id="source-contract-panel" data-og-internal-id="tutobjmigration">
-        <SourceContractHeader data-og-id="source-contract-header" data-og-internal-id="tutobjmighead">
-          <SourceContractHeading data-og-id="source-contract-heading" data-og-internal-id="tutobjmigtitl">CURRENT SOURCE CONTRACT · STANDARD HTML / CSS</SourceContractHeading>
-          <SourceContractHint data-og-id="source-contract-hint" data-og-internal-id="tutobjmighint">HTML は構造と内容、CSS は描画、optional annotation は identity・参照・binding・policy・provenance だけを担当します。</SourceContractHint>
-        </SourceContractHeader>
-        <SourceContractFlow class="source-contract-grid" data-og-id="source-contract-flow" data-og-internal-id="tutobjmigflow">
-          <SourceContractStep data-og-id="source-contract-source" data-og-internal-id="tutobjmigdry">
-            <SourceContractStepIndex data-og-id="source-contract-source-index" data-og-internal-id="tutobjmigdryidx">01 · SOURCE</SourceContractStepIndex>
-            <SourceContractStepTitle data-og-id="source-contract-source-title" data-og-internal-id="tutobjmigdrytit">標準 HTML / CSS を正本にする</SourceContractStepTitle>
-            <SourceContractStepText data-og-id="source-contract-source-text" data-og-internal-id="tutobjmigdrytxt">semantic tag と DOM content が構造を持ち、layout・color・type・media の値は標準 CSS property に保存します。OpenGraphite 専用の描画用IRは増やしません。</SourceContractStepText>
-          </SourceContractStep>
-          <SourceContractStep data-og-id="source-contract-identity" data-og-internal-id="tutobjmigapply">
-            <SourceContractStepIndex data-og-id="source-contract-identity-index" data-og-internal-id="tutobjmigappidx">02 · IDENTITY</SourceContractStepIndex>
-            <SourceContractStepTitle data-og-id="source-contract-identity-title" data-og-internal-id="tutobjmigapptit">必要な node だけ stable にする</SourceContractStepTitle>
-            <SourceContractStepText data-og-id="source-contract-identity-text" data-og-internal-id="tutobjmigapptxt">参照 ID をコピーし、キャンバスの余白を右クリックして貼り付けます。ID がない要素は、差分を確認してから安定 ID を追加します。</SourceContractStepText>
-          </SourceContractStep>
-          <SourceContractStep data-og-id="source-contract-verify" data-og-internal-id="tutobjmigstandard">
-            <SourceContractStepIndex data-og-id="source-contract-verify-index" data-og-internal-id="tutobjmigstdidx">03 · VERIFY</SourceContractStepIndex>
-            <SourceContractStepTitle data-og-id="source-contract-verify-title" data-og-internal-id="tutobjmigstdtit">CSS の参照先を確かめる</SourceContractStepTitle>
-            <SourceContractStepText data-og-id="source-contract-verify-text" data-og-internal-id="tutobjmigstdtxt">新規作成では登録済みの HTML と同名 CSS を保護し、参照できない CSS があれば保存を止めます。名前を変えると同名 CSS へのリンクも更新されます。配布前に <code>validate</code> で確認しましょう。</SourceContractStepText>
-          </SourceContractStep>
-        </SourceContractFlow>
-        <SourceContractCommand data-og-id="source-contract-command" data-og-internal-id="tutobjmigcmd">App · Canvas → Layers → Inspector
-CLI · ogkiln node query Project.ogp --page-id &lt;page&gt; --capability edit-text --json
-CLI · ogkiln validate Project.ogp --json · ogkiln build Project.ogp --output dist
-MCP · query_nodes → get_node → build_project
-&lt;base&gt; がある場合は、その位置を基準に CSS を編集します。あとから作成した CSS も反映されます。
-外部変更を読み込んでから編集し、Mac は ⌘Z、Windows は Ctrl+Z で外部保存後の状態に戻せます。
-.ogp を Web 資源と別の場所に置いても、同じ場所に作り直せば同期が再開します。</SourceContractCommand>
-      </SourceContractPanel>
+      <section class="trio" aria-label="編集の練習" data-og-id="lesson-grid" data-og-internal-id="tutobjgrid001">
+        <article class="panel" data-og-id="frame-object-card" data-og-internal-id="tutobjcardfrm">
+          <h2 data-og-id="frame-object-number" data-og-internal-id="tutobjnumfrm">01　枠を選ぶ</h2>
+          <div id="frame-demo" class="frame" data-og-id="frame-demo" data-og-internal-id="tutobjframedemo">
+            <span data-og-id="frame-demo-label" data-og-internal-id="tutobjfrmlabel">frame-demo</span>
+            <span class="box" data-og-id="frame-demo-child" data-og-internal-id="tutobjfrmchild"></span>
+          </div>
+          <p class="hint" data-og-id="frame-object-hint" data-og-internal-id="tutobjhintfrm">枠を右クリックして複製。片方の幅を変え、元の幅と比べます。</p>
+        </article>
+        <article class="panel" data-og-id="text-object-card" data-og-internal-id="tutobjcardtxt">
+          <h2 data-og-id="text-object-number" data-og-internal-id="tutobjnumtext">02　文字を変える</h2>
+          <p class="sample" data-og-id="text-demo" data-og-internal-id="tutobjtextdemo">こんにちは、世界。</p>
+          <span class="label" data-og-id="text-meta" data-og-internal-id="tutobjtextmeta">TEXT　/　24 PX</span>
+          <p class="hint" data-og-id="text-object-hint" data-og-internal-id="tutobjhinttxt">「システム」表示で上の文をダブルクリック。好きな言葉に変えて確定します。</p>
+        </article>
+        <article class="panel" data-og-id="button-object-card" data-og-internal-id="tutobjcardbtn">
+          <h2 data-og-id="button-object-number" data-og-internal-id="tutobjnumbtn0">03　余白を変える</h2>
+          <button type="button" data-og-id="button-demo" data-og-internal-id="tutobjbtndemo">試してみる</button>
+          <p class="label" data-og-id="button-caption" data-og-internal-id="tutobjbtncaption">BUTTON　/　16 PX</p>
+          <p class="hint" data-og-id="button-object-hint" data-og-internal-id="tutobjhintbtn">ボタンを選び、右の「内側の余白」を 24px に。文字の周りが広がります。</p>
+        </article>
+      </section>
 
-      <PracticePanel data-og-id="practice-panel" data-og-internal-id="tutobjpractice">
-        <PracticeIndex data-og-id="practice-index" data-og-internal-id="tutobjpracticei">TRY IT</PracticeIndex>
-        <PracticeSteps data-og-id="practice-steps" data-og-internal-id="tutobjprsteps">
-          <PracticeStep data-og-id="practice-step-1" data-og-internal-id="tutobjprstep1">1. capability と evidence を確認</PracticeStep>
-          <PracticeStep data-og-id="practice-step-2" data-og-internal-id="tutobjprstep2">2. stable ref が必要な node だけ Adopt</PracticeStep>
-          <PracticeStep data-og-id="practice-step-3" data-og-internal-id="tutobjprstep3">3. 参照先の CSS を保存して同期を確認</PracticeStep>
-          <PracticeStep data-og-id="practice-step-4" data-og-internal-id="tutobjprstep4">4. validate で警告を確認して build</PracticeStep>
-        </PracticeSteps>
-      </PracticePanel>
+      <aside class="task" data-og-id="goal-card" data-og-internal-id="tutobjgoal001">
+        <strong class="label" data-og-id="goal-label" data-og-internal-id="tutobjgoallbl">CHECK</strong>
+        <div>
+          <p data-og-id="goal-text" data-og-internal-id="tutobjgoaltxt">編集は自動保存されます。Mac は ⌘Z、Windows は Ctrl+Z で元に戻しましょう。</p>
+          <p class="note" data-og-id="preview-tip" data-og-internal-id="tutobjpreview">近くのページから読み込まれます。遠くのページは左の一覧から選択し、リンクのつながりは Flow で確認できます。</p>
+        </div>
+      </aside>
 
-      <PageManagement data-og-id="page-management" data-og-internal-id="tutobjpagemgmt">
-        <ManagementHeader data-og-id="management-header" data-og-internal-id="tutobjmgmthead">
-          <ManagementLabel data-og-id="management-label" data-og-internal-id="tutobjmgmtlabel">PAGE &amp; CHAPTER · 右クリック</ManagementLabel>
-          <ManagementHint data-og-id="management-hint" data-og-internal-id="tutobjmgmthint">HTML はリンクを経由せず、実ファイルを登録します。非表示にしてもファイルは残ります。</ManagementHint>
-        </ManagementHeader>
-        <ManagementActions data-og-id="management-actions" data-og-internal-id="tutobjmgmtacts">
-          <ManagementCard data-og-id="hide-page-card" data-og-internal-id="tutobjhidepage">
-            <ManagementType data-og-id="hide-page-type" data-og-internal-id="tutobjhideptype">PAGE · REVERSIBLE</ManagementType>
-            <ManagementTitle data-og-id="hide-page-title" data-og-internal-id="tutobjhideptitl">キャンバスから非表示</ManagementTitle>
-            <ManagementText data-og-id="hide-page-text" data-og-internal-id="tutobjhideptxt">SidebarとHTML/CSSは残ります。Pageを右クリックし「キャンバスに表示」で戻せます。</ManagementText>
-          </ManagementCard>
-          <ManagementCard data-og-id="delete-page-card" data-og-internal-id="tutobjdeletepg">
-            <ManagementType data-og-id="delete-page-type" data-og-internal-id="tutobjdelpgtype">PAGE · DESTRUCTIVE</ManagementType>
-            <ManagementTitle data-og-id="delete-page-title" data-og-internal-id="tutobjdelpgtitle">完全に削除</ManagementTitle>
-            <ManagementText data-og-id="delete-page-text" data-og-internal-id="tutobjdelpgtxt">ほかの配置で使っていない HTML と同名 CSS を削除します。同名 CSS がシンボリックリンクの場合は、改名も削除も中止します。</ManagementText>
-          </ManagementCard>
-          <ManagementCard data-og-id="hide-chapter-card" data-og-internal-id="tutobjhidechap">
-            <ManagementType data-og-id="hide-chapter-type" data-og-internal-id="tutobjhidectype">CHAPTER · PRESERVE</ManagementType>
-            <ManagementTitle data-og-id="hide-chapter-title" data-og-internal-id="tutobjhidectitle">一覧から非表示</ManagementTitle>
-            <ManagementText data-og-id="hide-chapter-text" data-og-internal-id="tutobjhidectxt">左上の章名を右クリックして「一覧から隠す」を選びます。ページや付箋は .ogp に残ります。</ManagementText>
-          </ManagementCard>
-        </ManagementActions>
-      </PageManagement>
-    </TutorialObjects>
+      <section data-og-id="source-contract-panel" data-og-internal-id="tutobjmigration">
+        <header data-og-id="source-contract-header" data-og-internal-id="tutobjmighead">
+          <h2 data-og-id="source-contract-heading" data-og-internal-id="tutobjmigtitl">どのファイルが変わる？</h2>
+          <p data-og-id="source-contract-hint" data-og-internal-id="tutobjmighint">アプリの「チュートリアル」は、次回も続きから試せる自分用のコピーを開きます。</p>
+        </header>
+        <div class="trio" data-og-id="source-contract-flow" data-og-internal-id="tutobjmigflow">
+          <article data-og-id="source-contract-source" data-og-internal-id="tutobjmigdry">
+            <span class="label" data-og-id="source-contract-source-index" data-og-internal-id="tutobjmigdryidx">01　/　HTML</span>
+            <h3 data-og-id="source-contract-source-title" data-og-internal-id="tutobjmigdrytit">文章と構造</h3>
+            <p data-og-id="source-contract-source-text" data-og-internal-id="tutobjmigdrytxt">このページの本文と要素の順序は tutorial-objects.html に保存されます。</p>
+          </article>
+          <article data-og-id="source-contract-verify" data-og-internal-id="tutobjmigstandard">
+            <span class="label" data-og-id="source-contract-verify-index" data-og-internal-id="tutobjmigstdidx">02　/　CSS</span>
+            <h3 data-og-id="source-contract-verify-title" data-og-internal-id="tutobjmigstdtit">余白や書体</h3>
+            <p data-og-id="source-contract-verify-text" data-og-internal-id="tutobjmigstdtxt">このボタンの余白は tutorial-objects.css にあります。外部で保存した後にアプリで編集し、取り消すと外部保存直後に戻ります。</p>
+          </article>
+          <article data-og-id="source-contract-identity" data-og-internal-id="tutobjmigapply">
+            <span class="label" data-og-id="source-contract-identity-index" data-og-internal-id="tutobjmigappidx">03　/　.OGP</span>
+            <h3 data-og-id="source-contract-identity-title" data-og-internal-id="tutobjmigapptit">配置と参照</h3>
+            <p data-og-id="source-contract-identity-text" data-og-internal-id="tutobjmigapptxt">要素の参照 ID をコピーし、キャンバスの余白を右クリックして貼り付けます。参照先を編集すると元の要素にも反映されます。</p>
+          </article>
+        </div>
+      </section>
+
+      <section data-og-id="adoption-panel" data-og-internal-id="tutobjadopt001">
+        <header data-og-id="adoption-header" data-og-internal-id="tutobjadopthead">
+          <h2 data-og-id="adoption-heading" data-og-internal-id="tutobjadopttitl">CLI から同じ要素を見つける</h2>
+          <p data-og-id="adoption-hint" data-og-internal-id="tutobjadopthint">一時参照を持つ見本を 2 つ探しましょう。--page-id と最新の reference があれば、内部 ID のない要素も確認・編集できます。</p>
+        </header>
+        <div class="trio">
+          <article id="plain-standard-card">
+            <span class="label">SESSION　/　01</span>
+            <h3>標準 HTML のまま</h3>
+            <p>この枠は通常の <code>id</code> で見つかります。検査で得た一時参照は、文書を変更したら取り直します。</p>
+          </article>
+          <article id="partial-standard-card" data-og-id="partial-standard-card">
+            <span class="label">SESSION　/　02</span>
+            <h3>表示名だけがある</h3>
+            <p><code>data-og-id</code> はレイヤーに表示する名前です。これだけでは永続的な参照にはなりません。</p>
+          </article>
+          <article data-og-id="complete-adopted-card" data-og-internal-id="tutobjadoptfull">
+            <span class="label">STABLE　/　03</span>
+            <h3>繰り返し参照できる</h3>
+            <p>一意の <code>data-og-internal-id</code> があると、次の編集でも同じ要素を指す <code>ogref</code> が使えます。</p>
+          </article>
+        </div>
+        <pre tabindex="0" data-og-id="source-contract-command" data-og-internal-id="tutobjmigcmd"><code>./Scripts/ogkiln node query SampleProject/OpenGraphiteSample.ogp \
+  --page-id tutorial-objects --tag article --text-contains SESSION --json |
+  jq '.nodes[] | {id, annotationStatus, referenceStability, reference}'</code></pre>
+        <div data-og-id="practice-panel" data-og-internal-id="tutobjpractice">
+          <a href="docs.html#node-query" data-og-id="practice-index" data-og-internal-id="tutobjpracticei">CLI で要素の ID を調べる →</a>
+          <ol data-og-id="practice-steps" data-og-internal-id="tutobjprsteps">
+            <li data-og-id="practice-step-1" data-og-internal-id="tutobjprstep1">jq を用意し、リポジトリ直下で実行します。最初の 2 件はどちらも session で、属性の状態は none と partial です。</li>
+            <li data-og-id="practice-step-2" data-og-internal-id="tutobjprstep2">SESSION を STABLE に変えて再実行。返った ogref:node: から始まる参照を node get の --id に渡すと、ページの指定を省略できます。</li>
+            <li data-og-id="practice-step-3" data-og-internal-id="tutobjprstep3">ID を追加するには node adopt --dry-run で差分を確認します。適用するときだけ --apply と提案の targetReference を渡します。</li>
+            <li data-og-id="practice-step-4" data-og-internal-id="tutobjprstep4">--dry-run は node adopt 専用です。本文の編集は一時コピーで練習しましょう。--id は 1 つ、入力は --value か --text-file の一方だけを指定します。</li>
+          </ol>
+        </div>
+      </section>
+
+      <section data-og-id="page-management" data-og-internal-id="tutobjpagemgmt">
+        <header data-og-id="management-header" data-og-internal-id="tutobjmgmthead">
+          <h2 data-og-id="management-label" data-og-internal-id="tutobjmgmtlabel">非表示と削除を区別する</h2>
+          <p data-og-id="management-hint" data-og-internal-id="tutobjmgmthint">一覧を整理するときは、右クリックで非表示を選ぶとファイルを残せます。</p>
+        </header>
+        <div class="trio" data-og-id="management-actions" data-og-internal-id="tutobjmgmtacts">
+          <article data-og-id="hide-page-card" data-og-internal-id="tutobjhidepage">
+            <span class="label" data-og-id="hide-page-type" data-og-internal-id="tutobjhideptype">PAGE</span>
+            <h3 data-og-id="hide-page-title" data-og-internal-id="tutobjhideptitl">キャンバスから非表示</h3>
+            <p data-og-id="hide-page-text" data-og-internal-id="tutobjhideptxt">左の一覧にページが残ります。「キャンバスに表示」で元の位置に戻せます。</p>
+          </article>
+          <article data-og-id="hide-chapter-card" data-og-internal-id="tutobjhidechap">
+            <span class="label" data-og-id="hide-chapter-type" data-og-internal-id="tutobjhidectype">CHAPTER</span>
+            <h3 data-og-id="hide-chapter-title" data-og-internal-id="tutobjhidectitle">一覧から隠す</h3>
+            <p data-og-id="hide-chapter-text" data-og-internal-id="tutobjhidectxt">章名を右クリックして「一覧から隠す」を選びます。ページや付箋は .ogp に残ります。</p>
+          </article>
+          <article data-og-id="delete-page-card" data-og-internal-id="tutobjdeletepg">
+            <span class="label" data-og-id="delete-page-type" data-og-internal-id="tutobjdelpgtype">DELETE</span>
+            <h3 data-og-id="delete-page-title" data-og-internal-id="tutobjdelpgtitle">完全に削除</h3>
+            <p data-og-id="delete-page-text" data-og-internal-id="tutobjdelpgtxt">ほかの配置で使っていない HTML と同名 CSS も消えます。同名 CSS がシンボリックリンクの場合は、改名や削除が止まります。</p>
+          </article>
+        </div>
+      </section>
+
+      <nav class="pager" aria-label="教材の移動">
+        <a class="previous" href="./docs.html#start">はじめに</a>
+        <a class="contents" href="#top">先頭へ戻る</a>
+        <a class="next" href="tutorial-auto-layout.html">02<span>Flex と Grid で並べる</span></a>
+      </nav>
+    </main>
   </body>
 </html>

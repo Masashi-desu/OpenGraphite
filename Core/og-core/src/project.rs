@@ -449,9 +449,42 @@ impl Project {
         }
         Ok(card)
     }
+    /// Resolve a stable node reference against its exact placement, even when
+    /// two cards share the same file. A conflicting explicit target must fail
+    /// before a renderer extracts the local node ID or an edit is staged.
     pub fn target(&self, args: &Args) -> Result<Card> {
-        let (id, component) = args.target()?;
-        self.card(id, component)
+        let Some(id) = args.get("id").filter(|id| id.starts_with("ogref:")) else {
+            let (id, component) = args.target()?;
+            return self.card(id, component);
+        };
+        let parts: Vec<_> = id.split(':').collect();
+        let [
+            "ogref",
+            kind @ ("node" | "component-node"),
+            group,
+            entry,
+            node,
+        ] = parts[..]
+        else {
+            return Err(Failure::usage("ノードの参照 ID が不正です。"));
+        };
+        if group.is_empty() || entry.is_empty() || node.is_empty() {
+            return Err(Failure::usage("ノードの参照 ID が不完全です。"));
+        }
+        let card = if args.get("page-id").is_some() || args.get("component-id").is_some() {
+            let (name, component) = args.target()?;
+            self.card(name, component)?
+        } else {
+            let component = kind == "component-node";
+            let segment = if component { "component" } else { "page" };
+            self.card(&format!("ogref:{segment}:{group}:{entry}"), component)?
+        };
+        if card.reference(self, Some(node)) != id {
+            return Err(Failure::usage(
+                "ノードの参照先と指定した配置が一致しません。",
+            ));
+        }
+        Ok(card)
     }
     fn original(&self, path: &Path) -> Result<Option<Arc<Vec<u8>>>> {
         if path == self.file {

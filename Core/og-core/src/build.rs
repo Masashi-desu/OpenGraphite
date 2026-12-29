@@ -1,28 +1,67 @@
 use super::*;
-use crate::{graph::document_diagnostics, html::Document, project::Card};
+use crate::{
+    graph::{document_diagnostics, placement_diagnostics},
+    html::Document,
+    project::Card,
+};
 impl Project {
     pub fn check_document(&self, card: Card) -> Result<Vec<Value>> {
+        self.document_checks(card, false)
+    }
+
+    fn document_checks(&self, card: Card, expand_pages: bool) -> Result<Vec<Value>> {
         let path = card.path(self)?;
         let html = self.source(&path)?;
         let doc = Document::parse(&html, &path);
-        let mut diagnostics = document_diagnostics(&doc, &path);
+        let mut diagnostics = document_diagnostics(&doc, &path, self, card);
         diagnostics.extend(css::Cascade::read(self, &path, &doc).diagnostics);
+        // Only pages are exported. A master canvas may preview its own definitions.
+        if expand_pages
+            && !card.component
+            && !failed(&diagnostics)
+            && doc
+                .elements
+                .iter()
+                .any(|e| component_link(e) || e.tag == "og-instance")
+            && let Err(e) = self.static_html(&html, &path, false)
+        {
+            report_expansion_error(&mut diagnostics, e, &path);
+        }
         Ok(diagnostics)
     }
+
     pub fn validate(&self) -> Result<Value> {
+        let diagnostics = self.source_diagnostics(true)?;
+        Ok(json!({"schemaVersion":SCHEMA,"valid":!failed(&diagnostics),"diagnostics":diagnostics}))
+    }
+
+    fn source_diagnostics(&self, expand_pages: bool) -> Result<Vec<Value>> {
         let mut diagnostics = array(&self.inspect()?["diagnostics"]).to_vec();
         let mut checked = HashSet::new();
         for card in self.cards() {
             let path = card.path(self)?;
-            if !checked.insert(path.clone()) {
+            if !checked.insert((card.component, path.clone())) {
                 continue;
             }
-            match self.check_document(card) {
+            match self.document_checks(card, expand_pages) {
                 Ok(d) => diagnostics.extend(d),
                 Err(e) => diagnostics.push(error("missing-html", e.message, path, None)),
             }
         }
-        Ok(json!({"schemaVersion":SCHEMA,"valid":!failed(&diagnostics),"diagnostics":diagnostics}))
+        Ok(diagnostics)
+    }
+}
+
+fn report_expansion_error(diagnostics: &mut Vec<Value>, failure: Failure, source: &Path) {
+    if let Some(result) = failure.result {
+        diagnostics.extend(array(&result["diagnostics"]).iter().cloned());
+    } else {
+        diagnostics.push(error(
+            "component-build-failed",
+            failure.message,
+            source,
+            None,
+        ));
     }
 }
 
@@ -120,6 +159,7 @@ impl Project {
         registry: &Registry,
         stack: &mut Vec<String>,
         budget: &mut usize,
+        depth: usize,
     ) -> Result<String> {
         let doc = Document::parse(html, page);
         let mut edits = Vec::<Patch>::new();
@@ -131,13 +171,17 @@ impl Project {
                 continue;
             }
             let name = el.val("data-og-component");
-            if stack.len() >= 32 || stack.iter().any(|s| s == name) {
+            if depth >= 32 || stack.iter().any(|s| s == name) {
                 return Err(Failure::diagnostic(error(
                     "component-expansion-cycle",
-                    format!(
-                        "component参照が循環しています: {} -> {name}",
-                        stack.join(" -> ")
-                    ),
+                    if depth >= 32 {
+                        format!("コンポーネントの入れ子が 32 階層を超えています: {name}")
+                    } else {
+                        format!(
+                            "component参照が循環しています: {} -> {name}",
+                            stack.join(" -> ")
+                        )
+                    },
                     page,
                     Some(el.id()),
                 )));
@@ -192,6 +236,10 @@ impl Project {
                     "formaction",
                     "xlink:href",
                 ] {
+                    // An instance URL is authored relative to the page, not the master.
+                    if child.parent.is_none() && el.has(key) {
+                        continue;
+                    }
                     let href = child.val(key);
                     if let Some(path) = local_ref(&template, &self.public, href) {
                         let path = self.resolve(&path)?;
@@ -200,12 +248,23 @@ impl Project {
                     }
                 }
             }
-            for key in ["style", "variant", "slot"] {
-                let val = el.val(key);
-                if val.is_empty() {
+            // Match copyInstanceHostAttributes in OpenGraphite.runtime.js. The
+            // static host also takes the wrapper's place in its parent's slot.
+            let mut seen = HashSet::new();
+            for attribute in &el.attrs {
+                let key = attribute.name.as_str();
+                if matches!(
+                    key,
+                    "data-og-id" | "data-og-internal-id" | "data-og-component"
+                ) || !seen.insert(key)
+                {
                     continue;
                 }
+                let val = attribute.value.as_str();
                 let value = if key == "style" {
+                    if val.is_empty() {
+                        continue;
+                    }
                     [root.val(key), val]
                         .into_iter()
                         .map(|s| s.trim_matches([' ', '\t', '\n', ';']))
@@ -217,10 +276,21 @@ impl Project {
                 };
                 patches.push(root.patch_attr(&master.html, key, Some(&value))?)
             }
-            patches.push((root.close.start..root.close.start, html[el.inner()].into()));
+            // Light DOM belongs to the caller. Only the master's own template
+            // can introduce a dependency on this instance's component name.
+            let content = &html[el.inner()];
+            let content = if doc.elements[i + 1..el.subtree_end]
+                .iter()
+                .any(|child| child.tag == "og-instance")
+            {
+                self.expand(content, page, registry, stack, budget, depth + 1)?
+            } else {
+                content.to_owned()
+            };
+            patches.push((root.close.start..root.close.start, content));
             let rendered = patched(&master.html, patches)?;
             stack.push(name.into());
-            let expanded = self.expand(&rendered, page, registry, stack, budget)?;
+            let expanded = self.expand(&rendered, page, registry, stack, budget, depth + 1)?;
             stack.pop();
             edits.push((el.range(), expanded));
             i = el.subtree_end;
@@ -228,6 +298,18 @@ impl Project {
         patched(html, edits)
     }
     pub fn static_html(&self, source: &str, page: &Path, product: bool) -> Result<String> {
+        self.expand_document(source, page, product, None)
+    }
+
+    // A component insertion also checks the expanded document for cycles.
+    // That preflight keeps the containing canvas's own preview placements.
+    pub(super) fn expand_document(
+        &self,
+        source: &str,
+        page: &Path,
+        product: bool,
+        component: Option<&str>,
+    ) -> Result<String> {
         let doc = Document::parse(source, page);
         let registry = self.registry(&doc)?;
         let mut edits = Vec::new();
@@ -253,8 +335,13 @@ impl Project {
             &registry,
             &mut Vec::new(),
             &mut (64 * 1024 * 1024),
+            0,
         )?;
         let output = Document::parse(&expanded, &page);
+        let diagnostics = placement_diagnostics(&output, &page, component);
+        if !diagnostics.is_empty() {
+            return Err(Failure::response(json!({"diagnostics":diagnostics})));
+        }
         let mut patches = Vec::new();
         let mut i = 0;
         while i < output.elements.len() {
@@ -374,16 +461,7 @@ impl Project {
                 let html = match self.static_html(&raw, &source, product) {
                     Ok(s) => s,
                     Err(e) => {
-                        if let Some(v) = e.result {
-                            diagnostics.extend(array(&v["diagnostics"]).iter().cloned())
-                        } else {
-                            diagnostics.push(error(
-                                "component-build-failed",
-                                e.message,
-                                &source,
-                                None,
-                            ))
-                        }
+                        report_expansion_error(&mut diagnostics, e, &source);
                         continue;
                     }
                 };
@@ -393,7 +471,8 @@ impl Project {
             pages.push(json!({"id":card.data(self)["id"],"sourcePath":filename,"outputPath":display(&output.join(path))}));
         }
         if product {
-            diagnostics.extend(array(&self.validate()?["diagnostics"]).iter().cloned());
+            // Pages have already been expanded above.
+            diagnostics.extend(self.source_diagnostics(false)?);
             if diagnostics.is_empty() {
                 self.product(&mut rendered)?
             }

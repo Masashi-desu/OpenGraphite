@@ -141,7 +141,8 @@ impl Project {
         let mut result = self.edit(&op)?;
         let source = self.source(&path)?;
         let linked = self.link_component_resources(&path, &source, &required)?;
-        self.static_html(&linked, &path, false)?;
+        let owner = card.component.then(|| text(card.data(self), "internalID"));
+        self.expand_document(&linked, &path, false, owner)?;
         self.stage(&path, Some(linked.into_bytes()))?;
         result["instance"] = json!(internal);
         Ok(result)

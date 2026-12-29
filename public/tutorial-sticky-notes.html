@@ -3,74 +3,65 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tutorial 08 — Sticky Notes</title>
-    <link rel="icon" href="data:,">
+    <title>08　付箋で意見を残す | OpenGraphite Pages</title>
+    <link rel="icon" href="./assets/OpenGraphite.png">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
+    <link rel="stylesheet" href="./assets/lesson-layout.css">
     <link rel="stylesheet" href="./tutorial-sticky-notes.css">
+    <link rel="stylesheet" href="./assets/scrollbars.css">
+    <script src="./assets/scrollbars.js" defer></script>
   </head>
   <body>
-    <TutorialStickyNotes data-og-id="tutorial-sticky-notes" data-og-internal-id="tutstroot008">
-      <TutorialHeader data-og-id="tutorial-header" data-og-internal-id="tutstheader08">
-        <HeaderCopy data-og-id="header-copy" data-og-internal-id="tutstheadcopy">
-          <StepLabel data-og-id="step-label" data-og-internal-id="tutststep008">PAGES TUTORIAL · 08</StepLabel>
-          <TutorialTitle data-og-id="tutorial-title" data-og-internal-id="tutsttitle008">付箋でフィードバックを残す</TutorialTitle>
-          <TutorialLead data-og-id="tutorial-lead" data-og-internal-id="tutstlead0008">付箋は手書きより前面に表示されます。付箋を選び、右の「参照 ID をコピー」を使えば、HTML を変更せずにレビュー箇所を共有できます。</TutorialLead>
-        </HeaderCopy>
-        <OwnershipCard data-og-id="ownership-card" data-og-internal-id="tutstowncard8">
-          <OwnershipLabel data-og-id="ownership-label" data-og-internal-id="tutstownlabel">SAVED TO</OwnershipLabel>
-          <OwnershipValue data-og-id="ownership-value" data-og-internal-id="tutstownvalue">.ogp · annotations[]</OwnershipValue>
-          <OwnershipText data-og-id="ownership-text" data-og-internal-id="tutstowntext8">HTML / CSS / build outputには入りません</OwnershipText>
-        </OwnershipCard>
-      </TutorialHeader>
+    <main id="top" class="lesson" data-og-id="tutorial-sticky-notes" data-og-internal-id="tutstroot008">
+      <header class="intro" data-og-id="tutorial-header" data-og-internal-id="tutstheader08">
+        <div class="masthead">
+          <a class="brand" href="./index.html">OpenGraphite</a>
+          <span class="index" data-og-id="step-label" data-og-internal-id="tutststep008">PAGES　08 / 12</span>
+        </div>
+        <h1 data-og-id="tutorial-title" data-og-internal-id="tutsttitle008">付箋で意見を残す</h1>
+        <p class="lead" data-og-id="tutorial-lead" data-og-internal-id="tutstlead0008">アプリで黄色い付箋を選び、文章を変えてみましょう。手書きよりも手前に表示され、右の「参照 ID をコピー」で相手に場所を伝えられます。</p>
+      </header>
 
-      <LessonGrid data-og-id="lesson-grid" data-og-internal-id="tutstgrid0008">
-        <WorkflowCard data-og-id="workflow-card" data-og-internal-id="tutstworkflow">
-          <CardLabel data-og-id="workflow-label" data-og-internal-id="tutstworklabel">WORKFLOW</CardLabel>
-          <WorkflowStep data-og-id="workflow-step-1" data-og-internal-id="tutstworkstep1">
-            <StepNumber data-og-id="workflow-number-1" data-og-internal-id="tutstworknum01">1</StepNumber>
-            <StepCopy data-og-id="workflow-copy-1" data-og-internal-id="tutstworkcopy1">
-              <StepTitle data-og-id="workflow-title-1" data-og-internal-id="tutstworktitle1">付箋ツールを選ぶ</StepTitle>
-              <StepText data-og-id="workflow-text-1" data-og-internal-id="tutstworktext1">画面下の付箋アイコンを選ぶか、N キーを押します。</StepText>
-            </StepCopy>
-          </WorkflowStep>
-          <WorkflowStep data-og-id="workflow-step-2" data-og-internal-id="tutstworkstep2">
-            <StepNumber data-og-id="workflow-number-2" data-og-internal-id="tutstworknum02">2</StepNumber>
-            <StepCopy data-og-id="workflow-copy-2" data-og-internal-id="tutstworkcopy2">
-              <StepTitle data-og-id="workflow-title-2" data-og-internal-id="tutstworktitle2">キャンバスに置く</StepTitle>
-              <StepText data-og-id="workflow-text-2" data-og-internal-id="tutstworktext2">置きたい場所をクリックし、右の欄に本文を入力します。</StepText>
-            </StepCopy>
-          </WorkflowStep>
-          <WorkflowStep data-og-id="workflow-step-3" data-og-internal-id="tutstworkstep3">
-            <StepNumber data-og-id="workflow-number-3" data-og-internal-id="tutstworknum03">3</StepNumber>
-            <StepCopy data-og-id="workflow-copy-3" data-og-internal-id="tutstworkcopy3">
-              <StepTitle data-og-id="workflow-title-3" data-og-internal-id="tutstworktitle3">選択して整理する</StepTitle>
-              <StepText data-og-id="workflow-text-3" data-og-internal-id="tutstworktext3">V キーで選択に戻し、ダブルクリックで本文を編集します。</StepText>
-            </StepCopy>
-          </WorkflowStep>
-        </WorkflowCard>
+      <div class="workspace" data-og-id="lesson-grid" data-og-internal-id="tutstgrid0008">
+        <section data-og-id="workflow-card" data-og-internal-id="tutstworkflow">
+          <h2 data-og-id="workflow-label" data-og-internal-id="tutstworklabel">ひとこと書き込む</h2>
+          <ol class="steps">
+            <li data-og-id="workflow-step-1" data-og-internal-id="tutstworkstep1">
+              <h3 data-og-id="workflow-title-1" data-og-internal-id="tutstworktitle1">付箋を置く</h3>
+              <p data-og-id="workflow-text-1" data-og-internal-id="tutstworktext1"><kbd>N</kbd> で付箋ツールを選び、点線の内側をクリック。右の入力欄に気づいたことを書きます。</p>
+            </li>
+            <li data-og-id="workflow-step-2" data-og-internal-id="tutstworkstep2">
+              <h3 data-og-id="workflow-title-2" data-og-internal-id="tutstworktitle2">内容を更新する</h3>
+              <p data-og-id="workflow-text-2" data-og-internal-id="tutstworktext2"><kbd>V</kbd> で選択に戻り、付箋をダブルクリック。改行には <kbd>Shift</kbd> と <kbd>Enter</kbd> を使います。</p>
+            </li>
+            <li data-og-id="workflow-step-3" data-og-internal-id="tutstworkstep3">
+              <h3 data-og-id="workflow-title-3" data-og-internal-id="tutstworktitle3">場所を伝える</h3>
+              <p data-og-id="workflow-text-3" data-og-internal-id="tutstworktext3">付箋の参照 ID をコピーします。同じプロジェクトを開いている相手に、どの付箋かを伝えられます。</p>
+            </li>
+          </ol>
+        </section>
+        <section class="panel practice" data-og-id="practice-surface" data-og-internal-id="tutstpractice8">
+          <div class="label" data-og-id="practice-header" data-og-internal-id="tutstprheader8">
+            <span data-og-id="practice-label" data-og-internal-id="tutstprlabel08">CANVAS</span>
+            <span data-og-id="practice-state" data-og-internal-id="tutstprstate08">08　/　N</span>
+          </div>
+          <div class="pad" data-og-id="practice-target" data-og-internal-id="tutstprtarget8">
+            <span data-og-id="target-cross" data-og-internal-id="tutsttargetico" aria-hidden="true">＋</span>
+            <p data-og-id="target-title" data-og-internal-id="tutsttargettit">ここに付箋を置く</p>
+          </div>
+          <p class="note" data-og-id="target-text" data-og-internal-id="tutsttargettxt">付箋はアプリのキャンバスにだけ表示されます。ブラウザで見ているときは、この枠が空いています。</p>
+        </section>
+      </div>
+      <aside class="task" data-og-id="ownership-card" data-og-internal-id="tutstowncard8">
+        <strong data-og-id="ownership-label" data-og-internal-id="tutstownlabel">保存先</strong>
+        <p data-og-id="ownership-text" data-og-internal-id="tutstowntext8">付箋の位置と文章は <code data-og-id="ownership-value" data-og-internal-id="tutstownvalue">.ogp</code> の <code>annotations</code> に記録されます。ページを静的出力して、メモが含まれないことを確認しましょう。</p>
+      </aside>
 
-        <PracticeSurface data-og-id="practice-surface" data-og-internal-id="tutstpractice8">
-          <PracticeHeader data-og-id="practice-header" data-og-internal-id="tutstprheader8">
-            <PracticeLabel data-og-id="practice-label" data-og-internal-id="tutstprlabel08">LIVE CANVAS AREA</PracticeLabel>
-            <PracticeState data-og-id="practice-state" data-og-internal-id="tutstprstate08">ANNOTATION LAYER</PracticeState>
-          </PracticeHeader>
-          <PracticeTarget data-og-id="practice-target" data-og-internal-id="tutstprtarget8">
-            <TargetCross data-og-id="target-cross" data-og-internal-id="tutsttargetico">＋</TargetCross>
-            <TargetTitle data-og-id="target-title" data-og-internal-id="tutsttargettit">右上の付箋は実物です</TargetTitle>
-            <TargetText data-og-id="target-text" data-og-internal-id="tutsttargettxt">選択して本文・位置・サイズを変え、HTMLを再確認してください。</TargetText>
-          </PracticeTarget>
-          <LayerOrder data-og-id="layer-order" data-og-internal-id="tutstlayer008">
-            <LayerChip data-og-id="html-layer" data-og-internal-id="tutstlayerhtml">HTML CARD</LayerChip>
-            <LayerArrow data-og-id="layer-arrow" data-og-internal-id="tutstlayerarr">→</LayerArrow>
-            <LayerChip data-og-id="annotation-layer" data-og-internal-id="tutstlayeranno">ANNOTATION FRONT</LayerChip>
-          </LayerOrder>
-        </PracticeSurface>
-      </LessonGrid>
-
-      <TryPanel data-og-id="try-panel" data-og-internal-id="tutsttrypanel8">
-        <TryLabel data-og-id="try-label" data-og-internal-id="tutsttrylabel8">TRY IT</TryLabel>
-        <TryText data-og-id="try-text" data-og-internal-id="tutsttrytext08">付箋の本文と文字サイズを変え、別の場所へ移動。「取り消す」を押して位置だけを元に戻す</TryText>
-      </TryPanel>
-    </TutorialStickyNotes>
+      <nav class="pager" aria-label="教材の移動">
+        <a class="previous" href="tutorial-component-instances.html">07<span>同じ部品に違う内容を入れる</span></a>
+        <a class="contents" href="#top">先頭へ戻る</a>
+        <a class="next" href="tutorial-guides.html">09<span>ガイドで位置を揃える</span></a>
+      </nav>
+    </main>
   </body>
 </html>

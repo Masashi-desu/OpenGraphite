@@ -3,52 +3,90 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tutorial 06 — Motion &amp; State</title>
-    <link rel="icon" href="data:,">
+    <title>06　動きと表示状態を試す | OpenGraphite Pages</title>
+    <link rel="icon" href="./assets/OpenGraphite.png">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
+    <link rel="stylesheet" href="./assets/lesson-layout.css">
     <link rel="stylesheet" href="./tutorial-motion.css">
+    <link rel="stylesheet" href="./assets/scrollbars.css">
+    <script src="./assets/scrollbars.js" defer></script>
   </head>
   <body>
-    <TutorialMotion data-og-id="tutorial-motion" data-og-internal-id="tutmotroot006">
-      <TutorialHeader data-og-id="tutorial-header" data-og-internal-id="tutmotheader06">
-        <StepLabel data-og-id="step-label" data-og-internal-id="tutmotstep006">PAGES TUTORIAL · 06</StepLabel>
-        <TutorialTitle data-og-id="tutorial-title" data-og-internal-id="tutmottitle06">Motion と状態を確認する</TutorialTitle>
-        <TutorialLead data-og-id="tutorial-lead" data-og-internal-id="tutmotlead006">Animation と反転は標準 CSS のまま保存されます。左右・上下 flip と transform の合成、標準 hidden と編集用 Locked の永続状態を Canvas と Layers で確認します。</TutorialLead>
-      </TutorialHeader>
+    <main id="top" class="lesson" data-og-id="tutorial-motion" data-og-internal-id="tutmotroot006">
+      <header class="intro" data-og-id="tutorial-header" data-og-internal-id="tutmotheader06">
+        <div class="masthead">
+          <a class="brand" href="./index.html">OpenGraphite</a>
+          <span class="index" data-og-id="step-label" data-og-internal-id="tutmotstep006">PAGES　06 / 12</span>
+        </div>
+        <h1 data-og-id="tutorial-title" data-og-internal-id="tutmottitle06">動きと表示状態を試す</h1>
+        <p class="lead" data-og-id="tutorial-lead" data-og-internal-id="tutmotlead006">移動する図形を一時停止し、左右と上下の反転を見比べましょう。右のカードでは、ロックと非表示の違いを試せます。</p>
+      </header>
 
-      <MotionGrid data-og-id="motion-grid" data-og-internal-id="tutmotgrid006">
-        <MotionLesson data-og-id="animation-lesson" data-og-internal-id="tutmotanimles">
-          <LessonIndex data-og-id="animation-index" data-og-internal-id="tutmotanimidx">A · ANIMATION</LessonIndex>
-          <AnimationStage data-og-id="animation-stage" data-og-internal-id="tutmotanimstage">
-            <MotionTrack data-og-id="motion-track" data-og-internal-id="tutmottrack006"></MotionTrack>
-            <MotionObject data-og-id="motion-object" data-og-internal-id="tutmotobject06"></MotionObject>
-            <StartLabel data-og-id="start-label" data-og-internal-id="tutmotstart006">START</StartLabel>
-            <EndLabel data-og-id="end-label" data-og-internal-id="tutmotend0006">END</EndLabel>
-          </AnimationStage>
-          <PropertyCode data-og-id="animation-code" data-og-internal-id="tutmotanimcode">animation: tutorial-slide 2.4s ease-in-out infinite alternate;</PropertyCode>
-          <TransformDemo data-og-id="transform-demo" data-og-internal-id="tutmotfliprow6">
-            <FlipSample data-og-id="horizontal-flip" data-og-internal-id="tutmothflip006"><FlipGlyph data-og-id="horizontal-flip-glyph" data-og-internal-id="tutmothglyph06">➜</FlipGlyph><FlipLabel data-og-id="horizontal-flip-label" data-og-internal-id="tutmothlabel06">scale: -1 1</FlipLabel></FlipSample>
-            <FlipSample data-og-id="vertical-flip" data-og-internal-id="tutmotvflip006"><FlipGlyph data-og-id="vertical-flip-glyph" data-og-internal-id="tutmotvglyph06">➜</FlipGlyph><FlipLabel data-og-id="vertical-flip-label" data-og-internal-id="tutmotvlabel06">scale: 1 -1</FlipLabel></FlipSample>
-          </TransformDemo>
-          <LessonTask data-og-id="animation-task" data-og-internal-id="tutmotanimtask">Inspector で再生と一時停止を切り替えます。WebKit・Chromium では「ページを操作」をオンにして、動きを見比べましょう。</LessonTask>
-        </MotionLesson>
+      <section class="pair" data-og-id="motion-grid" data-og-internal-id="tutmotgrid006">
+        <article class="panel" data-og-id="animation-lesson" data-og-internal-id="tutmotanimles">
+          <h2 data-og-id="animation-index" data-og-internal-id="tutmotanimidx">往復する図形</h2>
+          <div class="stage" data-og-id="animation-stage" data-og-internal-id="tutmotanimstage">
+            <div class="track" data-og-id="motion-track" data-og-internal-id="tutmottrack006"></div>
+            <div class="ball" data-og-id="motion-object" data-og-internal-id="tutmotobject06"></div>
+            <span class="label start" data-og-id="start-label" data-og-internal-id="tutmotstart006">START</span>
+            <span class="label end" data-og-id="end-label" data-og-internal-id="tutmotend0006">END</span>
+          </div>
+          <code data-og-id="animation-code" data-og-internal-id="tutmotanimcode">animation: tutorial-slide 2.4s ease-in-out infinite alternate;</code>
+          <div class="flips" data-og-id="transform-demo" data-og-internal-id="tutmotfliprow6">
+            <div data-og-id="horizontal-flip" data-og-internal-id="tutmothflip006">
+              <span class="horizontal" data-og-id="horizontal-flip-glyph" data-og-internal-id="tutmothglyph06">↗</span>
+              <code data-og-id="horizontal-flip-label" data-og-internal-id="tutmothlabel06">scale: -1 1</code>
+            </div>
+            <div data-og-id="vertical-flip" data-og-internal-id="tutmotvflip006">
+              <span class="vertical" data-og-id="vertical-flip-glyph" data-og-internal-id="tutmotvglyph06">↗</span>
+              <code data-og-id="vertical-flip-label" data-og-internal-id="tutmotvlabel06">scale: 1 -1</code>
+            </div>
+          </div>
+          <p class="hint" data-og-id="animation-task" data-og-internal-id="tutmotanimtask">motion-object を選び、インスペクタの「再生状態」を切り替えます。追加エンジンでは「ページを操作」をオンにしてみましょう。</p>
+        </article>
 
-        <MotionLesson data-og-id="state-lesson" data-og-internal-id="tutmotstateles">
-          <LessonIndex data-og-id="state-index" data-og-internal-id="tutmotstateidx">B · STATE</LessonIndex>
-          <StateStack data-og-id="state-stack" data-og-internal-id="tutmotstack006">
-            <StateCard data-og-id="normal-state-card" data-og-internal-id="tutmotnormal06"><StateDot data-og-id="normal-state-dot" data-og-internal-id="tutmotnormdot6"></StateDot><StateCopy data-og-id="normal-state-copy" data-og-internal-id="tutmotnormcopy"><StateTitle data-og-id="normal-state-title" data-og-internal-id="tutmotnormtit6">Normal</StateTitle><StateText data-og-id="normal-state-text" data-og-internal-id="tutmotnormtext">選択・編集できる通常状態</StateText></StateCopy></StateCard>
-            <StateCard data-og-id="locked-state-card" data-og-locked="true" data-og-internal-id="tutmotlocked06"><StateDot data-og-id="locked-state-dot" data-og-internal-id="tutmotlockdot6"></StateDot><StateCopy data-og-id="locked-state-copy" data-og-internal-id="tutmotlockcopy"><StateTitle data-og-id="locked-state-title" data-og-internal-id="tutmotlocktit6">Locked</StateTitle><StateText data-og-id="locked-state-text" data-og-internal-id="tutmotlocktext">誤編集を防ぐロック状態</StateText></StateCopy></StateCard>
-            <StateCard data-og-id="hidden-state-card" hidden data-og-internal-id="tutmothidden06"><StateDot data-og-id="hidden-state-dot" data-og-internal-id="tuthiddendot06"></StateDot><StateCopy data-og-id="hidden-state-copy" data-og-internal-id="tuthiddencopy6"><StateTitle data-og-id="hidden-state-title" data-og-internal-id="tuthiddentitle">Hidden</StateTitle><StateText data-og-id="hidden-state-text" data-og-internal-id="tuthiddentext6">Layers から表示を戻せます</StateText></StateCopy></StateCard>
-            <HiddenPlaceholder data-og-id="hidden-placeholder" data-og-internal-id="tutmotplace006"><PlaceholderIcon data-og-id="placeholder-icon" data-og-internal-id="tutmotplaceico">◌</PlaceholderIcon><PlaceholderText data-og-id="placeholder-text" data-og-internal-id="tutmotplacetxt">ここに Hidden カードがあります。Layers で目のアイコンを切り替えて表示してください。</PlaceholderText></HiddenPlaceholder>
-          </StateStack>
-          <LessonTask data-og-id="state-task" data-og-internal-id="tutmotstatetask">TRY：Locked を解除し、Hidden を表示する</LessonTask>
-        </MotionLesson>
-      </MotionGrid>
+        <article class="panel" data-og-id="state-lesson" data-og-internal-id="tutmotstateles">
+          <h2 data-og-id="state-index" data-og-internal-id="tutmotstateidx">レイヤーの状態</h2>
+          <div class="states" data-og-id="state-stack" data-og-internal-id="tutmotstack006">
+            <div class="state" data-og-id="normal-state-card" data-og-internal-id="tutmotnormal06">
+              <span class="dot" data-og-id="normal-state-dot" data-og-internal-id="tutmotnormdot6"></span>
+              <div data-og-id="normal-state-copy" data-og-internal-id="tutmotnormcopy">
+                <h3 data-og-id="normal-state-title" data-og-internal-id="tutmotnormtit6">通常</h3>
+                <p data-og-id="normal-state-text" data-og-internal-id="tutmotnormtext">見出しを選んで編集できます。</p>
+              </div>
+            </div>
+            <div class="state unlock-demo" data-og-locked="true" data-og-id="locked-state-card" data-og-internal-id="tutmotlocked06">
+              <span class="dot" data-og-id="locked-state-dot" data-og-internal-id="tutmotlockdot6"></span>
+              <div data-og-id="locked-state-copy" data-og-internal-id="tutmotlockcopy">
+                <h3 data-og-id="locked-state-title" data-og-internal-id="tutmotlocktit6">ロックの見本</h3>
+                <p data-og-id="locked-state-text" data-og-internal-id="tutmotlocktext">枠を編集する前にロック解除が必要です。</p>
+              </div>
+            </div>
+            <div class="state" hidden data-og-id="hidden-state-card" data-og-internal-id="tutmothidden06">
+              <span class="dot" data-og-id="hidden-state-dot" data-og-internal-id="tuthiddendot06"></span>
+              <div data-og-id="hidden-state-copy" data-og-internal-id="tuthiddencopy6">
+                <h3 data-og-id="hidden-state-title" data-og-internal-id="tuthiddentitle">表示できました</h3>
+                <p data-og-id="hidden-state-text" data-og-internal-id="tuthiddentext6">この枠の hidden が外れています。</p>
+              </div>
+            </div>
+            <div class="placeholder" data-og-id="hidden-placeholder" data-og-internal-id="tutmotplace006">
+              <span data-og-id="placeholder-icon" data-og-internal-id="tutmotplaceico">◌</span>
+              <p data-og-id="placeholder-text" data-og-internal-id="tutmotplacetxt">レイヤーで hidden-state-card を右クリックし、「表示」を選ぶとここに現れます。</p>
+            </div>
+          </div>
+          <p class="hint" data-og-id="state-task" data-og-internal-id="tutmotstatetask">locked-state-card を右クリックし「ロック解除」を選択。余白を変更し、取り消して状態を戻しましょう。</p>
+        </article>
+      </section>
+      <aside class="task" data-og-id="source-note" data-og-internal-id="tutmotsource06">
+        <strong class="label" data-og-id="source-label" data-og-internal-id="tutmotsrclabel">SOURCE</strong>
+        <p data-og-id="source-text" data-og-internal-id="tutmotsrctext">矢印は同じ ↗ を scale で反転し、rotate と transform を組み合わせています。動きや反転は CSS に、非表示は HTML の hidden、ロックは data-og-locked に保存されます。</p>
+      </aside>
 
-      <SourceNote data-og-id="source-note" data-og-internal-id="tutmotsource06">
-        <SourceLabel data-og-id="source-label" data-og-internal-id="tutmotsrclabel">SOURCE</SourceLabel>
-        <SourceText data-og-id="source-text" data-og-internal-id="tutmotsrctext">Animation と永続 flip は tutorial-motion.css の標準 animation / scale / rotate / transform に保存されます。drag / reorder の移動は session-only の translate / Web Animations API で、source へ保存されません。Hidden は tutorial-motion.html の標準 hidden、Locked は編集 policy metadata です。</SourceText>
-      </SourceNote>
-    </TutorialMotion>
+      <nav class="pager" aria-label="教材の移動">
+        <a class="previous" href="tutorial-media-icons.html">05<span>画像の収まりとアイコンの線</span></a>
+        <a class="contents" href="#top">先頭へ戻る</a>
+        <a class="next" href="tutorial-component-instances.html">07<span>同じ部品に違う内容を入れる</span></a>
+      </nav>
+    </main>
   </body>
 </html>

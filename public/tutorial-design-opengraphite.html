@@ -3,53 +3,66 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tutorial 12 — Designing OpenGraphite</title>
-    <link rel="icon" href="data:,">
+    <title>12　OpenGraphite 自身を編集する | OpenGraphite Pages</title>
+    <link rel="icon" href="./assets/OpenGraphite.png">
     <link rel="stylesheet" href="../CSS/OpenGraphite.css">
-    <link rel="stylesheet" href="assets/lesson-layout.css">
+    <link rel="stylesheet" href="./assets/lesson-layout.css">
     <link rel="stylesheet" href="tutorial-design-opengraphite.css">
+    <link rel="stylesheet" href="./assets/scrollbars.css">
+    <script src="./assets/scrollbars.js" defer></script>
   </head>
   <body>
-    <main data-og-id="design-lesson" data-og-internal-id="designlesson12">
-      <header data-og-id="heading" data-og-internal-id="designheader12">
-        <p class="eyebrow" data-og-id="step" data-og-internal-id="designstep12">PAGES TUTORIAL · 12</p>
-        <h1 data-og-id="title" data-og-internal-id="designtitle12">OpenGraphite を、OpenGraphite で編集する</h1>
-        <p class="lead" data-og-id="lead" data-og-internal-id="designlead12">画面上部のエンジン名と矢印の間隔を広げてみましょう。使うのは、このアプリのビルドに使った画面と部品です。</p>
+    <main id="top" class="lesson" data-og-id="design-lesson" data-og-internal-id="designlesson12">
+      <header class="intro" data-og-id="heading" data-og-internal-id="designheader12">
+        <div class="masthead">
+          <a class="brand" href="./index.html">OpenGraphite</a>
+          <span class="index" data-og-id="step" data-og-internal-id="designstep12">PAGES　12 / 12</span>
+        </div>
+        <h1 data-og-id="title" data-og-internal-id="designtitle12">OpenGraphite 自身を編集する</h1>
+        <p class="lead" data-og-id="lead" data-og-internal-id="designlead12">ツールバーのエンジン名と矢印の間隔を広げてみましょう。実際のアプリを組み立てている部品を、編集用コピーで試せます。</p>
       </header>
-      <section class="target" data-og-id="experiment" data-og-internal-id="designtarget12">
-        <div data-og-id="target" data-og-internal-id="designwhat12">
-          <p class="eyebrow">ENGINE PICKER　/　GAP</p>
-          <p class="measure" data-og-id="values" data-og-internal-id="designvalues12"><span>4<small>px</small></span><span class="arrow">→</span><strong>8<small>px</small></strong></p>
+
+      <section class="pair experiment" data-og-id="experiment" data-og-internal-id="designtarget12">
+        <div class="panel" data-og-id="target" data-og-internal-id="designwhat12">
+          <span class="label">ENGINE PICKER　/　GAP</span>
+          <div class="pickers" data-og-id="values" data-og-internal-id="designvalues12">
+            <div><code>4px</code><span class="picker">システム<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></span></div>
+            <div><code>8px</code><span class="picker wider">システム<svg aria-hidden="true" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></span></div>
+          </div>
+          <p class="hint">下の例では、文字と矢印の間隔だけを 4px 広げています。</p>
         </div>
         <div class="files" data-og-id="source" data-og-internal-id="designsource12">
-          <p class="eyebrow">SOURCE</p>
+          <h2>編集するファイル</h2>
           <code data-og-id="project" data-og-internal-id="designproject12">OpenGraphiteUI.ogp</code>
           <code data-og-id="css" data-og-internal-id="designcss12">public/_components/engine-picker.css</code>
-          <p>変更はバージョン別の編集用コピーに保存されます。インストールしたアプリはそのままです。</p>
+          <p>変更はバージョン別の編集用コピーに保存されます。インストール済みのアプリには影響しません。</p>
         </div>
       </section>
-      <ol data-og-id="steps" data-og-internal-id="designsteps12">
+      <ol class="pair steps" data-og-id="steps" data-og-internal-id="designsteps12">
         <li data-og-id="open" data-og-internal-id="designopen12">
-          <h2>デザインを開く</h2>
-          <p>「ヘルプ」から「OpenGraphite のデザインを開く」を選びます。次にこの教材を読むときは、ホームからサンプルを開きます。</p>
+          <h3>デザインを開く</h3>
+          <p>「ヘルプ」から「OpenGraphite のデザインを開く」を選びます。この教材に戻るには、ホームの「チュートリアル」を開きます。</p>
         </li>
         <li data-og-id="choose" data-og-internal-id="designchoose12">
-          <h2>部品を選ぶ</h2>
-          <p>Pages の Editor でツールバーのエンジン選択部品を選び、Inspector の「マスターを開く」を押します。Components の engine-picker.html に移動します。</p>
+          <h3>マスターを選ぶ</h3>
+          <p>Pages の Editor でエンジン選択部品を選び、右の「マスターを開く」を押します。Components の <code>engine-picker.html</code> に移動します。</p>
         </li>
         <li data-og-id="edit" data-og-internal-id="designedit12">
-          <h2>間隔を広げる</h2>
-          <p>「表示」から「デザインのビルド結果を確認」を開きます。元の画面の「レイアウト」で「間隔」を 4px から 8px に変更し、入力を確定します。</p>
+          <h3>間隔を広げる</h3>
+          <p>「表示」から「デザインのビルド結果を確認」を開きます。元の画面で「レイアウト」の「間隔」を 4px から 8px に変更して確定します。</p>
         </li>
         <li data-og-id="verify" data-og-internal-id="designverify12">
-          <h2>結果を見て、取り消す</h2>
-          <p>別ウィンドウで矢印の位置とメニューを確認します。設定で言語や配色を切り替えても、作業中の画面はそのままです。元の画面で「取り消す」を押し、間隔が戻れば成功です。</p>
+          <h3>変化を確かめて取り消す</h3>
+          <p>別ウィンドウで矢印の位置とメニューを確認し、元の画面で「取り消す」を押します。間隔が元の値に戻れば成功です。</p>
         </li>
       </ol>
-      <footer data-og-id="footer" data-og-internal-id="designfooter12">
-        <p><strong>もう一度試すときは</strong>　編集用コピーは前回の続きから開きます。すでに間隔を変えていたら、最初の値を控えておきましょう。</p>
-        <a href="tutorial-preview-engines.html" data-og-id="previous" data-og-internal-id="designprev12">←　描画の比較へ</a>
-      </footer>
+      <p class="note">編集用コピーは前回の続きから開きます。すでに間隔を変えていたら、最初の値を控えてから始めましょう。</p>
+
+      <nav class="pager" aria-label="教材の移動" data-og-id="footer" data-og-internal-id="designfooter12">
+        <a class="previous" href="tutorial-preview-engines.html" data-og-id="previous" data-og-internal-id="designprev12">11<span>描画エンジンを比べる</span></a>
+        <a class="contents" href="#top">先頭へ戻る</a>
+        <a class="next" href="docs.html#inspect">CLI を試す</a>
+      </nav>
     </main>
   </body>
 </html>

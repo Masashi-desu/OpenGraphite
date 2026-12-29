@@ -1,0 +1,123 @@
+/* Public pages share the app's type, focus and spacing tokens. */
+:root {
+  color-scheme: dark;
+  --color-canvas: #101010;
+  --color-surface: #191919;
+  --color-surface-raised: #212121;
+  --color-surface-active: #282828;
+  --color-surface-code: #161616;
+  --color-text: #f6f6f6;
+  --color-text-soft: #dedede;
+  --color-muted: #bfbfbf;
+  --color-text-muted: #a8a8a8;
+  --color-border: #343434;
+  --color-border-strong: #505050;
+  --color-accent: #f4f4f4;
+  --color-accent-foreground: #131313;
+  --content: 1160px;
+  --edge: clamp(20px, 5vw, 76px);
+  --section: clamp(52px, 7vw, 96px);
+  --line: 1px solid var(--color-border);
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  scroll-padding-top: 94px;
+  font: 16px/1.8 var(--font-family-ja);
+  overflow-wrap: anywhere;
+}
+:root:lang(en), :root:lang(eng) { font-family: var(--font-family-eng); line-height: 1.6; }
+body { min-width: 0; }
+:where(h1,h2,h3,h4,p,figure,ol,ul,dl,dd,pre,fieldset) { margin: 0; }
+:where(main,article,section,div,aside,figure,li,fieldset) { min-width: 0; }
+a { color: inherit; text-underline-offset: 0.23em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-color: currentColor; }
+a:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+  outline: var(--focus-outline-selected);
+  outline-offset: 4px;
+}
+img { display: block; max-width: 100%; height: auto; }
+code, pre, kbd { font: 0.92em/1.65 var(--mono); }
+code { color: var(--color-text); }
+.skip {
+  position: fixed;
+  left: 20px;
+  top: 16px;
+  transform: translateY(-180%);
+  background: var(--color-text);
+  color: var(--color-canvas);
+  border-radius: 4px;
+  padding: 8px 16px;
+  z-index: 50;
+}
+.skip:focus { transform: none; }
+main, .site-footer {
+  width: min(var(--content), 100% - var(--edge) * 2);
+  margin-inline: auto;
+}
+h1, h2, h3 {
+  font-weight: 720;
+  letter-spacing: -0.035em;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+h1 { font-size: clamp(36px, 4.3vw, 60px); }
+h2 { font-size: clamp(26px, 3.1vw, 40px); }
+h3 { font-size: clamp(19px, 2vw, 23px); }
+p, li { color: var(--color-muted); }
+p { text-wrap: pretty; }
+.eyebrow {
+  color: var(--color-text-muted);
+  font: 550 12px/1.5 var(--mono);
+  letter-spacing: 0.08em;
+}
+.lead { max-width: 700px; font-size: clamp(16px, 1.55vw, 19px); }
+.page-intro { display: grid; gap: 16px; padding-block: var(--section) 52px; }
+.actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 12px 22px;
+  min-height: 48px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 7px;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.5;
+  text-decoration: none;
+}
+.button:hover { background: var(--color-surface-active); border-color: var(--color-muted); }
+.button.primary { background: var(--color-accent); color: var(--color-accent-foreground); border-color: transparent; }
+.button.primary:hover { background: #dcdcdc; }
+.text-link { color: var(--color-text); text-decoration: none; font-weight: 600; }
+.text-link:hover { text-decoration: underline; }
+.section { border-top: var(--line); padding-block: var(--section); }
+.copy { display: grid; justify-items: start; align-content: center; gap: 18px; }
+.copy p { max-width: 42em; }
+.site-footer {
+  display: flex;
+  align-items: baseline;
+  gap: 26px;
+  flex-wrap: wrap;
+  padding-block: 32px;
+  font-size: 14px;
+  color: var(--color-text-muted);
+  border-top: var(--line);
+}
+.site-footer span { color: var(--color-text); font-weight: 650; margin-right: auto; }
+.site-footer a { text-decoration: none; }
+.site-footer a:hover { color: var(--color-text); text-decoration: underline; }
+/* Keep links usable if the component registry cannot be fetched. */
+og-instance[data-og-component="site-header"] > a {
+  display: inline-flex;
+  margin: 10px;
+  font-size: 14px;
+}
+@media (max-width: 560px) {
+  .page-intro { padding-bottom: 36px; }
+  .actions { gap: 10px; }
+  .actions .button { flex: 1 0 auto; padding-inline: 14px; font-size: 14px; }
+  .button { min-height: 46px; }
+  .site-footer { gap: 14px; font-size: 13px; }
+}
