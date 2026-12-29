@@ -26,6 +26,7 @@ Core/<crate>/tests/            Rust 統合試験
 Tests/Host/                    Swift Testing の画面・性能試験
 Tests/Utilities/               試験用プロジェクト、WebView の操作
 Tests/Client/                  共通画面の JavaScript 試験
+Tests/Release/                 一時 Git リポジトリと通信の代替を使う公開判定の試験
 MCP/OpenGraphite/              MCP のスキーマ・通信試験
 Windows/Tests.cpp              C ABI・WebView2 統合試験
 Scripts/verify_workspace.py    CLI と MCP の共通動作・UI 再現性

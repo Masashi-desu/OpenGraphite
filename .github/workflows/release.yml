@@ -35,6 +35,11 @@ jobs:
     name: Quality gate
     runs-on: macos-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      pages_changed: ${{ steps.pages.outputs.changed }}
 
     steps:
       - name: Check out repository
@@ -48,6 +53,31 @@ jobs:
 
       - name: Run quality gate
         run: ./Scripts/quality_gate.sh
+
+      - name: Export the public website with the tested CLI
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          OPENGRAPHITE_OGKILN: ${{ github.workspace }}/build/QualityGate/Build/Products/Debug/ogkiln
+        run: npm run pages -- --output "$RUNNER_TEMP/website"
+
+      - name: Compare public files with the deployed site
+        id: pages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)"
+          ./Scripts/release/github/check_pages.sh "$RUNNER_TEMP/website" "$url" >> "$GITHUB_OUTPUT"
+
+      - name: Ensure GNU tar is available on macOS
+        if: steps.pages.outputs.changed == 'true'
+        run: command -v gtar || brew install gnu-tar
+
+      - name: Upload only the public website
+        if: steps.pages.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/website
 
   windows:
     name: Windows x64 build and portable tests
@@ -71,7 +101,7 @@ jobs:
         run: python -B Windows/verify.py
 
   release_policy:
-    name: Verify dev release before main publication
+    name: Verify dev promotion and any app release
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [quality_gate, windows]
@@ -96,9 +126,10 @@ jobs:
           BASE_REF: ${{ github.event_name == 'push' && github.event.before || inputs.base_ref }}
           HEAD_REF: ${{ github.event_name == 'push' && github.sha || inputs.head_ref }}
           REQUIRE_HEAD_REF: ${{ github.event_name == 'push' && 'origin/dev' || '' }}
-        run: ./Scripts/release/github/check_release_branch_policy.sh
+        run: ./Scripts/release/github/check_release_branch_policy.sh --allow-unchanged-version
 
       - name: Verify release tag points at published commit
+        if: steps.release_meta.outputs.release_required != 'false'
         env:
           RELEASE_TAG: ${{ steps.release_meta.outputs.tag }}
           HEAD_SHA: ${{ steps.release_meta.outputs.head_sha }}
@@ -110,6 +141,7 @@ jobs:
           fi
 
       - name: Verify GitHub Release and DMG asset exist
+        if: steps.release_meta.outputs.release_required != 'false'
         env:
           RELEASE_TAG: ${{ steps.release_meta.outputs.tag }}
           VERSION: ${{ steps.release_meta.outputs.version }}
@@ -139,3 +171,20 @@ jobs:
           fi
 
           echo "Verified ${RELEASE_TAG}: ${release_url}"
+
+  deploy_pages:
+    name: Deploy changed website to GitHub Pages
+    needs: [quality_gate, windows, release_policy]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.quality_gate.outputs.pages_changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy the verified website
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

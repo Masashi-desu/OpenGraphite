@@ -63,6 +63,9 @@ done
 echo "==> validate tutorial synchronization"
 ./Scripts/validate_tutorial_sync.sh
 
+echo "==> GitHub Pages and app release policy"
+python3 -B -m unittest discover -s Tests/Release
+
 echo "==> MCP and client behavior"
 node --test MCP/OpenGraphite/server.test.mjs Tests/Client/*.test.mjs
 

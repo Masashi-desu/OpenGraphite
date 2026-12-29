@@ -13,6 +13,8 @@ See the [architecture](Docs/Architecture.md), [Windows build and desktop checks]
 
 ## Preview the website
 
+The [OpenGraphite website](https://masashi-desu.github.io/OpenGraphite/) and [technical reference](https://masashi-desu.github.io/OpenGraphite/docs.html) are hosted on GitHub Pages.
+
 The sample project contains the website and editable tutorials. With Node.js 22+, npm and the [CLI build prerequisites](#build) available, run this from the repository root. No npm dependencies are required.
 
 ```bash
@@ -24,6 +26,12 @@ Open the `http://127.0.0.1:<port>/` URL printed in the terminal. The OS chooses 
 The public site includes the homepage, setup guide and a searchable technical reference. Open `/docs.html` and press **⌘K** or **Ctrl+K** to find a task, command or diagnostic. The CLI reference starts at `/docs.html#inspect` and uses an independent `Site.ogp` project. Choose **English** or append `?lang=eng` to a page URL. To open the tutorials, choose **チュートリアル** in the app and select **Tutorials** under Pages or Components.
 
 To reuse a specific free port, run `npm run pages -- --port 8080`. To write the same three pages and their assets to a new or empty directory, run `npm run pages -- --output .temp/website`. Publish only that directory. The source tree and the full sample export from `ogkiln build` include the in-app exercises. When adding a website asset, update [the public file list](Scripts/pages.mjs) and check both languages.
+
+## Publish the website
+
+Push the reviewed commit to `dev` and wait for both CI jobs to pass. Then fast-forward `main` to that same commit with `git push origin HEAD:main`. An app version or build change also requires the [app release steps](#release-dmg) before pushing `main`.
+
+For a push to `main`, CI compares the exported paths and SHA-256 checksums in `site.sha256` with the [published manifest](https://masashi-desu.github.io/OpenGraphite/site.sha256). It deploys the public export after all checks pass on first publication or when the output differs. A tutorial-only edit leaves the site unchanged. See the [publication checks and recovery steps](Docs/release/README_dev_main_github.md).
 
 ## Artifacts
 
@@ -260,12 +268,11 @@ Application releases use `project.yml` as the version source of truth. The
 current app version is `0.1.0(1)`, represented as `MARKETING_VERSION: 0.1.0`
 and `CURRENT_PROJECT_VERSION: 1`.
 
-For the current release operation, `dev` is the release-preparation branch and
-`main` is the public branch. The signed and notarized DMG is created locally
-and uploaded to GitHub Releases from the `dev` commit without adding the DMG to
-Git. Pushes to `dev` and `main` still run CI; the `main` push verifies that the
-expected release tag and DMG asset already exist. See
-`Docs/release/README_dev_main_github.md`.
+For an app release, increment `CURRENT_PROJECT_VERSION` by one on `dev`. Create
+the signed and notarized DMG locally and upload it to GitHub Releases for that
+commit. Keep the DMG out of Git. On a push to `main`, CI verifies the tag,
+published release and DMG asset whenever the app version or build changes.
+An unchanged version and build allow a source update without a new release.
 
 Create a local release configuration:
 

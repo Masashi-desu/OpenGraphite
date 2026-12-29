@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+allow_unchanged_version=false
+if [[ "${1:-}" == "--allow-unchanged-version" ]]; then
+  allow_unchanged_version=true
+  shift
+fi
+
 BASE_REF="${BASE_REF:-${1:-origin/main}}"
 HEAD_REF="${HEAD_REF:-${2:-origin/dev}}"
 PROJECT_FILE="${PROJECT_FILE:-project.yml}"
@@ -52,14 +58,12 @@ format_metadata() {
 BASE_SHA="$(resolve_commit "${BASE_REF}")"
 HEAD_SHA="$(resolve_commit "${HEAD_REF}")"
 
-if [[ "${BASE_SHA}" == "${HEAD_SHA}" ]]; then
-  fail "dev と main の差分がありません。main に存在しないリリースが dev に 1 つ必要です。"
-fi
+[[ "${BASE_SHA}" != "${HEAD_SHA}" ]] || fail "dev と main の差分がありません。"
 
 if [[ -n "${REQUIRE_HEAD_REF}" ]]; then
   REQUIRED_HEAD_SHA="$(resolve_commit "${REQUIRE_HEAD_REF}")"
   if [[ "${HEAD_SHA}" != "${REQUIRED_HEAD_SHA}" ]]; then
-    fail "main への release push は ${REQUIRE_HEAD_REF} と同じコミットである必要があります。HEAD=${HEAD_SHA}, ${REQUIRE_HEAD_REF}=${REQUIRED_HEAD_SHA}"
+    fail "main への push は ${REQUIRE_HEAD_REF} と同じコミットである必要があります。HEAD=${HEAD_SHA}, ${REQUIRE_HEAD_REF}=${REQUIRED_HEAD_SHA}"
   fi
 fi
 
@@ -74,11 +78,6 @@ HEAD_BUILD="${HEAD_METADATA##*$'\t'}"
 [[ "${BASE_BUILD}" =~ ^[0-9]+$ ]] || fail "base の CURRENT_PROJECT_VERSION が整数ではありません: ${BASE_BUILD}"
 [[ "${HEAD_BUILD}" =~ ^[0-9]+$ ]] || fail "head の CURRENT_PROJECT_VERSION が整数ではありません: ${HEAD_BUILD}"
 
-expected_build=$((BASE_BUILD + 1))
-if (( HEAD_BUILD != expected_build )); then
-  fail "CURRENT_PROJECT_VERSION は main より 1 だけ大きい必要があります。main=${BASE_BUILD}, dev=${HEAD_BUILD}, expected=${expected_build}"
-fi
-
 transition_count=0
 previous_metadata="${BASE_METADATA}"
 transition_summary=()
@@ -91,6 +90,21 @@ while IFS= read -r commit; do
   fi
   previous_metadata="${commit_metadata}"
 done < <(git rev-list --reverse "${BASE_SHA}..${HEAD_SHA}" -- "${PROJECT_FILE}")
+
+# Count the whole range first. Bumping a version and then reverting it is
+# not an ordinary source update. Local DMG publication always stays strict.
+if [[ "${allow_unchanged_version}" == true && "${BASE_METADATA}" == "${HEAD_METADATA}" && ${transition_count} == 0 ]]; then
+  echo "Branch policy OK. App version unchanged: $(format_metadata "${HEAD_METADATA}")."
+  if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    echo "release_required=false" >> "${GITHUB_OUTPUT}"
+  fi
+  exit 0
+fi
+
+expected_build=$((BASE_BUILD + 1))
+if (( HEAD_BUILD != expected_build )); then
+  fail "CURRENT_PROJECT_VERSION は main より 1 だけ大きい必要があります。main=${BASE_BUILD}, dev=${HEAD_BUILD}, expected=${expected_build}"
+fi
 
 if (( transition_count != 1 )); then
   echo "検出したリリース遷移数: ${transition_count}" >&2
@@ -113,6 +127,7 @@ echo "Release tag: ${release_tag}"
 
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
   {
+    echo "release_required=true"
     echo "version=${HEAD_VERSION}"
     echo "build=${HEAD_BUILD}"
     echo "tag=${release_tag}"

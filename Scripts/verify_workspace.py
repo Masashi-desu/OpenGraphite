@@ -197,6 +197,11 @@ class Check:
         self.run(["node", ROOT / "Scripts/pages.mjs", "--output", dest])
         # Then all website links resolve without the lessons, their CSS or their translations.
         pages = verify_export(dest, {"index.html", "downloads.html", "docs.html"}, website=True)
+        files = contents(dest)
+        files.pop("site.sha256")
+        manifest = "".join(f"{files[path]}  {path}\n" for path in sorted(files))
+        require((dest / "site.sha256").read_bytes() == manifest.encode("utf-8"),
+                "GitHub Pages manifest must match the complete public export")
         for name in lessons | components:
             require(not (dest / name).with_suffix(".css").exists(), f"Published lesson CSS: {name}")
         # An older full export must never be silently reused for publication.

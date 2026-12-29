@@ -47,6 +47,7 @@ OpenGraphite 管理下の page / component HTML を編集するときの思想�
 - `node query` の `--id-contains`、`--tag`、`--text-contains`、`--capability` などで対象を探す。`--id` に完全な `ogref:node` または `ogref:component-node` を渡す場合は配置指定を省略できる。併記する場合は同じ配置を指すことを確認する。
 - `--dry-run` は `node adopt` だけで使える。通常の編集を試す場合は `SampleProject`、`public`、`CSS` を同じ一時ディレクトリへコピーしてから操作する。未対応の引数は実行前に拒否される。本文にフラグ名を入力するときは `--value=--dry-run` のように指定する。
 - 公開サイトは `home`、`downloads`、`docs` と各 `-eng` の配置で同じ HTML を共有する。日英の表示、狭い画面のナビゲーション、静的出力のリンクと部品を確認する。公開用の資源を追加したら `Scripts/pages.mjs` の対象を更新し、`npm run pages -- --output <空のフォルダ>` で書き出す。
+- GitHub Pages には `main` への push 後に公開用の出力だけをデプロイする。公開先との比較には翻訳の絞り込み後に自動生成する `site.sha256` を使う。教材だけの変更ではこの一覧が変わらないことを確認する。アプリのバージョンやビルド番号が変わる場合は `Docs/release/README_dev_main_github.md` のリリース手順も実施する。
 - 公開ドキュメントは機能ごとに単独で参照できるよう、必要なファイル、操作、確認方法を示す。教材やサンプルの ID に依存させない。コマンド例を変えたら `Scripts/verify_workspace.py` で新規プロジェクトから実行し、日英の検索と見出しへの直接リンクを確認する。
 - 教材はアプリの「チュートリアル」から開く。Pages と Components の Tutorials で順序とファイル名を確認する。サンプル全体の `ogkiln build` には教材も含まれる。教材の一覧・個別リンク・専用ファイルは公開サイトから除外する。
 - 公開サイトの英語版は `?lang=eng` で開く。ページの言語タグは `en`、翻訳資源とアプリでの見本の言語は `eng`。言語切替時にページ内の見出しと移動先の言語も保たれることを確認する。

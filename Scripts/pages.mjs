@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -11,6 +12,7 @@ const cli = process.env.OPENGRAPHITE_OGKILN || (process.platform === "win32"
   ? join(root, "build", "Windows", "ogkiln.exe")
   : join(root, "Scripts", "ogkiln"));
 const types = {
+  ".sha256": "text/plain; charset=utf-8",
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -46,6 +48,12 @@ function buildSite() {
       const entries = Object.entries(resources).filter(([key]) => /^(site|home|downloads|docs)\./.test(key));
       files.set(path, Buffer.from(JSON.stringify(Object.fromEntries(entries), null, 2) + "\n"));
     }
+    // Compare the actual published bytes, including deletions and renames.
+    // Do this after filtering both locales so private edits never affect Pages.
+    const manifest = [...files.keys()].sort().map(path =>
+      createHash("sha256").update(files.get(path)).digest("hex") + "  " + path + "\n"
+    ).join("");
+    files.set("site.sha256", Buffer.from(manifest));
     return files;
   } finally {
     rmSync(dir, { recursive: true, force: true });
