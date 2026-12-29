@@ -1077,14 +1077,24 @@ extension EditorTests {
         defer { h.close() }
         let asset = try #require(Bundle(for: EditorHarness.self).url(forResource: "stripes", withExtension: "webm"))
         let page = """
-            <video data-og-internal-id="clip" width="80" height="48" muted playsinline preload="auto"
-              src="stripes.webm" onloadedmetadata="this.currentTime=0.5"
+            <video data-og-internal-id="clip" width="80" height="48" muted playsinline preload="auto" src="stripes.webm"
               onseeked="if(this.currentTime>=0.49) this.width=160" onerror="this.width=40"></video>
+            <script>
+              addEventListener("message", event => {
+                if (event.data !== "seek-test-clip") return;
+                const clip = document.querySelector("video");
+                const seek = () => { clip.currentTime = 0.5; };
+                if (clip.readyState >= 1) seek();
+                else clip.addEventListener("loadedmetadata", seek, { once: true });
+              });
+            </script>
             """
-        // 検証内容：ファイル名で参照し、動画の位置を変更した後で対象を選択する（When）
+        // 検証内容：選択枠の初回計測後に動画を指定位置に移動する（When）
         let project = try await h.fixture(page, assets: [asset])
         try await h.js("find('[data-node=clip]').click()")
         let dimensions = "find('.outline:not(.hover) em')?.textContent"
+        try await h.wait("\(dimensions) === '80 × 48'", in: h.canvas)
+        try await h.js("find('.sheet.active iframe').contentWindow.postMessage('seek-test-clip', '*')", in: h.canvas)
         try await h.wait("\(dimensions)?.startsWith('160 ×') || \(dimensions)?.startsWith('40 ×')", in: h.canvas)
         // 期待値：シーク完了時の幅になり、動画ファイル、原稿と履歴は変わらない（Then）
         #expect(try await h.js("\(dimensions)", in: h.canvas) == "160 × 48")

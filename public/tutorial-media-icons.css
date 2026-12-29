@@ -1,4 +1,6 @@
 :root { --progress: 41.6667%; }
+.media-source { display: grid; gap: 6px; }
+.media-source code { font-size: 0.94em; }
 .panel header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
 .preview {
   width: 100%;

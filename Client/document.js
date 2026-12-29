@@ -62,11 +62,14 @@
   const timeout = ms => new Promise(resolve => setTimeout(resolve, ms));
   // document.images and document.styleSheets exclude resources inside a
   // component's shadow tree, even when they affect the first measured frame.
-  async function waitForLayoutResources() {
+  async function waitForLayoutResources(resize) {
     const pending = [];
     function collect(root) {
       for (const el of root.querySelectorAll("*")) {
         if (el.shadowRoot) collect(el.shadowRoot);
+        // Metadata and seek handlers may resize a video after the first
+        // measurement without changing the dimensions of the document body.
+        if (el instanceof HTMLVideoElement) resize?.observe(el);
         if (el instanceof HTMLImageElement && el.loading !== "lazy") pending.push(el.decode());
         if (el instanceof HTMLLinkElement && el.relList.contains("stylesheet") && !el.disabled && !el.sheet) {
           pending.push(new Promise(resolve => {
@@ -448,7 +451,8 @@
     else renderPlacements();
     const translations = window.OpenGraphiteI18n?.ready;
     if (translations) await Promise.race([translations, timeout(1800)]);
-    await Promise.race([waitForLayoutResources(), timeout(1800)]);
+    const resize = connected ? new ResizeObserver(update) : null;
+    await Promise.race([waitForLayoutResources(resize), timeout(1800)]);
     if (target) {
       focus(target);
       const [node] = targets([target]);
@@ -460,7 +464,7 @@
     if (!connected) await Promise.race([frame().then(frame), timeout(120)]);
     ready = true;
     if (connected) {
-      new ResizeObserver(update).observe(document.body);
+      resize.observe(document.body);
       document.fonts.addEventListener("loadingdone", update);
       if (initialState) { receive({ data: initialState }); initialState = undefined; }
       // Otherwise the first parent state will trigger the measurement.
